@@ -83,18 +83,32 @@ def fence(text: str, lang: str = "text") -> str:
 
 def code_span(text: str) -> str:
     """Inline code span safe for tables (no pipes / newlines)."""
-    text = (text or "").replace("\n", " ").replace("|", "\\|")
+    # In a table `\\|` is a backslash and the end of the cell, and what follows would be live Markdown.
+    text = re.sub(r"(?<=\\)\|", "[U+007C]", (text or "").replace("\n", " "))
+    text = re.sub(r"(?<!\\)\|", r"\\|", text)
     longest = max((len(m.group(0)) for m in _BACKTICK_RUN.finditer(text)), default=0)
     ticks = "`" * (longest + 1)
     pad = " " if text.startswith("`") or text.endswith("`") else ""
     return "%s%s%s%s%s" % (ticks, pad, text, pad, ticks)
 
 
+# What GitHub and other viewers turn into a link by themselves. A marker of ours in the middle belongs to the address.
+AUTOLINK = re.compile(r"(?i)(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}://|(?<![a-z0-9])www\.|(?<![a-z0-9])(?:mailto|xmpp|tel):|"
+                      r"(?<![\w.+-])[\w.+-]{1,100}@(?=[\w-]))(?:\[(?:SECRET|U\+|\d+x) ?[^\[\]]{0,200}\]|[^\s<>`])*")
+
+
 def md_text(text: str) -> str:
-    """Escape prose for Markdown table cells / list items."""
+    """Escape prose for Markdown table cells / list items. Addresses become code, so that no viewer makes them clickable."""
     text = (text or "").replace("\r", " ").replace("\n", " ")
-    text = re.sub(r"([\\`*_{}\[\]<>|#])", r"\\\1", text)
-    return text
+    out, pos = [], 0
+    for m in AUTOLINK.finditer(text):
+        out += [_escape(text[pos:m.start()]), code_span(m.group(0))]
+        pos = m.end()
+    return "".join(out) + _escape(text[pos:])
+
+
+def _escape(text: str) -> str:
+    return re.sub(r"([\\`*_{}\[\]<>|#])", r"\\\1", text)
 
 
 def h(text) -> str:
