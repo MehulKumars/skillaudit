@@ -123,5 +123,6 @@ tool in one category. It shows up to 5,000 findings, so `sarif-file` holds the 5
 
 ## Requirements
 
-GitHub-hosted Ubuntu, macOS and Windows runners work as they are. A self-hosted runner needs `bash` and Python 3.9 or
+GitHub-hosted Ubuntu and Windows runners work as they are; every push tests both. macOS runners should too, because
+the scanner itself is tested there, but the action has not been tried on one yet. A self-hosted runner needs `bash` and Python 3.9 or
 newer (or the `python-version` input).
