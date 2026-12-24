@@ -93,7 +93,7 @@ class Word:
 
 
 class Command:
-    """kind: simple | group | subshell | loop | for | function | assign (PowerShell: $x = ...)"""
+    """kind: simple | group | subshell | loop | for | function"""
     __slots__ = ("kind", "words", "redirs", "block", "at", "end")
 
     def __init__(self, at: int, kind: str = "simple"):
@@ -105,9 +105,9 @@ class Command:
 
 Block = List[List[Command]]
 
-_PLAIN = {"sh": re.compile(r"[^\s\\'\"`$|&;()<>]+"), "ps": re.compile(r"[^\s'\"`$|&;(){}<>,]+"),
+_PLAIN = {"sh": re.compile(r"[^\s\\'\"`$|&;()<>]+"),
           "batch": re.compile(r"[^\s\"^%!|&()<>]+")}
-_IN_QUOTES = {"sh": re.compile(r"[^\\\"`$]+"), "ps": re.compile(r"[^\"`$]+"), "batch": re.compile(r"[^\"%!]+")}
+_IN_QUOTES = {"sh": re.compile(r"[^\\\"`$]+"), "batch": re.compile(r"[^\"%!]+")}
 _REDIR = re.compile(r"(?P<fd>\d{1,2}|\{\w{1,30}\})?(?P<op><<<|<<-?|<>|<&|<(?!\()|>&|>\||>>|>(?!\()|&>>?)")
 _KEYWORD = re.compile(r"(?:if|then|elif|else|fi|for|while|until|do|done|case|esac|select|function|\{|\}|!|\[\[|coproc)(?=[\s;&|()<>]|$)")
 _NAME = re.compile(r"[A-Za-z_]\w*")
@@ -131,7 +131,7 @@ def ansi_c(text: str) -> str:
     return _ANSI.sub(one, text)
 
 
-class _TooDeep(Exception):
+class TooDeep(Exception):
     pass
 
 
@@ -143,7 +143,7 @@ class Parser:
         self.heredocs: List[list] = []       # waiting for the next line: [strip tabs, delimiter, where the body goes]
         self.lines: Optional[Dict[str, List[int]]] = None
         self.quote_over_lines = False
-        self.escape = {"sh": "\\", "ps": "`", "batch": "^"}[mode]
+        self.escape = {"sh": "\\", "batch": "^"}[mode]
 
     def parse(self) -> Block:
         return self.block((), 0)
@@ -153,7 +153,7 @@ class Parser:
         t, n = self.t, self.n
         while self.i < n:
             c = t[self.i]
-            if c in " \t\r\x0b\x0c" or c == "," and self.mode == "ps":
+            if c in " \t\r\x0b\x0c":
                 self.i += 1
             elif c == self.escape and t[self.i + 1:self.i + 2] in ("\n", "\r"):
                 self.i += 3 if t.startswith("\r\n", self.i + 1) else 2
@@ -163,9 +163,6 @@ class Parser:
             elif c == "#" and self.mode != "batch":
                 end = t.find("\n", self.i)
                 self.i = n if end < 0 else end
-            elif c == "<" and self.mode == "ps" and t.startswith("<#", self.i):
-                end = t.find("#>", self.i)
-                self.i = n if end < 0 else end + 2
             else:
                 return
 
@@ -191,7 +188,7 @@ class Parser:
     # ---- lists, pipes, commands
     def block(self, closers: Sequence[str], depth: int) -> Block:
         if depth > MAX_NESTING:
-            raise _TooDeep()
+            raise TooDeep()
         out: Block = []
         t = self.t
         while True:
@@ -205,7 +202,7 @@ class Parser:
                     self.i += 1
                     return out
                 continue
-            if c == ")" or c == "}" and self.mode == "ps":
+            if c == ")":
                 self.i += 1
                 if c in closers:
                     return out
@@ -271,15 +268,12 @@ class Parser:
                 if t.startswith("()", self.i):
                     self.i += 2
                 return self.function(cmd, name, depth)
-        elif t.startswith("&", self.i) and self.mode == "ps":
-            self.i += 1             # & "file": call it
-            self.blanks()
         if t.startswith("((", self.i) and self.mode == "sh":
             end = self.arithmetic(self.i)
             if end:
                 self.i = end
                 return self.redirections(cmd, depth)
-        if t.startswith("(", self.i) and self.mode != "ps":
+        if t.startswith("(", self.i):
             self.i += 1
             cmd.kind, cmd.block = "subshell", self.block((")",), depth + 1)
             return self.redirections(cmd, depth)
@@ -365,21 +359,18 @@ class Parser:
                 break
             c = t[self.i]
             m = _REDIR.match(t, self.i)
-            if m and not (self.mode == "ps" and c == "<"):
+            if m:
                 self.redirect(cmd, m, depth)
                 continue
-            if c in "|;\n)" and (c != ";" or self.mode != "batch") or c == "&" or c == "}" and self.mode == "ps":
+            if c in "|;\n)" and (c != ";" or self.mode != "batch") or c == "&":
                 break
-            if c == "(" and self.mode != "ps":
+            if c == "(":
                 break
             w = self.word(depth)
             if w.end == w.at:
                 self.i += 1
                 continue
             cmd.words.append(w)
-            if self.mode == "ps" and len(cmd.words) == 2 and w.bare() in ("=", "+=") and cmd.words[0].parts[0][0] == "v":
-                cmd.kind, cmd.block = "assign", [self.pipeline(depth + 1)] if depth < MAX_NESTING else []
-                break
         cmd.end = self.i
 
     def simple(self, cmd: Command, depth: int) -> Optional[Command]:
@@ -409,7 +400,7 @@ class Parser:
                     if mode != "sh" or t[self.i:self.i + 1] in " \t":
                         break       # the word ends, the command goes on
                     continue
-                w.parts.append(("s", {"n": "\n", "t": "\t"}.get(nxt, nxt) if mode == "ps" else nxt, True))
+                w.parts.append(("s", nxt, True))
                 self.i += 2
             elif c == "'" and mode != "batch":
                 end = t.find("'", self.i + 1)
@@ -436,23 +427,17 @@ class Parser:
             elif c in "<>" and nxt == "(" and mode == "sh":
                 self.i += 2
                 w.parts.append(("p", self.block((")",), depth + 1), c))
-            elif c == "(" and (mode == "ps" or w.parts and w.parts[-1][0] == "s" and _ARRAY.search(w.parts[-1][1])):
+            elif c == "(" and w.parts and w.parts[-1][0] == "s" and _ARRAY.search(w.parts[-1][1]):
                 self.i += 1
-                if mode == "ps":
-                    w.parts.append(("c", self.block((")",), depth + 1), False))
-                else:
-                    items = Command(self.i)
-                    while self.i < self.n and t[self.i] != ")":
-                        before = self.i
-                        self.blanks(newlines=True)
-                        self.words(items, depth)
-                        if self.i == before:
-                            self.i += 1
-                    self.i += 1
-                    w.parts.append(("a", items.words))
-            elif c == "{" and mode == "ps":
+                items = Command(self.i)
+                while self.i < self.n and t[self.i] != ")":
+                    before = self.i
+                    self.blanks(newlines=True)
+                    self.words(items, depth)
+                    if self.i == before:
+                        self.i += 1
                 self.i += 1
-                w.parts.append(("c", self.block(("}",), depth + 1), False))
+                w.parts.append(("a", items.words))
             else:
                 break
         w.end = self.i
@@ -474,7 +459,7 @@ class Parser:
             if c == self.escape and mode != "batch":
                 nxt = t[self.i + 1:self.i + 2]
                 if nxt != "\n":
-                    w.parts.append(("s", nxt if mode == "ps" or nxt in '$`"\\' else c + nxt, True))
+                    w.parts.append(("s", nxt if nxt in '$`"\\' else c + nxt, True))
                 self.i += 2
             elif c == "`":
                 self.backticks(w, depth, True)
@@ -499,7 +484,7 @@ class Parser:
             return
         self.i = m.end()
         if depth >= MAX_NESTING:
-            raise _TooDeep()
+            raise TooDeep()
         inner = m.group(1)
         if quoted:
             inner = inner.replace('\\"', '"')
@@ -528,11 +513,6 @@ class Parser:
             self.i += 1
             w.parts.append(("c", self.block((")",), depth + 1), quoted))
             return
-        m = _PS_VAR.match(t, self.i) if self.mode == "ps" else None
-        if m:
-            w.parts.append(("v", (m.group(1) or m.group(2)).lower(), None, quoted))
-            self.i = m.end()
-            return
         m = _PARAM.match(t, self.i)
         if m:
             default, i = None, m.end()
@@ -543,7 +523,7 @@ class Parser:
             if level == 0:
                 if m.group("op").lstrip(":") in ("-", "=", "+") and m.group("op") and end - 1 > i:
                     if depth >= MAX_NESTING:
-                        raise _TooDeep()
+                        raise TooDeep()
                     sub = Parser('"' + t[i:end - 1].strip('"') + '"')
                     default = sub.word(depth + 1)
                 w.parts.append(("v", m.group("name"), default, quoted))
@@ -576,7 +556,7 @@ _EMPTY_BRACKETS = re.compile(r"\([ \t]*\)")
 _ARRAY = re.compile(r"^\w+\+?=$")
 _BACKTICKS = re.compile(r"`((?:[^`\\]|\\.)*)`", re.S)
 _ANSI_QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)'", re.S)
-_PS_VAR = re.compile(r"\{([^{}\n]{1,60})\}|((?:(?:env|script|global|local):)?[A-Za-z_]\w*)", re.I)
+_FOR_F = re.compile(r"(?i)\bfor\s+/f\s+(?:\"[^\"\n]{0,80}\"\s+)?%%?(?P<name>[a-z])\s+in\s*\(\s*['`](?P<command>[^\n]{1,1000}?)['`]\s*\)\s*do\s+(?P<rest>[^\n]{1,1000})")
 _BATCH_VAR = re.compile(r"([%!])([A-Za-z_][\w ]{0,60})(?::[^%!\n]{0,60})?\1")
 
 
@@ -594,10 +574,10 @@ class Source(NamedTuple):
 
 class Out:
     """What a command prints, a variable holds or a file contains, as far as it is known."""
-    __slots__ = ("text", "src", "how")
+    __slots__ = ("text", "src", "how", "items")
 
-    def __init__(self, text: Optional[str] = None, src: Tuple[Source, ...] = (), how: str = "pipe"):
-        self.text, self.src, self.how = text, src, how
+    def __init__(self, text: Optional[str] = None, src: Tuple[Source, ...] = (), how: str = "pipe", items: Optional[dict] = None):
+        self.text, self.src, self.how, self.items = text, src, how, items        # items: of a PowerShell table
 
 
 NOTHING = Out("")
@@ -627,6 +607,9 @@ SAVED = "EXEC-DOWNLOAD-CHMOD"
 INVOKED = "EXEC-PS-DOWNLOAD-IEX"
 DECODED = "OBF-DECODE-EXEC"
 
+PS_SWITCHES = {"usebasicparsing", "useb", "passthru", "resume", "skipcertificatecheck", "disablekeepalive", "noproxy", "skiphttperrorcheck",
+               "allowunencryptedauthentication", "skipheadervalidation", "preserveauthorizationonredirect", "usedefaultcredentials", "followrellink",
+               "verbose", "asynchronous"}
 SHELLS = {"sh", "bash", "zsh", "ksh", "dash", "ash", "fish", "tcsh", "csh", "mksh", "rbash", "sh.exe", "bash.exe"}
 SCRIPTING = {"node", "nodejs", "perl", "ruby", "php", "bun", "deno", "lua", "osascript", "rscript", "tclsh"}
 POWERSHELLS = {"powershell", "pwsh"}
@@ -692,6 +675,7 @@ class Flow:
         self.incomplete = False
         self.vars: Dict[str, Out] = {"SHELL": Out("/bin/bash"), "BASH": Out("/bin/bash"), "IFS": Out(" "), "0": Out("bash"),
                                      "@": Out(""), "*": Out("")}
+        self.ps_vars: Dict[str, Out] = {}          # PowerShell's, apart: a mixed block is read in both languages
         self.files: Dict[str, Out] = {}
         self.tainted: Dict[str, None] = {}         # the files with downloaded data in them
         self.folders: Dict[str, Out] = {}
@@ -718,13 +702,13 @@ class Flow:
         if depth > 8 or self.parsed > 400_000 and depth > 0:
             self.incomplete = True
             return Out(None, stdin.src if stdin else ())
-        parser = Parser(text, mode)
+        parser = Parser(text, mode) if mode != "ps" else None
         try:
-            block = parser.parse()
-        except (_TooDeep, RecursionError):
+            block = parser.parse() if parser else None
+        except (TooDeep, RecursionError):
             self.incomplete = True
             return Out(None, stdin.src if stdin else ())
-        self.unclosed = parser.quote_over_lines
+        self.unclosed = bool(parser and parser.quote_over_lines)
         keep = self.mode, self.base, self.shift
         self.mode = mode
         if fixed or self.base is not None:
@@ -732,12 +716,24 @@ class Flow:
         else:
             self.shift = at
         try:
+            if parser is None:
+                from . import psflow
+                return psflow.run(self, text, stdin, depth)
+            if mode == "batch":
+                self.for_f(text, depth)
             return self.run_block(block, stdin, depth)
-        except RecursionError:
+        except (TooDeep, RecursionError):
             self.incomplete = True
-            return Out(None)
+            return Out(None, stdin.src if stdin else ())
         finally:
             self.mode, self.base, self.shift = keep
+
+    def for_f(self, text: str, depth: int) -> None:
+        """Batch: for /f %i in ('command') do ...: the output of the command, line by line, in %i"""
+        for m in _FOR_F.finditer(text):
+            o = self.read(m.group("command"), m.start(), "batch", depth > 0, None, depth + 1)
+            if o.src:
+                self.read(re.sub(r"%%?" + m.group("name") + r"\b", lambda _: self.mark(o.src), m.group("rest")), m.start("rest"), "batch", depth > 0, None, depth + 1)
 
     def downloads_between(self, a: int, b: int) -> List[Source]:
         if self._sorted is None or len(self._sorted) != len(self.downloads):
@@ -849,7 +845,7 @@ class Flow:
         w = Word(0)
         try:
             p.quoted(w, depth)
-        except (_TooDeep, RecursionError):
+        except (TooDeep, RecursionError):
             self.incomplete = True
             return Out(body)
         text, src = "", ()
@@ -955,16 +951,6 @@ class Flow:
                 self.run_block(cmd.block, None, depth + 1)
                 self.calls.pop()
             self.functions[name] = cmd
-        elif kind == "assign":
-            only = cmd.block[0][0] if cmd.block and cmd.block[0] else None
-            if only and only.kind == "simple" and len(only.words) == 1 and only.words[0].parts and (
-                    only.words[0].parts[0][0] == "v" or only.words[0].parts[0][0] == "s" and only.words[0].parts[0][2]):
-                fs = self.value(only.words[0], depth, stdin)       # $p = "$env:TEMP\\a.exe"
-                o = Out(" ".join(f.text for f in fs), join(*[f.src for f in fs]))
-            else:
-                o = self.run_block(cmd.block, stdin, depth + 1)
-            self.vars[cmd.words[0].parts[0][1]] = o
-            out = NOTHING
         elif kind == "for":
             out = self.for_each(cmd, stdin, depth)
         else:
@@ -1063,13 +1049,15 @@ class Flow:
         return "python" if _PYTHON.fullmatch(name) else name
 
     def call(self, fields: List[Field], stdin: Optional[Out], at: int, depth: int, proxied: bool = False) -> Out:
-        data = stdin.src if stdin else ()
+        data, name = stdin.src if stdin else (), ""
         for _ in range(12):         # sudo env nohup ... command
             if not fields:
+                if data and self.mode == "batch" and name == "cmd":
+                    self.hit(PIPED, data, at, "shell")
                 return Out(None, data)
             first = fields[0]
             if first.src and first.text.startswith("\ue000"):       # $(curl ...) or eval "$code": the data is the command
-                self.hit(AS_COMMAND, first.src, at, "runs it as a command")
+                self.hit(AS_COMMAND, first.src, at, "command")
                 return Out(None, first.src)
             name = self.name_of(first)
             if name in self.aliases and first.text == name and name not in self.calls:
@@ -1157,7 +1145,7 @@ class Flow:
         if name in ("iex", "invoke-expression"):
             src = join(data, *[f.src for f in args])
             if src:
-                self.hit(INVOKED, src, at, "runs it with Invoke-Expression")
+                self.hit(INVOKED, src, at, "invoke-expression")
             elif texts:
                 return self.read(" ".join(texts), self.place(at), "ps", True, stdin, depth + 1)
             return Out(None, src)
@@ -1165,7 +1153,7 @@ class Flow:
                 x == "-f" and j + 1 < len(texts) and (texts[j + 1] in _STDIN_FILES and data or getattr(self.file(texts[j + 1]), "src", ()) or args[j + 1].src)
                 for j, x in enumerate(texts)) and name in ("make", "gmake", "awk", "gawk", "mawk"):
             src = join(data, *[(o.src if o else f.src) for f in args for o in (self.file(f.text),)])
-            self.hit(PIPED, src, at, "is fed to an interpreter")
+            self.hit(PIPED, src, at, "interpreter")
         if name in ("at", "batch") and self.mode == "sh" and stdin and stdin.text and not data:
             return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
         if name == "find" and self.tainted and "{}" in texts:       # find /tmp -name x -exec bash {} \;
@@ -1176,6 +1164,18 @@ class Flow:
                     break
         if name == "parallel" and data:
             args = [Field(f.text.replace("{}", self.mark(data)), data) if "{}" in f.text else f for f in args]
+        if name == "if" and self.mode == "batch":           # if exist FILE command, if "%a%"=="b" command
+            j = 0
+            while j < len(texts) and texts[j].lower() in ("/i", "not"):
+                j += 1
+            j += 2 if j < len(texts) and texts[j].lower() in ("exist", "defined", "errorlevel") else 1 if j < len(texts) and "==" in texts[j] else 3
+            return self.call(args[j:], stdin, at, depth + 1) if j < len(args) else NOTHING
+        if name == "ssh":           # ssh [options] host command...: the words are run by the shell on the other side
+            j = 0
+            while j < len(args) and texts[j].startswith("-"):
+                j += 2 if re.fullmatch(r"-[bcDEeFIiJLlmOopQRSWw]", texts[j]) else 1
+            if j + 1 < len(args) and args[j + 1].src and texts[j + 1].startswith("\ue000"):
+                self.hit(AS_COMMAND, args[j + 1].src, at, "other computer")
         if name in HOSTS:
             for j, f in enumerate(args):
                 inner = self.name_of(f)
@@ -1185,11 +1185,11 @@ class Flow:
                     code = args[j + 1] if f.text == "-c" else f
                     return self.read(code.text, self.place(at), "sh", True, stdin, depth + 1)
             if data and name in ("at", "batch", "expect", "ssh", "parallel"):
-                self.hit(PIPED, data, at, "is fed to %s" % name)
+                self.hit(PIPED, data, at, "other computer" if name == "ssh" else "interpreter")
         content = self.file(fields[0].text)
         if content is not None and ("/" in fields[0].text or self.mode != "sh"):
             if content.src:
-                self.hit(SAVED, content.src, at, "starts the file")
+                self.hit(SAVED, content.src, at, "file started")
                 return Out(None, content.src)
             if content.text:
                 return self.read(content.text, self.place(at), "sh", True, stdin, depth + 1)
@@ -1233,8 +1233,11 @@ class Flow:
             elif low.startswith("--") or self.mode != "sh" and low.startswith("-") and len(low) > 2 and not curl:
                 key, eq, value = low.lstrip("-").partition("=")
                 value = x.partition("=")[2] if eq else None
+                if self.mode == "ps" and len(key) > 3 and "outfile".startswith(key):
+                    key = "outfile"
                 known = _HARMLESS_LONG.get(key)
-                if value is None and (known or key in options[1].split()) and j + 1 < len(texts):
+                takes_one = known or key in options[1].split() or self.mode == "ps" and known is None and key not in PS_SWITCHES
+                if value is None and takes_one and j + 1 < len(texts):
                     j += 1
                     value = texts[j]
                 plain = plain and known is not None
@@ -1362,8 +1365,8 @@ class Flow:
         if rest and not from_input and not (rest[0].text in _STDIN_FILES):
             return self.run_file(rest[0], stdin, at, depth)
         if data:
-            rule, how = {"here": (SUBSTITUTED, "is fed to a shell"), "file": (SAVED, "is fed to a shell")}.get(
-                stdin.how, (PIPED, "is piped into a shell"))
+            rule, how = {"here": (SUBSTITUTED, "shell"), "file": (SAVED, "shell")}.get(
+                stdin.how, (PIPED, "shell"))
             self.hit(rule, data, at, how)
         elif stdin and stdin.text:
             return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
@@ -1372,15 +1375,15 @@ class Flow:
     def run_file(self, f: Field, stdin: Optional[Out], at: int, depth: int, shell: bool = True) -> Out:
         data = stdin.src if stdin else ()
         if f.src and f.file:
-            self.hit(SUBSTITUTED, f.src, at, "runs it as a script")
+            self.hit(SUBSTITUTED, f.src, at, "file run")
             return Out(None, f.src)
         o = self.file(f.text)
         if o and o.src:
-            self.hit(SAVED, o.src, at, "runs the file")
+            self.hit(SAVED, o.src, at, "file run")
         elif o and o.text and shell:
             return self.read(o.text, self.place(at), "sh", True, stdin, depth + 1)
         elif data:      # a local script reads the download; the script is scanned like every other file
-            self.hit(PIPED, data, at, "is read by a script", "medium")
+            self.hit(PIPED, data, at, "script input", "medium")
         return Out(None, join(data, o.src if o else ()))
 
     def script(self, name: str, args: List[Field], stdin: Optional[Out], at: int, depth: int) -> Out:
@@ -1399,7 +1402,7 @@ class Flow:
                 if python and cluster.find("c") < len(cluster) - 1:
                     code = Field(cluster[cluster.find("c") + 1:], args[j].src)
                 if code.src and not _MARK.sub("", code.text).strip("\"' \n;"):
-                    self.hit(AS_COMMAND, code.src, at, "runs it as a program")
+                    self.hit(AS_COMMAND, code.src, at, "program")
                     return Out(None, code.src)
                 if data:
                     use = "" if interactive or "i" in cluster and python else python_reads_data(code.text) if python else \
@@ -1407,12 +1410,12 @@ class Flow:
                     if use == "data" and re.search(r"\$\w", code.text):    # the shell writes a part of the program
                         use = "medium"
                     if use != "data":
-                        self.hit(PIPED, data, at, "is given to a program that can run it", use)
+                        self.hit(PIPED, data, at, "program input", use)
                 return Out(None, data)
             if python and cluster.startswith("m"):
                 module = cluster[1:] or (args[j + 1].text if j + 1 < len(args) else "")
                 if data and module != "json.tool":
-                    self.hit(PIPED, data, at, "is fed to an interpreter", "" if module in ("code", "pdb", "asyncio", "") else "medium")
+                    self.hit(PIPED, data, at, "interpreter", "" if module in ("code", "pdb", "asyncio", "") else "medium")
                 return Out(None, data)
             interactive |= python and "i" in cluster
             j += 2 if a in ("-W", "-X", "-I", "-M", "-r", "--require", "-l", "--import") and name != "php" and python == (a in ("-W", "-X")) else 1
@@ -1422,11 +1425,11 @@ class Flow:
         if rest and rest[0].text not in _STDIN_FILES:
             out = self.run_file(rest[0], stdin, at, depth, shell=False)
             if data and interactive:
-                self.hit(PIPED, data, at, "is fed to an interpreter")
+                self.hit(PIPED, data, at, "interpreter")
             return out
         if data:
             rule = {"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED)
-            self.hit(rule, data, at, "is fed to an interpreter")
+            self.hit(rule, data, at, "interpreter")
         return Out(None, data)
 
     def powershell(self, args: List[Field], stdin: Optional[Out], at: int, depth: int) -> Out:
@@ -1442,11 +1445,11 @@ class Flow:
                     break
                 src = join(*[x.src for x in rest])
                 if src and any(x.text.startswith("\ue000") for x in rest):
-                    self.hit(INVOKED, src, at, "runs it as a command")
+                    self.hit(INVOKED, src, at, "command")
                     return Out(None, src)
                 return self.read(" ".join(x.text for x in rest), self.place(at), "ps", True, stdin, depth + 1)
         if data:
-            self.hit(PIPED, data, at, "is fed to PowerShell")
+            self.hit(PIPED, data, at, "powershell")
         return Out(None, data)
 
     # ---- small commands
@@ -1469,7 +1472,7 @@ class Flow:
     def c_crontab(self, name, args, stdin, at, depth):
         o = stdin if any(f.text in _STDIN_FILES for f in args) or not args else next((x for x in (self.file(f.text) for f in args) if x), NOTHING)
         if o.src:
-            self.hit(PIPED, o.src, at, "becomes a scheduled job")
+            self.hit(PIPED, o.src, at, "scheduled")
         return NOTHING
 
     def c_cat(self, name, args, stdin, at, depth):
@@ -1511,7 +1514,7 @@ class Flow:
                 self.write(target, o)
                 self.write(target.rstrip("/") + "/" + x.rstrip("/").rsplit("/", 1)[-1], o)
             if o and o.src and name == "install":
-                self.hit(SAVED, o.src, at, "makes the file executable")
+                self.hit(SAVED, o.src, at, "executable")
         return NOTHING
 
     def c_chmod(self, name, args, stdin, at, depth):
@@ -1520,7 +1523,7 @@ class Flow:
             for f in args:
                 o = self.file(f.text)
                 if o and o.src:
-                    self.hit(SAVED, o.src, at, "makes the file executable")
+                    self.hit(SAVED, o.src, at, "executable")
         return NOTHING
 
     def c_source(self, name, args, stdin, at, depth):
@@ -1676,7 +1679,7 @@ def command_at(line: str, pos: int, mode: str = "sh") -> List[Tuple[str, int, in
     line = line[:4000]
     try:
         block = Parser(line, mode).parse()
-    except (_TooDeep, RecursionError):
+    except (TooDeep, RecursionError):
         return []
     best: List[Tuple[str, int, int]] = []
     stack = [c for pipe in block for c in pipe]
@@ -1704,7 +1707,7 @@ def redirected_command(line: str, pos: int) -> Optional[List[str]]:
     line = line[:4000]
     try:
         block = Parser(line).parse()
-    except (_TooDeep, RecursionError):
+    except (TooDeep, RecursionError):
         return None
     stack = [c for pipe in block for c in pipe]
     found: Optional[List[str]] = None
@@ -1771,6 +1774,8 @@ def follow(text: str, kind: str) -> Flow:
         return flow
     if kind == "dockerfile":
         flow.read(_dockerfile(text), 0)
+        if re.search(r"(?mi)^\s*SHELL\s*\[\s*\"(?:powershell|pwsh)", text):
+            flow.read(re.sub(r"\\\n", "`\n", _dockerfile(text)), 0, "ps")
         _strings(flow, text, 0)
         return flow
     if kind == "makefile":
@@ -1798,7 +1803,7 @@ def _heredocs(text: str) -> Iterator[Tuple[str, int]]:
     p = Parser(text)
     try:
         stack = [c for pipe in p.parse() for c in pipe]
-    except (_TooDeep, RecursionError):
+    except (TooDeep, RecursionError):
         return
     left = 200_000
     while stack and left > 0:
@@ -1880,12 +1885,12 @@ def _document(flow: Flow, text: str, kind: str) -> None:
     if kind in ("decoded", "hidden"):
         pieces.append((0, text, "sh"))
     pieces.sort(key=lambda p: p[0])
-    if any(_DL_WORD.search(p[1]) or "''" in p[1] or '""' in p[1] or "\\" in p[1] or "$" in p[1] for p in pieces):
+    if any(_DL_WORD.search(p[1]) or "Web" in p[1] or "''" in p[1] or '""' in p[1] or "\\" in p[1] or "$" in p[1] or "^" in p[1] for p in pieces):
         for at, code, mode in pieces:
-            flow.read(code, at, mode)
+            _read(flow, code, at, mode)
             if flow.unclosed and "\n" in code:      # an apostrophe in a comment line would swallow the commands below it
                 for m in re.finditer(r"[^\n]+", code):
-                    flow.read(m.group(0), at + m.start(), mode)
+                    _read(flow, m.group(0), at + m.start(), mode)
     if _DL_WORD.search(text) or flow.downloads:
         _loose(flow, text, sorted([t for t in taken if t not in other] + [(p[0], p[0] + len(p[1])) for p in pieces if len(p[1]) < len(text)]), True)
         _paragraphs(flow, text, taken)
@@ -1905,10 +1910,10 @@ def _paragraphs(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
             if k < len(taken) and taken[k][0] < m.end() or not wanted.search(m.group(0)):
                 continue
             code = _PROMPT.sub(_blank, m.group(0).replace("`", " "))
-            flow.read(code, m.start())
+            _read(flow, code, m.start())
             if flow.unclosed:
                 for ln in re.finditer(r"[^\n]+", code):
-                    flow.read(ln.group(0), m.start() + ln.start())
+                    _read(flow, ln.group(0), m.start() + ln.start())
 
 
 def _saved_names(flow: Flow) -> List[str]:
@@ -1942,7 +1947,21 @@ _LINE_END = re.compile(r"(?:[^\n\\]|\\(?!\r?\n))*(?:\\\r?\n(?:[^\n\\]|\\(?!\r?\n
 
 _NOTEBOOK_SHELL = re.compile(r"(?m)^[ \t]*(?:[!%]sx[ \t]|!)[ \t]*(?P<line>[^\n]+)|^%%(?:bash|sh|script[ \t]+\w*sh)\b[^\n]*\n(?P<cell>(?:(?!%%)[^\n]*\n?){1,400})")
 _VALUE = re.compile(r"[ \t>]*(?:[-*+][ \t]+)*(?:[\w.\"'/-]+[ \t]*[:=][ \t]*)?")
+_PS_WORD = re.compile(r"(?:iwr|irm|invoke-|start-bits)", re.I)
 _NEXT_LINE = re.compile(r"\r?\n[ \t]*(?:\||&&)[^\n]{0,2000}")
+
+
+def _read(flow: Flow, code: str, at: int, mode: str = "sh", fixed: bool = False) -> None:
+    """Read a piece whose language is only guessed. In a mixed one the lines that are not PowerShell are read as sh, too:
+    a line of the one language must not hide a line of the other."""
+    from . import psflow
+    if mode != "sh" or not psflow.is_powershell(code):
+        flow.read(code, at, mode, fixed)
+        return
+    flow.read(code, at, "ps", fixed)
+    rest = psflow.without_powershell(code)
+    if rest.strip():
+        flow.read(rest, at, "sh", fixed)
 
 
 def _loose(flow: Flow, text: str, taken: List[Tuple[int, int]], doc: bool = False) -> None:
@@ -1960,7 +1979,7 @@ def _loose(flow: Flow, text: str, taken: List[Tuple[int, int]], doc: bool = Fals
             flow.incomplete = True
             break
         code, end = _from_here(text, m.start())
-        flow.read(code, m.start(), "sh")
+        flow.read(code, m.start(), "ps" if _PS_WORD.match(m.group(0)) else "sh")
         done = end
     names = _saved_names(flow)
     last = -1
@@ -1977,7 +1996,7 @@ def _loose(flow: Flow, text: str, taken: List[Tuple[int, int]], doc: bool = Fals
         if doc and not _ONE_COMMAND.match(text, a):
             continue
         code = text[a:b if b >= 0 else len(text)][:4000]
-        flow.read(code.strip("\"'") if code[:1] in "\"'" else code, a)
+        _read(flow, code.strip("\"'") if code[:1] in "\"'" else code, a)
     _strings(flow, text, 0, taken)
 
 
@@ -2077,7 +2096,7 @@ def _string_at(flow: Flow, text: str, pos: int, seen: set, outer: bool = False) 
     if re.fullmatch(r"\s*(?:\$\([\s\S]*\)|`[\s\S]*`)\s*", code):
         return          # "$(curl ...)" is a value; whether it is run shows in the string or command around it
     if re.search(r"\s", code.strip()):
-        flow.read(re.sub(r"\{(\w+)\}", r"${\1}", _unescape(code)) if before[-1:] in "fF" else _unescape(code), a, "sh", True)
+        _read(flow, re.sub(r"\{(\w+)\}", r"${\1}", _unescape(code)) if before[-1:] in ("f", "F") else _unescape(code), a, "sh", True)
 
 
 def _yaml(flow: Flow, text: str, begin: int = 0) -> None:
@@ -2100,6 +2119,6 @@ def _yaml(flow: Flow, text: str, begin: int = 0) -> None:
         code = text[m.end() + 1:end]
         if m.group("style") == ">":
             code = code.replace("\n", " ")
-        flow.read(code, m.end() + 1, "sh")
+        _read(flow, code, m.end() + 1)
         taken.append((m.start(), end))
     _loose(flow, text, taken)

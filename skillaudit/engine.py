@@ -242,8 +242,20 @@ def _command_around(text: str, m) -> str:
     return cmd
 
 
-_HOW = {"is piped into a shell": "goes into a shell", "is fed to a shell": "goes into a shell", "is fed to an interpreter": "goes into an interpreter",
-        "is read by a script": "is read by a local script", "is given to a program that can run it": "goes to a program that can run it"}
+# One sentence for each way of running a download (Hit.how); the place is added in brackets.
+RUN_HOW = {
+    "shell": "is run by a shell", "interpreter": "is run by an interpreter", "powershell": "is run by PowerShell",
+    "invoke-expression": "is run with Invoke-Expression", "script block": "is turned into a script block that can be run", "command": "is run as a command",
+    "program": "is run as a program", "program input": "is given to a program that can run it", "script input": "is the input of a local script",
+    "loaded": "is loaded as code", "file run": "is saved to a file, and the file is run", "file started": "is saved to a file, and the file is started",
+    "executable": "is saved to a file, and the file is made executable", "scheduled": "is installed as a scheduled job",
+    "other computer": "is run on another computer",
+}
+
+
+def run_sentence(what: str, how: str, line: int = 0, command: str = "") -> str:
+    """'The download is run by a shell (line 12: bash /tmp/x).'"""
+    return "%s %s%s." % (what, RUN_HOW[how], " (line %d: %s)" % (line, command) if line else "")
 
 
 class _Place:
@@ -577,8 +589,8 @@ class ContentEngine:
                 continue
             best[(rule.id, unit.report_line(line))] = sev_rank(sev)
             end_line = text.line_col(min(hit.run_at, max(0, len(text.text) - 1)))[0]
-            what = "What %s here %s%s." % ("is decoded" if hit.rule == "OBF-DECODE-EXEC" else "is downloaded", _HOW.get(hit.how, "later " + hit.how),
-                                           " in line %d: %s" % (unit.report_line(end_line), visible(text.line_text(end_line).strip()[:120], 160)) if end_line != line else "")
+            what = run_sentence("The decoded text" if hit.rule == "OBF-DECODE-EXEC" else "The download", hit.how, unit.report_line(end_line) if end_line != line else 0,
+                                visible(text.line_text(end_line).strip()[:120], 160))
             out.append(_at(Finding(
                 rule_id=rule.id, title=rule.title, severity=sev, category=rule.category, path=unit.path, line=unit.report_line(line),
                 column=0 if unit.parent_line else col, confidence=conf, origin=origin, tags=tags,
@@ -634,9 +646,9 @@ class ContentEngine:
                 rule_id=rule.id, title=rule.title, severity=rule.severity, category=rule.category, path=unit.path,
                 line=unit.report_line(line), column=0 if unit.parent_line else col, confidence="high", origin=unit.origin,
                 snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 400),
-                message=" ".join(x for x in ("The value is kept in '%s' and executed in line %d: %s." % (
-                    visible(hit[0], 60), unit.report_line(unit.line_col(at)[0]), visible(hit[1].group(0), 120)),
-                    rule.description) if x),
+                message=" ".join(x for x in ("%s is kept in the variable '%s', which is run (line %d: %s)." % (
+                    "The decoded text" if src.lastgroup == "dec" else "The download", visible(hit[0], 60), unit.report_line(unit.line_col(at)[0]),
+                    visible(unit.line_text(unit.line_col(at)[0]).strip()[:120], 160)), rule.description) if x),
                 remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps)), src.start(), at))
         return out
 
