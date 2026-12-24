@@ -1320,7 +1320,7 @@ class Flow:
             out = Out(None, src, stdin.how if stdin and stdin.how == "unseen" else "pipe")
             if not src and self.unseen(name, texts):
                 out = Out(None, (Source(self.place(at), "unseen", (), False),))
-            elif not self.loose and (not src and (args and not re.search(r"[{<]", " ".join(texts)) or not self.span) and name not in LOCAL and name not in DOWNLOADERS and "/" not in fields[0].text and "$" not in fields[0].text or
+            elif not self.loose and (not src and re.fullmatch(r"[A-Za-z][\w.+@-]*", name, re.A) and (args and not re.search(r"[{<]", " ".join(texts)) or not self.span) and name not in LOCAL and name not in DOWNLOADERS and "/" not in fields[0].text and "$" not in fields[0].text or
                                      any(_NOT_TEXT.search(x) for x in texts)):
                 out.how = "unseen"
         for j, x in enumerate(texts):       # gpg -o F, openssl -out F, sort -o F

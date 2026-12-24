@@ -466,6 +466,9 @@ class ContentEngine:
                 nflow = self._follow(view.text, work.kind)
                 nf = self._apply_rules(work, _join_continued(view.text, work.kind), spans, view, seen, nflow)
                 out.extend(nf)
+                # what the reader finds in the text as it stands is not evasion, only what appears in the cleaned text
+                plain = {(h.rule, work.line_col(min(h.at, len(work.text)))[0]) for h in flow.hits}
+                nflow.hits = [h for h in nflow.hits if (h.rule, view.line_col(min(h.at, len(view.text)))[0]) not in plain]
                 out.extend(self._command_findings(work, nflow, spans, rf + nf, view))
 
         reading = reading_view(work)
