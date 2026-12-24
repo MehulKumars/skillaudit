@@ -58,8 +58,8 @@ report a human **or** an LLM can review safely.
 - **Reports built for review.** Markdown that is safe to paste into an LLM, an interactive HTML page, JSON for
   scripts, and SARIF for GitHub code scanning.
 - **Fails closed.** Content that was not read or could not be opened is a finding, and so is every binary of unknown
-  format. A run that skipped something because of a
-  limit or a missing permission never exits 0 ([exit codes](#usage-reference)).
+  format. A run that skipped something because of a limit or a missing permission never exits 0
+  ([exit codes](#usage-reference)).
 - **Pins what you reviewed.** A lockfile shows when an installed skill changes later ([below](#pin-what-you-reviewed)).
 - **Safe by construction.** Read-only. Nothing is executed, imported, unpickled or extracted to disk, and links are
   never followed.
