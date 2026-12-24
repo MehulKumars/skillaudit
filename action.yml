@@ -50,7 +50,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: 0 = nothing at or above fail-on, 1 = findings at or above it, 2 = the scan could not be done.
+    description: 0 = nothing at or above fail-on, 1 = findings at or above it, 2 = the scan failed or is incomplete.
     value: ${{ steps.scan.outputs.exit-code }}
   verdict:
     description: Worst verdict of all scanned skills (CRITICAL, HIGH, MEDIUM, LOW, CLEAN), or ERROR with exit code 2.

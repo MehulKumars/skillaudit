@@ -363,18 +363,23 @@ def audit(get, workspace, temp, state):
         reports = output
     state["reports"] = reports if os.path.isdir(reports) else ""
 
+    failed = [r["unit_name"] for _, _, r in scanned if r["verdict"] == "ERROR"]
+    if failed and exit_code != 1:
+        raise ActionError("Some skills could not be scanned:", ", ".join(failed))
     if exit_code not in (0, 1):
         raise ActionError("The scanner stopped with an error (exit code %d). See the log." % exit_code)
     if missing or not scanned:
         raise ActionError("%d of %d skills could not be scanned. See the log." % (missing, missing + len(scanned)))
+    if failed:  # exit code 1: what was found is certain, whatever the rest holds
+        state["notes"].append(("Some skills could not be scanned:", ", ".join(failed)))
     if not sum(r["coverage"]["files"] for _, _, r in scanned):
         raise ActionError("Nothing to scan: there are no files in", state["target"])
-    unknown = {r["verdict"] for _, _, r in scanned} - set(VERDICTS)
-    if unknown:
-        raise ActionError("The scanner gave a verdict this action does not know:", ", ".join(sorted(unknown)))
+    verdicts = {r["verdict"] for _, _, r in scanned} - {"ERROR"}
+    if not verdicts or verdicts - set(VERDICTS):
+        raise ActionError("The scanner gave no verdict this action knows:", ", ".join(sorted(verdicts)))
     if not any(r["is_skill"] for _, _, r in scanned):
         state["notes"].append(("No SKILL.md was found. The files were scanned, but not as a skill.", ""))
-    state["verdict"] = max((r["verdict"] for _, _, r in scanned), key=VERDICTS.index)
+    state["verdict"] = max(verdicts, key=VERDICTS.index)
     return 1 if exit_code or any(failing(r, threshold) for _, _, r in scanned) else 0
 
 

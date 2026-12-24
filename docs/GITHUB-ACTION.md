@@ -46,7 +46,7 @@ exit code 2. When only `.claude/skills` was scanned and the repository has skill
 
 | Output | Value |
 |---|---|
-| `exit-code` | `0` nothing at or above `fail-on`, `1` findings, `2` the scan could not be done |
+| `exit-code` | `0` nothing at or above `fail-on`, `1` findings, `2` the scan failed or is incomplete. When findings reach `fail-on` in an incomplete scan it is `1`, and the summary names the skills that were not scanned. |
 | `verdict` | The worst verdict of all skills: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `CLEAN`. `ERROR` with exit code 2. |
 | `report-dir` | Absolute path of the reports: one folder per skill, or the reports themselves for a single skill |
 | `sarif-file` | Absolute path of one SARIF file for all skills. Empty after an error, or without the `sarif` format. |
