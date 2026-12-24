@@ -39,6 +39,7 @@ target -> discover units (one per skill; a folder of skills is split, plus a uni
                   |- Unicode analyzer (decodes tag / variation-selector / zero-width payloads -> re-scanned)
                   |- hidden-content analyzer (comments, hidden HTML, padding, deceptive links)
                   |- 225 regex rules (raw view with split commands joined + NFKC/invisible-stripped view for evasion)
+                  |- shell reader (follows downloaded data through sh, batch and PowerShell commands to what runs it)
                   |- IOC extraction + classification + offline known-bad matching
                   '- decoders (base64, hex, escapes, char codes, ROT13, -EncodedCommand, compression)
                         -> decoded text re-scanned (depth <= 4)

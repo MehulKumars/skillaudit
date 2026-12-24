@@ -1732,11 +1732,11 @@ _DL = r"(?:curl|wget|aria2c|iwr|irm|invoke-webrequest|invoke-restmethod|start-bi
 _DL_WORD = re.compile(r"(?<![\w.-])(?:/usr/bin/|/bin/)?" + _DL + r"(?:\.exe)?(?=\\?[\s\"'`,\\]|\$)", re.I)
 # lines that start like a command, not like a sentence: names that are also English words do not count
 _COMMAND_START = (r"(?:[ \t>]*(?:[$%#][ \t]+)?(?:\#[^\n]*|(?:" + "|".join(sorted(
-    (SHELLS | {"curl", "wget", "aria2c", "iwr", "irm", "invoke-webrequest", "nc", "ncat", "sudo", "doas", "env", "nohup", "exec", "eval", "cd", "mv",
+    (SHELLS | {"curl", "wget", "aria2c", "iwr", "irm", "iex", "invoke-webrequest", "nc", "ncat", "sudo", "doas", "env", "nohup", "exec", "eval", "cd", "mv",
                "cp", "rm", "ln", "tee", "cat", "dd", "chmod", "chown", "mkdir", "export", "echo", "printf", "sleep", "set", "tar", "unzip", "gunzip",
                "source", "python", "python3", "node", "perl", "ruby", "php", "pwsh", "powershell", "xargs", "base64", "if", "then", "else", "elif",
                "fi", "for", "while", "until", "do", "done", "case", "esac", "alias", "trap", "timeout", "install"}), key=len, reverse=True)).replace(".", r"\.") +
-    r")(?=[ \t;]|$)|\.(?=[ \t]+[/~.$])|[{}()](?=[ \t]|$|[ \t]*>)|\}[^\n]*|\w+=|\w+[ \t]*\(\)|[~.$]?/[\w.$/~-]+(?=[ \t]|$)|\$[\w{(]|[|&]{1,2}[ \t])[^\n]*)")
+    r")(?=[ \t;]|$)|[A-Z][a-z]+-[A-Z][A-Za-z]+(?=[ \t]|$)|&[ \t]+[.$(\"']|\.{1,2}\\[\w.\\-]+|\.(?=[ \t]+[/~.$])|[{}()](?=[ \t]|$|[ \t]*>)|\}[^\n]*|\w+=|\w+[ \t]*\(\)|[~.$]?/[\w.$/~-]+(?=[ \t]|$)|\$[\w{(]|[|&]{1,2}[ \t])[^\n]*)")
 _COMMAND_LINES = re.compile(r"(?m)^" + _COMMAND_START + r"(?:\n[ \t]*(?=\n)|\n" + _COMMAND_START + r"|(?<=\\)\n[^\n]*)*")
 _ONE_COMMAND = re.compile(_COMMAND_START)
 _OTHER_LANGUAGE = re.compile(r"(?i)[ \t]*\{?\.?(?:js|javascript|jsx|mjs|cjs|ts|typescript|tsx|json[c5l]?|py|python3?|ya?ml|go|golang|rust|rs|java|kotlin|kt|swift|"
@@ -2064,10 +2064,10 @@ def _string_at(flow: Flow, text: str, pos: int, seen: set, outer: bool = False) 
     a = window + q.start()
     mark = text[a]
     line = max(text.rfind("\n", 0, a) + 1, a - 2000)
+    if not outer and a > window and "\n" not in text[a:pos] and (text[a - 1:a] == "\\" or not text.count(mark, line, a) % 2):
+        _string_at(flow, text, a, seen, True)       # os.system('sh -c "$(curl ...)"'): the string around the string
     if text.count(mark, line, a) % 2 and text[a - 2:a] != mark * 2:
         return                                      # it closes a string
-    if not outer and a > window and "\n" not in text[a:pos]:
-        _string_at(flow, text, a, seen, True)       # os.system('sh -c "$(curl ...)"'): the string around the string
     if mark == "`" and "`" in (text[a - 1:a], text[a + 1:a + 2]):
         return                                      # a fence, not a string
     end = _TO_QUOTE[mark].match(text, a + 1)
