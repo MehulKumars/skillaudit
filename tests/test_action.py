@@ -223,10 +223,15 @@ class Verdicts(ActionCase):
 class PartlyScanned(unittest.TestCase):
     """A scanner that gives some skills the verdict ERROR, which cannot be provoked from outside."""
 
-    def audit(self, verdicts, exit_code):
+    @staticmethod
+    def load():
         spec = importlib.util.spec_from_file_location("action_run", os.path.join(ROOT, "action", "run.py"))
         run = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(run)
+        return run
+
+    def audit(self, verdicts, exit_code):
+        run = self.load()
         ws = tempfile.mkdtemp(prefix="skillaudit-action-")
         self.addCleanup(shutil.rmtree, ws, True)
         write(os.path.join(ws, "s", "SKILL.md"), SKILL % "s")
@@ -254,6 +259,21 @@ class PartlyScanned(unittest.TestCase):
                          (1, "CRITICAL", [("Some skills could not be scanned:", "bad")]))
         with self.assertRaisesRegex(Exception, "no verdict this action knows.*FINE"):
             self.audit({"good": "FINE"}, 0)
+
+    def test_a_verdict_that_lesser_findings_add_up_to(self):
+        """No finding is HIGH, the step fails all the same: the summary must show what did it."""
+        run = self.load()
+        finding = {"severity": "medium", "rule_id": "TEST-1", "path": "a.sh", "line": 3, "title": "Something"}
+        report = {"unit_name": "s", "verdict": "HIGH", "risk_score": 60, "suppressed": [],
+                  "findings": [finding, dict(finding, severity="low", rule_id="TEST-2")],
+                  "stats": {"by_severity": dict(dict.fromkeys(run.SEVERITIES, 0), medium=12, low=1)}}
+        state = {"verdict": "HIGH", "error": "", "target": ".", "threshold": "high", "notes": [], "scanned": [(ROOT, "", report)]}
+        text = run.summary(state, 1, ROOT)
+        self.assertIn("Lesser findings add up to the verdict of `s`.", text)
+        self.assertIn("`TEST-1`", text)
+        self.assertNotIn("TEST-2", text)
+        self.assertNotIn("the reason in the log", text)
+        self.assertNotIn("TEST-1", run.summary(dict(state, threshold="critical"), 0, ROOT))
 
 
 class NothingToScan(ActionCase):

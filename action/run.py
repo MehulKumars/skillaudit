@@ -400,11 +400,12 @@ def summary(state, exit_code, workspace):
     if state["target"]:
         lines.append("Scanned %s. %s" % (code(state["target"]), "Findings do not fail the step."
                                          if state["threshold"] == "none" else
-                                         "Findings of severity %s or above fail the step." % code(state["threshold"])))
+                                         "A finding or a verdict of %s or above fails the step." % code(state["threshold"])))
     lines += ["", *("- " + prose(n) for n in state["notes"])]
     units, found = [], []
     base = os.path.realpath(workspace)
     threshold = state["threshold"] if state["threshold"] in SEVERITIES else "high"
+    added_up = []
     for root, _, r in state["scanned"]:
         n = r["stats"]["by_severity"]
         rank = VERDICTS.index(r["verdict"]) if r["verdict"] in VERDICTS else len(VERDICTS)
@@ -413,8 +414,12 @@ def summary(state, exit_code, workspace):
             n["high"], n["medium"], n["low"], len(r["suppressed"]), code(r["unit_name"])]))
         home = root if os.path.isdir(root) else os.path.dirname(root)
         prefix = os.path.relpath(home, base).replace(os.sep, "/") + "/" if inside(home, base) else ""
+        shown = SEVERITIES.index(threshold)
+        if r["verdict"].lower() in SEVERITIES[shown:] and not failing(r, threshold):   # many lesser findings added up to it
+            shown = max([SEVERITIES.index(f["severity"]) for f in r["findings"]] or [shown])
+            added_up.append(r["unit_name"])
         for f in r["findings"]:
-            if SEVERITIES.index(f["severity"]) >= SEVERITIES.index(threshold):
+            if SEVERITIES.index(f["severity"]) >= shown:
                 where = (prefix if prefix != "./" else "") + (f["path"] or "(skill)")
                 found.append((-SEVERITIES.index(f["severity"]), [
                     f["severity"], code(f["rule_id"]), code(where + (":%d" % f["line"] if f["line"] else "")),
@@ -422,7 +427,9 @@ def summary(state, exit_code, workspace):
     lines += table(["Verdict", "Risk", "Critical", "High", "Medium", "Low", "Allowlisted", "Skill"],
                    [row for _, _, row in sorted(units, key=lambda u: u[:2])])
     lines += table(["Severity", "Rule", "Where", "Finding"], [row for _, row in sorted(found, key=lambda f: f[0])])
-    if exit_code == 1 and not any(failing(r, state["threshold"]) for _, _, r in state["scanned"]):
+    if added_up:
+        lines += ["", "Lesser findings add up to the verdict of %s." % ", ".join(code(n) for n in added_up[:MAX_ROWS])]
+    if exit_code == 1 and not added_up and not any(failing(r, state["threshold"]) for _, _, r in state["scanned"]):
         lines += ["", "No finding reached the threshold; the scanner failed for the reason in the log."]
     lines += ["", "A pass means that no known malicious pattern was found, not that a skill is safe."]
     return "\n".join(lines) + "\n"
