@@ -9,15 +9,14 @@ catastrophic backtracking on hostile input.
 """
 from __future__ import annotations
 
-import ast
 import json
 import re
-import warnings
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Callable, List, Optional, Sequence, Set, Tuple
 
 from . import iocs
+from .shellflow import OTHER_RUNS, command_at, python_reads_data, redirected_command
 
 # --------------------------------------------------------------------------
 # Categories and their default references
@@ -184,43 +183,12 @@ def _inside_call(m: "re.Match", _line: str) -> bool:
     return True
 
 
-# `curl ... | python3 -m json.tool` reads the download as data. Whoever writes the command also writes the program, so
-# "reads it as data" must be proven: a Python program is parsed and may use only what is listed here.
-_DATA_MODULES = {"json", "sys", "re", "csv", "math", "datetime", "time", "itertools", "collections", "statistics", "textwrap",
-                 "html", "io", "os", "base64", "urllib.parse"}
-_NOT_DATA_NAMES = re.compile(r"__|^(?:exec\w*|eval|compile|getattr|setattr|delattr|globals|locals|vars|input|breakpoint|help|builtins|modules|"
-                             r"system|popen\w*|spawn\w*|posix_spawn\w*|fork\w*|startfile|runpy|importlib|loader|codecs)$")
 _PY_STAGE = re.compile(r"(?:\s+-[BEIOSsubvq]+)*\s+-(?:m\s*(?P<tool>json\.tool)\b|[BEIOSsubvq]*c\s*(?:'(?P<single>[^']{0,1500})'|"
                        r"\"(?P<double>(?:[^\"\\]|\\[\s\S]){0,1500})\")(?=[\s|;&)>`\"']|$))")
 _OTHER_STAGE = re.compile(r"(?:\s+-[a-zA-Z]+)*?\s+-[a-zA-Z]*[eE]\s*(?:'(?P<single>[^']{0,1500})'|\"(?P<double>(?:[^\"\\]|\\[\s\S]){0,1500})\")")
 _SCRIPT_STAGE = re.compile(r"(?:\s+-[BEIOSsubvq]+)*\s+[\"']?[\w./$~{}-]{1,200}\.(?:py|js|mjs|cjs|rb|pl)\b")
-_OTHER_RUNS = re.compile(r"\b(?:exec\w*|eval|ee|system|spawn\w*|popen|open|child_process|vm|constructor|prototype|require|import|global\w*|Reflect|"
-                         r"process\.(?!std)\w+|do|qx|send|public_send|method|const_get|binding|load|Kernel|IO)\b|\bFunction\b|`|\$\(|%x|&\{|&\$|"
-                         r"->\s*[$&]|\]\s*\(|\\[xu0-7]|\[[^\]]{0,80}\+|/\w*ee\w*\b")
 _NEXT_STAGE = re.compile(r"\|\s*(?:" + INTERP + r")", re.I)
 _SAVED_THEN_RUN = re.compile(r">\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
-
-
-@lru_cache(maxsize=256)
-def _python_reads_data(code: str) -> str:
-    """"data" if the program can do nothing with its input but read it, "medium" if it also writes a file, else ""."""
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            tree = ast.parse(code)
-    except Exception:       # not Python, or built to upset the parser
-        return ""
-    use = "data"
-    for node in ast.walk(tree):
-        names = [getattr(node, k) for k in ("id", "attr", "arg", "name", "asname") if isinstance(getattr(node, k, None), str)]
-        if isinstance(node, ast.Import) and any(a.name not in _DATA_MODULES for a in node.names) or \
-                isinstance(node, ast.ImportFrom) and node.module not in _DATA_MODULES:
-            return ""
-        if any(_NOT_DATA_NAMES.search(n) for n in names):
-            return ""
-        if "open" in names or "write" in names:
-            use = "medium"
-    return use
 
 
 def _stdin_use(m: "re.Match") -> str:
@@ -240,13 +208,13 @@ def _stdin_use(m: "re.Match") -> str:
                     if re.search(r"(?<!\\)\$[\w{@*]", code):      # the shell writes a part of the program
                         use = "medium"
                     code = re.sub(r"\\([\"$`\\])", r"\1", code)
-                found = _python_reads_data(code)
+                found = python_reads_data(code)
                 if not found:
                     return ""
                 use = "medium" if "medium" in (use, found) else use
         elif name in ("node", "perl", "ruby", "bun", "deno"):
             stage = _OTHER_STAGE.match(text, pos)
-            if stage and _OTHER_RUNS.search(stage.group("single") or stage.group("double") or "eval"):
+            if stage and OTHER_RUNS.search(stage.group("single") or stage.group("double") or "eval"):
                 return ""
             use = "medium"
         if stage is None:       # a script: it is scanned like every other file
@@ -373,7 +341,7 @@ R("EXEC-JS-REMOTE-EXEC", "JavaScript eval/Function of content fetched from the n
   r"eval\s*\)|(?:=>|function\s*\w*\([^()\n]{0,40}\))\s*\{?\s*(?:return\s+)?(?:new\s+|\(0,\s*)?" + JS_EXEC + r"\s*\()",
   confidence="high", caps=("download", "execute"), hints=("eval", "function", "runin", "vm."), validator=_inside_call)
 
-R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and makes it executable", "remote-exec", "high",
+R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", "remote-exec", "high",
   r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}(?:\s-o|\s-O|--output|>)\s*\S+[^\n]{0,200}(?:&&|;|\|\|)\s*(?:sudo\s+)?chmod\s+"
   r"(?:\+x|[0-7]*[1357][0-7]*\b|[ugoa]+\+x)|"
   # the same steps on separate lines: the file that is saved is the one that is made executable or started

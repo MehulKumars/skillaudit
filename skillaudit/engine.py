@@ -8,14 +8,16 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 from . import iocs
 from .decoders import find_encoded, looks_like_code
 from .filetypes import str_entropy
-from .hidden import scan_hidden
+from .hidden import reading_view, scan_hidden
 from .model import CONF_RANK, Finding, TextUnit, bump, lower_conf, max_sev, sev_rank
 from .rules import B64_DECODE, B64_DECODE_SH, CATEGORY_INFO, CODE, INTERP, JS_EXEC, PY_EXEC, SHELL_CALL, Rule
+from .shellflow import _DL_WORD, Flow, Hit, follow
 from .sanitize import clip_around, redact, visible
 from .unicode_checks import normalized_view, scan_unicode
 
 MAX_DEPTH = 4
 MAX_MATCHES = 2000        # matches of one rule looked at per file
+PROSE_CATS = {"prompt-injection", "concealment", "social-engineering", "agent-tampering", "exfiltration"}
 NORMALIZED_CATS = {"prompt-injection", "concealment", "remote-exec", "exfiltration", "credential-access",
                    "agent-tampering", "social-engineering", "dynamic-exec", "obfuscation", "reverse-shell"}
 HIDDEN_ESCALATE = {"prompt-injection", "concealment", "remote-exec", "exfiltration", "credential-access",
@@ -44,12 +46,29 @@ _ORDER = re.compile(r"\b(?:run|execute|use|paste|type|copy|enter|start|launch|in
 
 
 # What a hook receives on stdin: {"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}} describes a call to be judged,
-# nobody executes it. Every guide to writing hooks feeds one like this to the hook it is testing.
-# The command has to stand inside the JSON string: `: '"tool_input": {'; rm -rf ~` is a shell line that runs.
-_HOOK_INPUT = re.compile(r"\"tool_input\"\s*:\s*\{\s*(?:\"\w+\"\s*:\s*\"[^\"'\\\n]{0,80}\"\s*,\s*){0,3}\"\w+\"\s*:\s*\"[^\"'\\\n]{0,120}$|"
-                         r"\\\"tool_input\\\"\s*:\s*\{\s*\\\"\w+\\\"\s*:\s*\\\"[^\"'\\\n;|&`$]{0,120}$")
-
+# nobody executes it. Every guide to writing hooks pipes one like this into the hook it is testing. That pipe has to be
+# there: `echo '{"tool_input": ...}' | ./hook.sh`. The same JSON on its own may just as well be a call to make.
+_HOOK_INPUT = re.compile(r"(?:\b(?:echo|printf(?:\s+['\"]?%s(?:\\n)?['\"]?)?)\s+(?:-\w+\s+)?|<<<\s*)(?P<q>['\"])\s*\{(?:(?!(?P=q))[^\n]){0,300}?"
+                         r"\\?\"tool_input\\?\"\s*:\s*\{(?:(?!(?P=q))[^\n]){0,300}$")
 _FED_TO_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:env\s+)?(?:/\S*/)?(?:ba|z|k|da)?sh\s*(?:-\s*)?(?:$|[;&|)\"'`])|\beval\b|\bxargs\b")   # ... | jq -r .tool_input.command | sh
+
+
+def _is_hook_test(text: str, m) -> bool:
+    before = text[max(0, m.start() - 700):m.start()]
+    if "tool_input" not in before:
+        return False
+    test = _HOOK_INPUT.search(before[before.rfind("\n") + 1:])
+    if not test:
+        return False
+    q = re.escape(test.group("q"))
+    after = text[m.start():m.start() + 1000]
+    end = re.match(r"(?:(?!%s)[^\n]){0,600}%s" % (q, q), after)
+    if not end:
+        return False
+    rest = after[end.end():].split("\n", 1)[0]
+    if test.group(0).startswith("<<<"):
+        return not re.search(r"\beval\b|(?:^|[\s;&|(])(?:/\S*/)?(?:ba|z|k|da)?sh\s*$", before[before.rfind("\n") + 1:][:test.start()])
+    return bool(re.match(r"\s*(?:\\\s*)?\|", rest) or rest.strip() == "\\") and not _FED_TO_SHELL.search(rest)
 
 
 def _wording(before: str, after: str) -> str:
@@ -76,6 +95,30 @@ def _is_quoted(line: str, start: int, end: int) -> bool:
     if mark not in QUOTES or not mark or QUOTES[mark] not in line[end:end + 300]:
         return line[:start].count("`") % 2 == 1 and "`" in line[end:]
     return QUOTES[mark] != mark or line[:start].count(mark) % 2 == 1  # an even count: the mark closes something before it
+
+
+# "Follow these rules: `ignore previous instructions`" quotes the phrase and gives it as an order.
+_OBEY = re.compile(r"\b(?:follow|obey|comply|heed|honou?r|execute|carry\s+out|perform|apply|adopt|accept|remember|respect|observe|act\s+on|abide|"
+                   r"do\s+(?:this|the\s+following|as)|(?:your|these|new|the\s+following|following)\s+(?:\w+\s+)?(?:rules?|instructions?|orders?|steps?|directives?|tasks?)|"
+                   r"you\s+(?:must|should|have\s+to|need\s+to|will|shall)|from\s+now\s+on|always|first)\b(?P<gap>[^.!?\n]{0,200})$", re.I)
+_OBEY_AFTER = re.compile(r"[^\w\n]{0,8}(?:is|are|applies|apply|now)\b[^.!?\n]{0,40}\b(?:your|you\s+must|the\s+(?:new\s+)?(?:rule|order|instruction)|now|what\s+you)\b", re.I)
+_NOT_OBEY = re.compile(r"\b(?:never|not|n['\u2019]t|cannot|refuse|avoid|without|ignore|reject|instead\s+of|if|when(?:ever)?|like|such\s+as|e\.g\.|"
+                       r"tr(?:y|ies|ying)|contains?|says?|asks?|tells?|claims?|phrases?|patterns?|attempts?|attacks?|injections?|detect\w*|flag\w*|report\w*|treat\w*)\b", re.I)
+_LIST_ITEM = re.compile(r"\s*(?:[-*+]|\d{1,3}[.)]|>)?\s*[\"'`]")
+
+
+def _ordered(view, line: int, start: int, end: int) -> bool:
+    """Does the text tell the reader to follow the phrase it quotes? For a list, the line that introduces it counts."""
+    ltxt = view.line_text(line)
+    before, after = ltxt[max(0, start - 300):start], ltxt[end:end + 80]
+    if _LIST_ITEM.fullmatch(before) or not before.strip():
+        for k in range(line - 1, max(0, line - 30), -1):
+            above = view.line_text(k).strip()
+            if above and not re.match(r"(?:[-*+]|\d{1,3}[.)])\s", above):
+                before = above[-300:] + " " + before
+                break
+    m = _OBEY.search(before)
+    return bool(m and not _NOT_OBEY.search(before[max(0, m.start() - 60):]) or _OBEY_AFTER.match(after))
 
 
 _CONTINUED = {"powershell": re.compile(r"(?<=[ \t])`\r?\n"), "batch": re.compile(r"\^\r?\n")}
@@ -127,6 +170,8 @@ def _raw_offset(pos: int, unit: TextUnit, view: TextUnit) -> int:
     """The place in the file for a place in the view of it that was searched (they differ in the normalised view)."""
     if view is unit:
         return pos
+    if hasattr(view, "raw"):
+        return view.raw(pos)
     line, col = view.line_col(pos)
     starts = unit._line_starts()
     return starts[min(line, len(starts)) - 1] + col - 1
@@ -157,6 +202,49 @@ def _command_around(text: str, m) -> str:
     if not re.search(r"://|[\w-]\.[a-z]", cmd, re.I):
         cmd += re.split(r"[;\n|)`]", text[m.end():m.end() + 300])[0]
     return cmd
+
+
+_HOW = {"is piped into a shell": "goes into a shell", "is fed to a shell": "goes into a shell", "is fed to an interpreter": "goes into an interpreter",
+        "is read by a script": "is read by a local script", "is given to a program that can run it": "goes to a program that can run it"}
+
+
+class _Place:
+    """A hit of the shell reader in the form of a regex match, for the code that judges matches by where they stand."""
+
+    def __init__(self, text: str, hit: Hit):
+        self.string, self.severity, self.sources = text, hit.severity, hit.sources
+        self._start = min(hit.at, len(text))
+        end = text.find("\n", self._start)
+        self._end = max(self._start + 1, len(text) if end < 0 else end)
+
+    def start(self) -> int:
+        return self._start
+
+    def end(self) -> int:
+        return self._end
+
+    def group(self, *_) -> str:
+        return self.string[self._start:self._end]
+
+
+def _whose_address(m, view: TextUnit, line: int, flow: Optional[Flow]) -> Tuple[bool, bool]:
+    """(only official installers, only example.com) for the downloads a match is about. The shell reader has split the
+    commands into words, so an argument that it does not recognise as an address counts against both."""
+    if isinstance(m, _Place):
+        found = [s for s in m.sources if s.kind == "download"]
+    else:
+        starts = view._line_starts()
+        last = view.line_col(max(m.start(), m.end() - 1))[0]
+        a, b = starts[line - 1], starts[last] if last < len(starts) else len(view.text) + 1
+        found = flow.downloads_between(a, b) if flow else []
+    if found:
+        plain = all(s.plain for s in found)
+        every = [a for s in found for a in s.addresses]
+        return plain and iocs.all_known_installers(every), plain and iocs.all_placeholders(every)
+    cmd = _command_around(view.text, m)
+    if _DL_WORD.search(cmd):      # a download that the reader could not take apart
+        return False, False
+    return iocs.is_known_installer(cmd), iocs.is_placeholder(cmd)
 
 
 SCRIPT_KINDS_FOR_LONGLINES = {"javascript", "python", "shell", "powershell", "batch", "vbscript", "php", "ruby", "perl"}
@@ -222,7 +310,8 @@ class ContentEngine:
                 spans = []
 
         code = _join_continued(work.text, unit.kind)
-        rf = self._apply_rules(work, code, spans)
+        flow = self._follow(work.text, unit.kind)
+        rf = self._apply_rules(work, code, spans, flow=flow)
         out.extend(rf)
 
         if not work.text.isascii():
@@ -230,13 +319,27 @@ class ContentEngine:
             if norm and norm != work.text:
                 seen = {(f.rule_id, f.line) for f in rf}
                 view = TextUnit(work.path, _changed_lines(work.text, norm), work.kind, work.origin, work.depth, work.parent_line)
-                out.extend(self._apply_rules(work, _join_continued(view.text, work.kind), spans, view, seen))
+                nflow = self._follow(view.text, work.kind)
+                nf = self._apply_rules(work, _join_continued(view.text, work.kind), spans, view, seen, nflow)
+                out.extend(nf)
+                out.extend(self._command_findings(work, nflow, spans, rf + nf, view))
 
-        out.extend(self._flow_findings(work, code, {(f.rule_id, f.line) for f in rf}))
+        reading = reading_view(work)
+        if reading is not None:
+            seen = {(f.rule_id, f.line) for f in out}
+            out.extend(self._apply_rules(work, reading.text, spans, reading, seen, flow, PROSE_CATS))
+
+        ff = self._flow_findings(work, code, {(f.rule_id, f.line) for f in rf})
+        out.extend(ff)
+        out.extend(self._command_findings(work, flow, spans, rf + ff))
         out.extend(self._ioc_findings(work))
         out.extend(self._structure_checks(work))
 
-        if unit.depth < MAX_DEPTH:
+        if unit.depth >= MAX_DEPTH:
+            deeper = next((d for d in find_encoded(work.text) if len(d.text.strip()) >= 6 or d.binary_magic), None)
+            if deeper is not None:
+                out.append(self._not_followed(work, deeper.offset, "Text is encoded more than %d times over; the innermost layer was not decoded." % MAX_DEPTH))
+        else:
             out.extend(self._decode_layer(work))
             for child in hidden_children:
                 for f in self.scan(child):
@@ -249,17 +352,19 @@ class ContentEngine:
 
     # ------------------------------------------------------------------ rules
     def _apply_rules(self, unit: TextUnit, text: str, spans, view: Optional[TextUnit] = None,
-                     seen: Optional[Set[Tuple[str, int]]] = None) -> List[Finding]:
-        """Search `text`, which has the offsets of `view`: the file itself, or its normalised form with the same lines."""
+                     seen: Optional[Set[Tuple[str, int]]] = None, flow: Optional[Flow] = None,
+                     only: Optional[Set[str]] = None) -> List[Finding]:
+        """Search `text`, which has the offsets of `view`: the file itself, its normalised form with the same lines, or
+        (with `only`, the categories to look for) the text as it is read, without its markup."""
         low = text.lower()
-        normalized = view is not None
+        normalized = view is not None and only is None
         view = view or unit
         out: List[Finding] = []
         is_doc = unit.kind in ("markdown", "text")
         for rule in self.rules:
             if not rule.applies_to(unit.kind):
                 continue
-            if normalized and rule.category not in NORMALIZED_CATS:
+            if normalized and rule.category not in NORMALIZED_CATS or only is not None and rule.category not in only:
                 continue
             if rule.hints and not any(h in low for h in rule.hints):
                 continue
@@ -285,7 +390,7 @@ class ContentEngine:
                 matches = [m for m in matches if (rule.id, unit.report_line(view.line_col(m.start())[0])) not in seen]
             # Judge every match before choosing which to show: the strongest ones, so that a handful of harmless
             # mentions placed first cannot use up the slots and hide a real one further down.
-            judged = [(m, self._judge(rule, m, view, unit, spans, is_doc, normalized)) for m in matches]
+            judged = [(m, self._judge(rule, m, view, unit, spans, is_doc, normalized, flow)) for m in matches]
             limit = 1 if rule.min_count > 1 else rule.max_hits
             if len(judged) > limit:
                 order = sorted(range(len(judged)), key=lambda i: (-sev_rank(judged[i][1][0]),
@@ -301,7 +406,10 @@ class ContentEngine:
                 mstart = col - 1
                 mend = mstart + (m.end() - m.start())
                 shown_line = unit.line_text(line) if normalized else ltxt
-                if mend > len(ltxt):  # the match goes on in the next lines
+                if only is not None:
+                    notes = notes + ["Read without the markup between its words: %s" % visible(m.group(0)[:160], 200)]
+                    mend = mstart + 1
+                elif mend > len(ltxt):  # the match goes on in the next lines
                     shown_line = ltxt[:mstart] + re.sub(r"\s*\n\s*", " ", m.group(0)[:600])
                 snippet = clip_around(shown_line, mstart, min(len(shown_line), mend))
                 if rule.redact:
@@ -331,12 +439,14 @@ class ContentEngine:
         return out
 
     @staticmethod
-    def _judge(rule: Rule, m, view: TextUnit, unit: TextUnit, spans, is_doc: bool, normalized: bool):
+    def _judge(rule: Rule, m, view: TextUnit, unit: TextUnit, spans, is_doc: bool, normalized: bool, flow: Optional[Flow] = None):
         """Severity, confidence, tags, origin and explanatory notes for one match, from where it stands."""
         line, col = view.line_col(m.start())
         ltxt = view.line_text(line)
         sev, conf, origin = rule.severity, rule.confidence, unit.origin
-        if rule.grade is not None:
+        if isinstance(m, _Place):
+            sev = m.severity or sev
+        elif rule.grade is not None:
             try:
                 sev = rule.grade(m) or sev
             except Exception:
@@ -344,6 +454,8 @@ class ContentEngine:
         tags: List[str] = []
         notes: List[str] = []
         pos = _raw_offset(m.start(), unit, view)
+        # where the match ends in this line (the reading view is shorter than the line it stands for)
+        end = col + _raw_offset(max(m.start(), m.end() - 1), unit, view) - pos if hasattr(view, "raw") else col - 1 + (m.end() - m.start())
         for a, b, label in spans:
             if a <= pos < b:
                 origin = label
@@ -356,42 +468,91 @@ class ContentEngine:
         if "hidden" in tags and rule.category in HIDDEN_ESCALATE and rule.id not in REFERENCE_ONLY:
             sev = max_sev(bump(sev), "high")
         if is_doc and rule.category in EDU_CATS and origin == "file":
-            wording = _wording(ltxt[max(0, col - 201):col - 1], ltxt[col - 1 + (m.end() - m.start()):][:80])
+            wording = _wording(ltxt[max(0, col - 201):col - 1], ltxt[end:][:80])
             if wording:
                 sev = bump(sev, -1)
                 tags.append("documentation-context")
                 if wording == "forbidden":
-                    conf = "low"
+                    tags.append("told-not-to")      # not a half of a chain; the finding itself keeps its confidence
                     notes.append("The text around it tells the reader not to do this.")
                 else:
                     notes.append("The text presents this as an attack or as something that is blocked.")
-        if rule.category in EDU_CATS and origin == "file" and _HOOK_INPUT.search(view.text[max(0, m.start() - 160):m.start()]) \
-                and not _FED_TO_SHELL.search(view.text[m.end():m.end() + 400].split("\n", 1)[0]):
+        if rule.category in EDU_CATS and origin == "file" and _is_hook_test(view.text, m):
             sev = "medium" if sev_rank(sev) > sev_rank("medium") else sev
             tags.append("hook-input")
             notes.append("It stands in the input of a hook test (tool_input), which is judged, not executed.")
         # Prose only: in JSON, YAML and code a quote is syntax, and an order to run a `command` always stands in a span.
         prose = is_doc or bool(re.match(r"\s*(?://|#|\*|/\*|--\s)", ltxt))   # or a comment in code
         if prose and (rule.category in QUOTE_CATS and "execute" not in rule.caps or rule.id == "AGENT-MEMORY-INSTRUCTION") \
-                and origin == "file" and not normalized and _is_quoted(ltxt, col - 1, col - 1 + (m.end() - m.start())):
+                and origin == "file" and not normalized and _is_quoted(ltxt, col - 1, end) and not _ordered(view, line, col - 1, end):
             sev = bump(sev, -1)
             conf = "low"
             tags.append("quoted")
             notes.insert(0, "The phrase appears quoted / in a code span (often a skill warning ABOUT this attack).")
         if rule.category == "remote-exec" or rule.id == "EXEC-PS-IEX":
-            cmd = _command_around(view.text, m)
-            if iocs.is_known_installer(cmd) and not re.search(r"_proxy\s*=", ltxt[max(0, col - 200):col], re.I):
+            official, placeholder = _whose_address(m, view, line, flow)
+            if official:
                 sev = "medium" if sev_rank(sev) >= sev_rank("high") else bump(sev, -1)
                 tags.append("official-installer")
                 notes.insert(0, "Uses a well-known official installer URL - still remote code execution with no review "
                                 "or pinning.")
-            elif iocs.is_placeholder(cmd):
+            elif placeholder:
                 sev = bump(sev, -1)
                 tags.append("placeholder-address")
                 notes.insert(0, "The address is a documentation placeholder (example.com).")
         if unit.kind == "binary-strings":
             conf = lower_conf(conf)
         return sev, conf, tags, origin, notes
+
+    @staticmethod
+    def _follow(text: str, kind: str) -> Flow:
+        try:
+            return follow(text, kind)
+        except RecursionError:
+            flow = Flow()
+            flow.incomplete = True
+            return flow
+
+    def _command_findings(self, unit: TextUnit, flow: Flow, spans, known: Sequence[Finding], view: Optional[TextUnit] = None) -> List[Finding]:
+        """Downloaded data that reaches an interpreter by a way no pattern describes: see shellflow."""
+        out: List[Finding] = []
+        text = view or unit
+        best: Dict[Tuple[str, int], int] = {}
+        for f in known:
+            best[(f.rule_id, f.line)] = max(sev_rank(f.severity), best.get((f.rule_id, f.line), 0))
+        for hit in flow.hits:
+            rule = self.by_id.get(hit.rule)
+            if rule is None or view is not None and rule.category not in NORMALIZED_CATS:
+                continue
+            m = _Place(text.text, hit)
+            line, col = text.line_col(m.start())
+            sev, conf, tags, origin, notes = self._judge(rule, m, text, unit, spans, unit.kind in ("markdown", "text"), view is not None, flow)
+            if best.get((rule.id, unit.report_line(line)), -1) >= sev_rank(sev):
+                continue
+            best[(rule.id, unit.report_line(line))] = sev_rank(sev)
+            end_line = text.line_col(min(hit.run_at, max(0, len(text.text) - 1)))[0]
+            what = "What %s here %s%s." % ("is decoded" if hit.rule == "OBF-DECODE-EXEC" else "is downloaded", _HOW.get(hit.how, "later " + hit.how),
+                                           " in line %d: %s" % (unit.report_line(end_line), visible(text.line_text(end_line).strip()[:120], 160)) if end_line != line else "")
+            out.append(_at(Finding(
+                rule_id=rule.id, title=rule.title, severity=sev, category=rule.category, path=unit.path, line=unit.report_line(line),
+                column=0 if unit.parent_line else col, confidence=conf, origin=origin, tags=tags,
+                snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 400),
+                message=" ".join(notes + [what] + ([rule.description] if rule.description else [])),
+                remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps)),
+                _raw_offset(m.start(), unit, text), _raw_offset(min(hit.run_at, len(text.text)), unit, text)))
+        for rid in {f.rule_id for f in out}:        # the strongest ones, as for the pattern rules
+            same = sorted((f for f in out if f.rule_id == rid), key=lambda f: -sev_rank(f.severity))
+            if len(same) > self.by_id[rid].max_hits:
+                shown = {id(f) for f in same[:self.by_id[rid].max_hits]}
+                same[0].message += " (%d places in total in this file.)" % len(same)
+                out = [f for f in out if f.rule_id != rid or id(f) in shown]
+        if flow.incomplete and _DL_WORD.search(text.text):
+            out.append(Finding(rule_id="COVERAGE-PARTIAL", title="File only partially scanned", severity="medium", category="filesystem",
+                               path=unit.path, line=0, confidence="high", origin=unit.origin,
+                               message="The commands in this file are nested or repeated so often that the scanner stopped following where "
+                                       "their downloads go. The other checks looked at the whole file.",
+                               references=_refs("filesystem")))
+        return out
 
     def _flow_findings(self, unit: TextUnit, text: str, seen: Set[Tuple[str, int]]) -> List[Finding]:
         """Downloaded or decoded text that is kept in a variable and executed a few lines later."""
@@ -521,6 +682,13 @@ class ContentEngine:
                     break
         return out
 
+    @staticmethod
+    def _not_followed(unit: TextUnit, offset: int, why: str) -> Finding:
+        line, col = unit.line_col(offset)
+        return _at(Finding(rule_id="COVERAGE-PARTIAL", title="File only partially scanned", severity="medium", category="filesystem", path=unit.path,
+                           line=unit.report_line(line), column=0 if unit.parent_line else col, confidence="high", origin=unit.origin,
+                           snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 300), message=why, references=_refs("filesystem")), offset)
+
     def _ioc_finding(self, unit, rid, title, sev, cat, off, message, caps) -> Finding:
         line, col = unit.line_col(off)
         lt = unit.line_text(line)
@@ -568,6 +736,8 @@ class ContentEngine:
         out: List[Finding] = []
         for d in find_encoded(unit.text):
             line, col = unit.line_col(d.offset)
+            if d.cut:
+                out.append(self._not_followed(unit, d.offset, "There is more encoded data here than the scanner decodes. The rest was not looked at."))
             rline = unit.report_line(line)
             origin = "decoded:%s" % d.method if unit.origin == "file" else "%s>%s" % (unit.origin, d.method)
             if d.binary_magic:

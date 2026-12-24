@@ -112,7 +112,7 @@ def _nearest(xs: Sequence[Finding], ys: Sequence[Finding]) -> Tuple[int, List[Fi
 def _with(fs: Sequence[Finding], caps: set, min_sev: str = "info", sure: bool = False) -> List[Finding]:
     """Findings that have one of these capabilities, are at least this severe and (if asked) not low-confidence."""
     return [f for f in fs if set(f.capabilities) & caps and sev_rank(f.severity) >= sev_rank(min_sev)
-            and not (sure and f.confidence == "low")]
+            and not (sure and (f.confidence == "low" or "told-not-to" in f.tags))]
 
 
 def _pair_ev(pair: Sequence[Finding], fs: Sequence[Finding], caps: set, limit: int = 6) -> List[str]:
@@ -228,7 +228,7 @@ def chains(findings: List[Finding], skills: List[dict]) -> List[Finding]:
     # These join findings from different files, where distance means nothing. So both halves must be certain (a quoted
     # or defensive mention is not a half), and the acting half must be serious by itself or stand next to the wording.
     serious = [f for f in live if sev_rank(f.severity) >= sev_rank("medium")]
-    sure = [f for f in serious if f.confidence != "low"]
+    sure = [f for f in serious if f.confidence != "low" and "told-not-to" not in f.tags]
     acts = {"execute", "network-send", "read-secrets", "destructive", "persist", "download", "exfil-endpoint",
             "remote-control"}
     conceal = _with(sure, {"conceal"})
