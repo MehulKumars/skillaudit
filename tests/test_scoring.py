@@ -1,4 +1,4 @@
-"""Score and verdict: they describe what was found, not how large the package is.
+"""Score, verdict and attack chains: they describe what was found, not how large the package is.
 
 Run from the repository root:  python -m unittest discover -s tests -v
 """
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import fixtures  # noqa: E402
 from skillaudit.correlate import score_and_verdict  # noqa: E402
-from skillaudit.model import Finding  # noqa: E402
+from skillaudit.model import CONFIDENCES, SEVERITIES, Finding, sev_rank  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner  # noqa: E402
 
 
@@ -66,6 +66,28 @@ class ScoreTests(unittest.TestCase):
 
     def test_low_confidence_high_finding_is_not_clean(self):
         self.assertEqual(score_and_verdict([finding("H", "high", confidence="low")])[1], "MEDIUM")
+
+    def test_verdict_is_never_below_any_finding(self):
+        """Every pair of severity x confidence. The rule: the verdict names the highest severity found; low confidence
+        takes one step off critical and high. So nothing above "info" can end in CLEAN, and adding a finding never
+        lowers a verdict."""
+        ladder = ["CLEAN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]
+        kinds = [(s, c) for s in SEVERITIES for c in CONFIDENCES]
+
+        def least(s, c):
+            return sev_rank(s) - (1 if c == "low" and s in ("high", "critical") else 0)
+        for a in kinds:
+            for b in kinds:
+                fs = [finding("A", a[0], confidence=a[1]), finding("B", b[0], confidence=b[1])]
+                got = ladder.index(score_and_verdict(fs)[1])
+                self.assertGreaterEqual(got, max(least(*a), least(*b)), "%s + %s" % (a, b))
+                self.assertGreaterEqual(got, ladder.index(score_and_verdict(fs[:1])[1]), "%s + %s" % (a, b))
+                if max(sev_rank(a[0]), sev_rank(b[0])) > 0:
+                    self.assertNotEqual(ladder[got], "CLEAN")
+
+    def test_clean_does_not_claim_there_are_no_findings(self):
+        self.assertIn("No findings", score_and_verdict([])[2])
+        self.assertNotIn("No findings", score_and_verdict([finding("I", "info")])[2])
 
 
 class CopiedPackageTests(unittest.TestCase):

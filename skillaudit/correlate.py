@@ -225,17 +225,18 @@ def score_and_verdict(findings: List[Finding]) -> Tuple[int, str, str]:
     for rule, w in best.items():
         p *= 1 - w * (1 + REPEAT_BONUS * (1 - 1 / len(places[rule])))
     score = int(round(100 * (1 - p)))
-    crit = [f for f in findings if f.severity == "critical" and f.confidence != "low"]
-    high = [f for f in findings if (f.severity == "high" and f.confidence != "low") or
-            (f.severity == "critical" and f.confidence == "low")]
-    med = [f for f in findings if f.severity in ("medium", "high")]   # a low-confidence "high" is still worth a look
-    low = [f for f in findings if f.severity == "low"]
-    if crit:
+    # The verdict follows the strongest finding; low confidence takes one step off the two highest severities and
+    # nothing off the others. No finding above "info" can end in CLEAN.
+    rank = max((sev_rank(f.severity) - (f.confidence == "low" and sev_rank(f.severity) >= sev_rank("high"))
+                for f in findings), default=0)
+    if rank >= sev_rank("critical"):
         return score, "CRITICAL", "Do not install. Strong indicators of malicious or highly dangerous behaviour."
-    if high or score >= 60:
+    if rank >= sev_rank("high") or score >= 60:
         return score, "HIGH", "Manual security review required before use."
-    if med or score >= 20:
+    if rank >= sev_rank("medium") or score >= 20:
         return score, "MEDIUM", "Review the flagged items; may be acceptable with a clear justification."
-    if low:
+    if rank >= sev_rank("low"):
         return score, "LOW", "No significant risks detected by static analysis (not a guarantee of safety)."
+    if findings:
+        return score, "CLEAN", "Only informational notes, nothing that needs action. Static analysis cannot prove a skill is safe."
     return score, "CLEAN", "No findings. Static analysis cannot prove a skill is safe."
