@@ -157,6 +157,26 @@ class FailClosed(CliCase):
         self.assertEqual(self.run_cli(self.path("skills", "broken"))[0], 2)
         self.assertEqual(self.report()["verdict"], "ERROR")
 
+    def test_a_target_without_any_file_is_an_error(self):
+        """An empty or half-finished checkout is not a clean one."""
+        os.makedirs(self.path("empty", "folder"))
+        for target in (self.path("empty"), self.path("empty", "folder")):
+            code, _, err = self.run_cli(target, "--fail-on", "none")
+            self.assertEqual(code, 2)
+            self.assertIn("no files to scan", err)
+
+    def test_a_target_that_vanishes_is_an_error(self):
+        gone = self.path("skills", "good")
+        with mock.patch.object(cli, "discover_units", lambda t, split=True: [("good", gone + "-gone", [])]):
+            code, _, err = self.run_cli(gone)
+        self.assertEqual(code, 2)
+        self.assertIn("could not be read", err)
+
+    def test_an_empty_unit_for_files_outside_skills_is_fine(self):
+        make_skill(self.path("clean", "a"), "a")
+        make_skill(self.path("clean", "b"), "b")
+        self.assertEqual(self.run_cli(self.path("clean"))[0], 0)
+
 
 class RuleCatalog(CliCase):
     """--list-rules-md prints docs/RULES.md. It used to point at a file that does not exist."""

@@ -13,7 +13,7 @@ import zlib
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import TOOL_NAME, __version__, correlate, iocs, skillmd, structure
 from .engine import ContentEngine, IOCSink
@@ -92,11 +92,6 @@ def discover_units(target: str, split: bool = True) -> List[Tuple[str, str, List
     return units
 
 
-def _load_allowlist(path: str) -> dict:
-    with open(path, "r", encoding="utf-8") as fh:
-        return json.load(fh)
-
-
 def _iso_time(t: float) -> str:
     try:
         return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds") if t else ""
@@ -121,6 +116,7 @@ class _Unit:
         self.cov = cov
         self.limits = Limits()
         self.texts: Dict[str, str] = {}
+        self.manifest_links: Dict[str, str] = {}   # {file that a SKILL.md link leads to: folder of that link}
         self.failed: List[str] = []      # analyzers that raised
 
 
@@ -152,6 +148,9 @@ class Scanner:
                 # over a limit: an agent can read what this scanner did not. Unreadable: neither of them can.
                 severity="high" if kind == "limit" else "medium", category="filesystem", path=rel, confidence="high",
                 origin="coverage", message="%s. Nothing in it was scanned." % (reason[:1].upper() + reason[1:])))
+        if not queue and any(not rel for rel, _, _ in gaps):
+            raise OSError("the folder could not be read: %s" % "; ".join(errors))
+        ctx.manifest_links = self._linked_manifests(queue, root)
         root_for_links = root if os.path.isdir(root) else os.path.dirname(root)
 
         while queue:
@@ -211,7 +210,7 @@ class Scanner:
         all_paths = {e.relpath for e in all_entries if not e.is_dir}
         skills = []
         for u in sorted(skill_units, key=lambda x: x.path.count("/")):
-            skill_dir = posixpath.dirname(u.path)
+            skill_dir = ctx.manifest_links.get(u.path, posixpath.dirname(u.path))
             dir_name = posixpath.basename(skill_dir.replace("!/", "/")) if skill_dir else os.path.basename(
                 root if os.path.isdir(root) else os.path.dirname(root))
             f, meta = self._guard(ctx, u.path, "the manifest analyzer", skillmd.analyze_skill_md, u, skill_dir, dir_name,
@@ -291,6 +290,22 @@ class Scanner:
                 message="%s stopped with %s. This part of the file was NOT scanned; input that breaks a scanner can be "
                         "deliberate." % (what, why)))
             return default
+
+    @staticmethod
+    def _linked_manifests(entries: Iterable[Entry], root: str) -> Dict[str, str]:
+        """An agent that opens SKILL.md reads whatever a link of that name leads to. When that is another file of the
+        same unit (which is scanned anyway), it has to pass the manifest checks. No link is followed on disk."""
+        by_path = {e.relpath: e for e in entries}
+        out = {}
+        for e in [e for e in by_path.values() if e.is_link and e.name.lower() == "skill.md"]:
+            cur, hops = e, 0
+            while cur is not None and cur.is_link and hops < 40:
+                target = os.path.join(os.path.dirname(cur.relpath), cur.link_target)
+                target = os.path.relpath(target, root) if os.path.isabs(target) else os.path.normpath(target)
+                cur, hops = by_path.get(target.replace(os.sep, "/")), hops + 1
+            if cur is not None and not cur.is_link and not cur.is_dir and cur.name.lower() != "skill.md":
+                out[cur.relpath] = posixpath.dirname(e.relpath)
+        return out
 
     def failed_unit(self, name: str, root: str, exc: BaseException) -> ScanResult:
         """The result for a unit whose scan raised: it is reported as not scanned instead of being left out."""
@@ -447,7 +462,8 @@ class Scanner:
         cov["text_files"] += 1
         rec.lines = text.count("\n") + 1
         origin = "ads" if e.meta.get("ads") else "file"
-        unit = TextUnit(e.relpath, text, kind, origin=origin, is_skill_md=(name.lower() == "skill.md"))
+        unit = TextUnit(e.relpath, text, kind, origin=origin, 
+                        is_skill_md=name.lower() == "skill.md" or e.relpath in ctx.manifest_links)
         findings.extend(self._guard(ctx, e.relpath, "the content engine", engine.scan, unit))
         findings.extend(self._guard(ctx, e.relpath, "the special-file check", structure.special_content_checks, e.relpath,
                                     text))

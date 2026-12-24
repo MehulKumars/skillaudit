@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from . import TOOL_NAME, __version__, iocs, skillmd
 from .model import SEVERITIES, ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO, all_rules, load_custom_rules
-from .scanner import ScanOptions, Scanner, discover_units
+from .scanner import OUTSIDE, ScanOptions, Scanner, discover_units
 
 DISCOVER_ROOTS = [
     "~/.claude/skills", "~/.claude/plugins", "./.claude/skills", "~/.codex/skills", "~/.agents/skills",
@@ -349,6 +349,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     for name, root, exclude in units:
         try:
             res = scanner.scan_unit(name, root, exclude)
+            if not res.files and not name.endswith(OUTSIDE):
+                raise FileNotFoundError("there are no files to scan in it")  # an empty checkout must not pass
             worst = max([worst] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
         except Exception as exc:  # never die on one hostile unit, and never leave it out of the reports
             res = scanner.failed_unit(name, root, exc)
