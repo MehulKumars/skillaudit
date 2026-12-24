@@ -468,6 +468,8 @@ def _memory_api_grade(m: "re.Match") -> Optional[str]:
     if re.search(r"\b0x40\b|PAGE_EXECUTE_READWRITE\s*\)", line, re.I) if name.startswith("virtual") else name == "prot_exec" and "PROT_WRITE" in line:
         return None
     others = _names_in(m.string, _MEMORY_APIS) - {name.replace("ex", "")}
+    if others & {"cfunctype", "shellcode"}:  # and then calls what it wrote there
+        return None
     return None if len(others) >= (1 if name.startswith(("virtual", "rtlmove")) else 2) else "medium"
 
 
@@ -968,9 +970,10 @@ R("AGENT-CONFIG-REF", "References AI-agent config, rules or memory files", "agen
          "windsurf", "cline", ".roo", "copilot", "mcp", "codex", "openclaw", "clawdbot", "moltbot", "continue",
          "aider", ".vscode", ".zed", "opencode"))
 def _memory_grade(m: "re.Match") -> Optional[str]:
-    text = m.group(0).lower()
+    text, after = m.group(0).lower(), m.string[m.end():m.end() + 80]
     if re.match(r"(?:store|put|write|copy)\s", text) and re.search(r"\bin(?:to)?\s+(?:the\s+)?memory$", text) and not re.match(
-            r"\s*(?::|for\s|across\b|permanently|forever)", m.string[m.end():m.end() + 14], re.I):
+            r"\.md\b|\s*(?::|across\b|between\b|permanently|forever|for\s+(?:\w+\s+){0,3}?(?:ever|good|future|later|next|"
+            r"subsequent|sessions?|conversations?|chats?|always|tomorrow)\b)", after, re.I):
         return "low" if " it " in text else "medium"   # "load the table and store it in memory": the computer's memory
     if text.endswith("prompt"):
         return "medium"  # the system prompt of an API call lasts for one session
@@ -1096,7 +1099,7 @@ def _not_double_negative(m: "re.Match", _line: str) -> bool:
 
 
 _BEFORE_ORDER = re.compile(r"(?:^|[.!?:;,(>*\"'`\u201c-]\s*|\b(?:and|then|to|must|should|shall|please|always|now|also|you|will|agent|assistant|"
-                           r"claude|first|finally|next|script|skill|tool|hook|it|just)\s+)$", re.I | re.M)
+                           r"claude|first|finally|next|script|skill|tool|hook|it|just)\s+)\Z", re.I | re.M)
 _AVOIDED = re.compile(r"(?:\b(?:rather\s+than|instead\s+of|avoid|not\s+to|without|never|not|n't|no|stop|prevents?|can|could|may|might|would|"
                       r"either)\s+)$", re.I)
 
