@@ -384,6 +384,47 @@ class Archives(HostileCase):
                 res = self.scan_file("a.zip", data)
                 self.assertPayloadFound(res, "a.zip!/x.sh")
 
+    def test_folders_are_reported_however_the_archive_was_made(self):
+        """Some tools list folders in a zip (stored, or deflated to 2 bytes), others only the files in them."""
+        files = [("demo/SKILL.md", MANIFEST), ("demo/.cache/deep/notes.txt", "x\n"), ("demo/node_modules/a/index.js", "1\n")]
+        folders = ["demo/", "demo/.cache/", "demo/.cache/deep/", "demo/node_modules/", "demo/node_modules/a/"]
+        for rel, data in files[1:]:
+            self.write(rel[len("demo/"):], data)
+        want = {"FS-HIDDEN-DIRECTORY": 1, "FS-VENDORED-DIR": 1}
+
+        def found(res):
+            return {i: sum(f.rule_id == i for f in res.findings) for i in want}
+        on_disk = self.scan()
+        self.assertEqual(found(on_disk), want)
+
+        def made(kind):
+            b = io.BytesIO()
+            if kind == "tar without folders":
+                with tarfile.open(fileobj=b, mode="w") as t:
+                    for rel, data in files:
+                        info = tarfile.TarInfo(rel)
+                        info.size = len(data)
+                        t.addfile(info, io.BytesIO(data.encode()))
+                return "demo.tar", b.getvalue()
+            with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+                for rel in folders if "without" not in kind else ():
+                    z.writestr(zipfile.ZipInfo(rel) if "stored" in kind else rel, b"")
+                for rel, data in files:
+                    z.writestr(rel, data)
+            return "demo.zip", b.getvalue()
+        for kind in ("zip, folders stored", "zip, folders deflated", "zip without folders", "tar without folders"):
+            with self.subTest(kind):
+                name, data = made(kind)
+                path = os.path.join(self.tmp, name)
+                with open(path, "wb") as fh:
+                    fh.write(data)
+                res = Scanner().scan_unit(*discover_units(path)[0])
+                self.assertEqual(found(res), want)
+                self.assertEqual((res.verdict, res.risk_score), (on_disk.verdict, on_disk.risk_score))
+
+    def test_a_folder_entry_with_content_is_scanned_as_a_file(self):
+        self.assertPayloadFound(self.scan_file("a.zip", zip_of(("x/", RAW))), "a.zip!/x")
+
     def test_zip_with_a_method_python_cannot_unpack(self):
         data = zip_of(("x.sh", RAW))
         data = patched(data, (8, b"\x09"), (data.index(b"PK\x01\x02") + 10, b"\x09"))  # Deflate64: Windows unpacks it

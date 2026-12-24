@@ -90,10 +90,9 @@ def open_archive(path: str, data: bytes, magic: str, depth: int, limits: Limits)
                           "environment and scan the extracted folder.", caps=("obfuscation",)))
         return findings, entries
     try:
-        if magic == "zip":
-            return _zip(path, data, depth, limits)
-        if magic == "tar":
-            return _tar(path, data, depth, limits)
+        if magic in ("zip", "tar"):
+            findings, entries = (_zip if magic == "zip" else _tar)(path, data, depth, limits)
+            return findings, _implied_folders(path, entries, depth) + entries
         if magic in ("gzip", "bzip2", "xz", "lzma"):
             return _single(path, data, magic, depth, limits)
     except Exception as exc:  # crafted / corrupt archives
@@ -108,6 +107,31 @@ def _member_entry(container: str, name: str, data: Optional[bytes], size: int, d
     e = Entry(relpath=rel, size=size, data=data, container=container, depth=depth)
     e.meta.update(meta)
     return e
+
+
+MAX_IMPLIED = 2000
+
+
+def _implied_folders(container: str, entries: List[Entry], depth: int) -> List[Entry]:
+    """Folders that exist only in the paths of the members. Many tools store no entry for a folder, and a hidden or
+    vendored folder has to be reported all the same."""
+    known = {e.relpath for e in entries if e.is_dir}
+    out: List[Entry] = []
+    for e in entries:
+        parts = e.relpath[len(container) + 2:].split("/")[:-1][:64]
+        if ".." in parts or "" in parts or "." in parts:
+            continue  # reported as ARC-PATH-TRAVERSAL where it matters
+        for i in range(len(parts), 0, -1):
+            name = "/".join(parts[:i])
+            if "%s!/%s" % (container, name) in known:
+                break  # and so are the folders above it
+            if len(out) >= MAX_IMPLIED:
+                return out
+            folder = _member_entry(container, name, None, 0, depth)
+            folder.is_dir = True
+            known.add(folder.relpath)
+            out.append(folder)
+    return out
 
 
 def _inflate(data, magic: str, cap: int) -> Tuple[bytes, int, str]:
@@ -230,11 +254,6 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
             encrypted.append(name)
             entries.append(_member_entry(path, name, None, info.file_size, depth, encrypted=True, unix_mode=unix_mode))
             continue
-        if info.is_dir() and not info.compress_size:
-            e = _member_entry(path, name.rstrip("/"), None, 0, depth, unix_mode=unix_mode)
-            e.is_dir = True
-            entries.append(e)
-            continue
         if limits.used >= limits.total_cap:
             findings.append(_exhausted(path, len(infos) - idx))
             break
@@ -250,6 +269,11 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
             entries.append(_member_entry(path, name, None, info.file_size, depth, unix_mode=unix_mode, unread=True))
             continue
         limits.took(info.compress_size, len(content), bomb)
+        if info.is_dir() and not content and not problem and not info.file_size:  # with content it is a file in disguise
+            e = _member_entry(path, name.rstrip("/"), None, 0, depth, unix_mode=unix_mode)
+            e.is_dir = True
+            entries.append(e)
+            continue
         if problem:
             findings.append(F("ARC-MEMBER-DAMAGED", "Archive member is damaged", "medium", "archive", path,
                               "%s: %s. Many programs extract it anyway, so what could be read was scanned."
