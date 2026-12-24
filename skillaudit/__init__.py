@@ -7,5 +7,5 @@ that a human security engineer or an LLM can review.
 The scanner never executes, imports, or deserialises the content it scans.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 TOOL_NAME = "skillaudit"

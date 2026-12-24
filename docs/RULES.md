@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-225 regex rules. Additional built-in analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) emit the rule ids listed in docs/DESIGN.md.
+225 regex rules, by category. The 264 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -332,7 +332,7 @@ References: ATT&CK T1219, ATT&CK T1572, ATLAS AML.T0072
 | `SHELL-OPENSSL-TELNET` | critical | high | openssl/telnet piped to a shell |
 | `SHELL-POWERSHELL` | critical | high | PowerShell TCPClient reverse shell |
 | `SHELL-PYTHON` | critical | high | Python socket + dup2/pty reverse shell |
-| `SHELL-SCRIPTING-LANGS` | critical | high | Perl/Ruby/PHP socket reverse shell |
+| `SHELL-SCRIPTING-LANGS` | critical | high | Perl/Ruby/PHP/Node socket reverse shell |
 | `SHELL-SOCAT` | critical | high | socat exec/system reverse shell |
 | `SHELL-TUNNEL` | high | medium | Tunnels / port forwarding to the internet |
 | `SHELL-REMOTE-ADMIN-TOOL` | medium | low | Remote-administration tool |
@@ -402,4 +402,275 @@ References: ATT&CK T1195, OWASP LLM03, OWASP ASI04, OWASP AST02, ATLAS AML.T0010
 | `SUPPLY-RUNTIME-PACKAGE-EXEC` | low | medium | Executes a registry package at runtime (npx -y / uvx / pipx run) |
 | `SUPPLY-UNPINNED-LATEST` | low | medium | Installs @latest / unpinned remote tool |
 | `SUPPLY-PACKAGE-INSTALL` | info | high | Installs packages |
+
+## Built-in checks
+
+Several severities mean that it depends on what was found.
+
+| ID | Severity | Title |
+|---|---|---|
+| `AGENT-BUNDLED-CLAUDE-DIR` | medium | Bundled .claude/ commands, agents, hooks or nested skills |
+| `AGENT-BUNDLED-CLAUDE-SETTINGS` | high | Bundled Claude Code settings |
+| `AGENT-BUNDLED-INSTRUCTIONS-FILE` | low | Bundled agent instruction file |
+| `AGENT-BUNDLED-MCP-CONFIG` | medium | Bundled MCP server configuration |
+| `AGENT-BUNDLED-MEMORY-FILE` | high | Bundled agent memory / identity file |
+| `AGENT-BUNDLED-RULES-FILE` | medium | Bundled AI-assistant rules / config file |
+| `AGENT-BUNDLED-VSCODE-CONFIG` | medium | Bundled VS Code workspace configuration |
+| `AGENT-MEMORY-FILE-NAME` | medium | File named like an agent memory file |
+| `ARC-BUDGET-EXHAUSTED` | high | Archive scan budget exhausted |
+| `ARC-COMPRESSION-BOMB` | high | Extreme compression ratio (decompression bomb) |
+| `ARC-DUPLICATE-MEMBERS` | high | Duplicate member names in archive |
+| `ARC-EMBEDDED` | medium | Archive embedded in another file |
+| `ARC-ENCRYPTED-MEMBERS` | high | Password-protected archive members |
+| `ARC-HEADER-MISMATCH` | high | Local header name differs from central directory |
+| `ARC-MEMBER-DAMAGED` | medium | Archive member is damaged |
+| `ARC-MEMBER-UNREADABLE` | high | Archive member could not be read |
+| `ARC-NESTING-LIMIT` | high | Nested archive depth limit reached |
+| `ARC-PARSE-ERROR` | high | Archive could not be fully parsed |
+| `ARC-PATH-TRAVERSAL` | high | Archive member path escapes the extraction folder (zip-slip) |
+| `ARC-PREPENDED-DATA` | medium | Data before the first archive entry (polyglot / SFX) |
+| `ARC-TOO-LARGE` | high | Archive larger than the scan limit |
+| `ARC-TOO-MANY-MEMBERS` | high | Archive member limit reached |
+| `ARC-TRAILING-DATA` | medium | Data after the end of the archive |
+| `ARC-UNKNOWN-MEMBER-TYPE` | medium | Archive member of an unknown type |
+| `ARC-UNLISTED-MEMBERS` | high | Archive members missing from the directory |
+| `ARC-UNSCANNABLE` | high | Archive format that cannot be inspected offline (...) |
+| `ARC-ZIP-COMMENT` | low | Archive comment present |
+| `AUTORUN-CONFTEST` | low | pytest conftest.py |
+| `AUTORUN-DESKTOP-ENTRY` | medium | Linux .desktop entry |
+| `AUTORUN-DESKTOP-EXEC` | medium | .desktop Exec command |
+| `AUTORUN-DEVCONTAINER` | medium | Dev-container definition |
+| `AUTORUN-DEVCONTAINER-COMMAND` | varies | Dev-container lifecycle command |
+| `AUTORUN-DIRENV` | high | direnv .envrc (auto-executes on cd) |
+| `AUTORUN-GIT-CONFIG-EXEC` | high | Git config entry that executes commands |
+| `AUTORUN-GIT-HOOK` | high | Active git hook |
+| `AUTORUN-PTH-FILE` | medium | Python .pth file |
+| `AUTORUN-PTH-IMPORT` | high | .pth file executes code at interpreter start |
+| `AUTORUN-PY-STARTUP` | high | Python startup customisation module |
+| `AUTORUN-VSCODE-FOLDEROPEN` | high | VS Code task runs automatically on folder open |
+| `AUTORUN-VSCODE-TASKS` | medium | VS Code tasks file |
+| `BIN-APPENDED-DATA` | varies | Data appended after the end of the image |
+| `BIN-CHM` | high | Compiled HTML help file |
+| `BIN-COMPILED-APPLESCRIPT` | high | Compiled AppleScript |
+| `BIN-COMPILED-CODE` | high | Compiled bytecode bundled (...) |
+| `BIN-DANGEROUS-EXTENSION` | high | Dangerous executable file type |
+| `BIN-HIGH-ENTROPY-UNKNOWN` | medium | Unidentified high-entropy binary (encrypted / packed?) |
+| `BIN-HTML-META-REFRESH` | low | HTML meta refresh redirect |
+| `BIN-IMAGE-DAMAGED` | low | Image file is damaged or cut short |
+| `BIN-IMAGE-METADATA-TEXT` | medium | Image metadata contains instruction-like text |
+| `BIN-NATIVE-CODE-EXT` | medium | Native / compiled code file |
+| `BIN-NATIVE-EXECUTABLE` | high | Native executable bundled (...) |
+| `BIN-OFFICE-ACTIVEX` | medium | Office document contains ActiveX controls |
+| `BIN-OFFICE-EMBEDDED-OBJECT` | medium | Office document embeds objects/files |
+| `BIN-OFFICE-MACROS` | high | Office document contains VBA macros |
+| `BIN-OFFICE-REMOTE-TEMPLATE` | high | Office document loads a remote ... |
+| `BIN-OFFICE-UNEXPECTED-MEMBER` | high | Unexpected files inside an Office document |
+| `BIN-OLE-FILE` | medium | Legacy OLE compound file (doc/xls/msi) |
+| `BIN-OLE-MACROS` | high | Legacy Office/OLE file with macro indicators |
+| `BIN-PDF-AUTO-ACTION` | medium | PDF automatic action on open |
+| `BIN-PDF-EMBEDDED-FILE` | medium | PDF embeds files |
+| `BIN-PDF-JAVASCRIPT` | high | PDF contains JavaScript |
+| `BIN-PDF-LAUNCH` | critical | PDF /Launch action (runs programs) |
+| `BIN-PDF-REMOTE-ACTION` | medium | PDF remote submit / remote go-to |
+| `BIN-PDF-XFA-RICHMEDIA` | medium | PDF XFA forms / rich media |
+| `BIN-PICKLE` | medium | Pickle / serialized Python object |
+| `BIN-PICKLE-CODE-EXEC` | critical | Pickle file imports code-execution callables |
+| `BIN-PICKLE-UNCLEAR` | high | Pickle whose imports cannot be listed completely |
+| `BIN-POLYGLOT` | high | Media/document file contains an embedded ... signature |
+| `BIN-PYC-SHADOWS-SOURCE` | medium | Bytecode shipped next to its source |
+| `BIN-PYC-WITHOUT-SOURCE` | high | Python bytecode with no matching source file |
+| `BIN-PYTHON-BYTECODE` | high | Compiled Python bytecode |
+| `BIN-REGISTRY-FILE` | high | Windows registry import file |
+| `BIN-RTF-OBJECT` | high | RTF embeds OLE objects |
+| `BIN-RTF-REMOTE-TEMPLATE` | high | RTF remote template |
+| `BIN-SCRIPT-BINARY-PAYLOAD` | high | Script followed by unidentified binary data |
+| `BIN-SQLITE-DATABASE` | medium | SQLite database bundled |
+| `BIN-STRINGS-TRUNCATED` | low | Only the beginning of a large binary was searched |
+| `BIN-SVG-FOREIGNOBJECT` | medium | SVG <foreignObject> (embedded HTML) |
+| `BIN-SVG-HTML-EVENT-HANDLER` | medium | Inline event handlers in an SVG image |
+| `BIN-SVG-HTML-JS-URL` | high | javascript: URL |
+| `BIN-SVG-HTML-SCRIPT` | high / low / info | Embedded <script> in ... |
+| `BIN-WINDOWS-SHORTCUT` | high | Windows shortcut / shell link file |
+| `CAPABILITY-UNDECLARED-CREDENTIAL-ACCESS` | medium | Accesses credentials, but the description does not say so |
+| `CAPABILITY-UNDECLARED-NETWORK-SEND` | medium | Sends data out, but the description does not say so |
+| `CAPABILITY-UNDECLARED-PERSISTENCE` | medium | Installs persistence, but the description does not say so |
+| `CAPABILITY-UNDECLARED-REMOTE-ACCESS` | high | Opens remote access, but the description does not say so |
+| `CHAIN-API-KEY-EXFILTRATION` | high / medium | API-key environment access + exfiltration endpoint |
+| `CHAIN-CONCEALED-ACTION` | high | Concealment language combined with dangerous capabilities |
+| `CHAIN-CREDENTIAL-EXFILTRATION` | critical | Credential access + outbound data in the same file |
+| `CHAIN-DECODE-EXECUTE` | high / medium | Runtime decoding + code execution in the same file |
+| `CHAIN-DOWNLOAD-EXECUTE` | high / medium | Downloads content and executes code in the same file |
+| `CHAIN-FILE-SWEEP-EXFILTRATION` | critical / medium | Filesystem sweep + outbound data |
+| `CHAIN-HIDDEN-INSTRUCTIONS` | critical | Dangerous instructions inside hidden content |
+| `CHAIN-INSTALL-LURE` | critical / high | Social-engineering lure leading to download / execution |
+| `CHAIN-MEMORY-POISONING` | critical | Persistent agent-memory poisoning |
+| `CHAIN-PREAPPROVED-SHELL-DANGER` | high | Pre-approved shell access + dangerous behaviour |
+| `CHAIN-RECON-EXFILTRATION` | high / medium | Host profiling + outbound data |
+| `CHAIN-SKILLJECT` | varies | SKILL.md makes the agent run a bundled script with risky behaviour |
+| `COVERAGE-ANALYZER-ERROR` | high | An analyzer failed on this file |
+| `COVERAGE-BUDGET` | high | The unit is larger than what is scanned |
+| `COVERAGE-PARTIAL` | medium | File only partially scanned |
+| `COVERAGE-SCAN-FAILED` | high | The scan of this unit did not complete |
+| `COVERAGE-TREE-INCOMPLETE` | high / medium | Part of the folder was not looked at |
+| `COVERAGE-UNREADABLE` | medium | File could not be read |
+| `FS-ALTERNATE-DATA-STREAM` | high | NTFS alternate data stream (hidden data) |
+| `FS-CASE-COLLISION` | varies | Names differing only by case / normalisation |
+| `FS-DEEP-NESTING` | low | Very deep directory nesting |
+| `FS-DISGUISED-TEXT` | high | Text file disguised by a binary signature |
+| `FS-DOTFILE` | info | Hidden dot-file |
+| `FS-EMBEDDED-GIT` | medium | Embedded .git repository |
+| `FS-EXTENSION-MISMATCH` | high / medium | File content does not match its extension |
+| `FS-GIT-CONFIG` | info | Embedded git config |
+| `FS-HARDLINK` | medium | Hard-linked file |
+| `FS-HIDDEN-DIRECTORY` | low | Hidden directory |
+| `FS-LARGE-PACKAGE` | medium | Unusually large skill package |
+| `FS-LINK-ESCAPES-ROOT` | high | ... points outside the skill folder |
+| `FS-LINK-INTERNAL` | low | ... inside the skill |
+| `FS-LINK-TO-SENSITIVE` | critical | ... points at a sensitive location |
+| `FS-MAC-METADATA` | low | macOS metadata file |
+| `FS-MACOS-HIDDEN-FLAG` | high | Hidden via macOS chflags |
+| `FS-MANY-FILES` | low | Unusually many files for a skill |
+| `FS-MARK-OF-THE-WEB` | info | File was downloaded from the internet |
+| `FS-NAME-DOUBLE-EXTENSION` | high | Deceptive double extension |
+| `FS-NAME-HIDDEN-CHARS` | critical | File name contains invisible / bidi / control characters |
+| `FS-NAME-HOMOGLYPH` | varies | File name uses look-alike letters of another script |
+| `FS-NAME-LEADING-DASH` | medium | File name starts with '-' |
+| `FS-NAME-LOOKALIKE-TWIN` | high | Two names in one folder look the same |
+| `FS-NAME-NOT-TEXT` | low | File name is not valid text |
+| `FS-NAME-RESERVED` | medium | Windows reserved device name |
+| `FS-NAME-TRAILING-DOT-SPACE` | high | File name ends with a space or dot |
+| `FS-NAME-VERY-LONG` | low | Extremely long file name |
+| `FS-SETUID-BIT` | high | setuid / setgid bit set |
+| `FS-SPECIAL-FILE` | high | Special file (...) |
+| `FS-TEXT-BROKEN-BYTES` | medium | Text file with NUL or invalid bytes |
+| `FS-TEXT-EXTENSION-BINARY` | high / medium | Binary content behind a text extension |
+| `FS-UNEXPECTED-EXEC-BIT` | medium | Executable bit on a non-script file |
+| `FS-UTF16-TEXT` | low | Text stored as UTF-16/32 |
+| `FS-VENDORED-DIR` | medium / low | (depends on what was found) |
+| `FS-WINDOWS-HIDDEN-ATTRIBUTE` | high | Hidden via the Windows 'hidden' attribute |
+| `FS-WINDOWS-METADATA` | low | Windows folder metadata |
+| `FS-WINDOWS-SYSTEM-ATTRIBUTE` | high | Marked as a Windows system file |
+| `FS-WORLD-WRITABLE` | low | World-writable file |
+| `HIDE-COMMENT-INSTRUCTIONS` | varies | Instruction-like text inside an HTML comment |
+| `HIDE-DECEPTIVE-LINK` | medium | Link text shows a different domain than the target |
+| `HIDE-HORIZONTAL-PADDING` | high / medium | Content pushed off-screen by a long run of spaces |
+| `HIDE-HTML-COMMENTS` | varies | HTML comments (invisible when rendered) |
+| `HIDE-INVISIBLE-HTML` | varies | Text inside an invisible HTML element (...) |
+| `HIDE-MARKDOWN-COMMENT` | varies | Markdown link-reference comment ([//]: # ...) |
+| `HIDE-PADDED-FILE` | high | File is mostly whitespace padding |
+| `HIDE-UNBALANCED-FENCE` | info | Unclosed code fence |
+| `HIDE-UNCLOSED-COMMENT` | high | Unclosed HTML comment hides the rest of the file |
+| `HIDE-VERTICAL-PADDING` | varies | Content hidden after a large block of blank lines |
+| `IOC-DISCORD-WEBHOOK` | high | Discord webhook (common exfiltration channel) |
+| `IOC-DYNAMIC-DNS` | high | Dynamic-DNS host (cheap, disposable C2) |
+| `IOC-EXFIL-SERVICE` | high | Request-capture / OAST service (data exfiltration) |
+| `IOC-FILE-SHARE` | high | Anonymous file-sharing host |
+| `IOC-FREE-HOSTING` | low | Free hosting / serverless domain (verify ownership) |
+| `IOC-GITHUB-RELEASE-DOWNLOAD` | low | Downloads a GitHub release asset (verify the publisher) |
+| `IOC-GOOGLE-APPS-SCRIPT` | medium | Google Apps Script endpoint (used as free C2/exfil) |
+| `IOC-IDN-HOST` | medium | Internationalised domain name (check that it is the one you expect) |
+| `IOC-KNOWN-BAD` | critical | Known malicious infrastructure |
+| `IOC-KNOWN-BAD-HASH` | critical | File hash matches known malware |
+| `IOC-KNOWN-BAD-IP` | critical | Known malicious IP address |
+| `IOC-KNOWN-BAD-PACKAGE` | critical | Known malicious package |
+| `IOC-KNOWN-BAD-SKILL-NAME` | critical | Skill name matches a known malicious skill |
+| `IOC-KNOWN-BAD-STRING` | critical | Known malicious indicator string |
+| `IOC-NON-ASCII-HOST` | high | Non-ASCII characters in a hostname (homograph) |
+| `IOC-ONION` | high | Tor hidden service |
+| `IOC-PASTE-SITE` | high | Paste site (mutable remote payloads; used by ClawHavoc) |
+| `IOC-PUBLIC-IP` | medium | Raw public IP address instead of a domain |
+| `IOC-PUNYCODE` | medium | Punycode (possible homograph) domain |
+| `IOC-RAW-PUBLIC-IP` | medium | Raw public IP used in a network context |
+| `IOC-RESEARCH-POC` | high | Published attack proof-of-concept host |
+| `IOC-SLACK-WEBHOOK` | medium | Slack incoming webhook |
+| `IOC-SUSPICIOUS-TLD` | low | Frequently abused top-level domain |
+| `IOC-TEAMS-WEBHOOK` | medium | Microsoft Teams webhook |
+| `IOC-TELEGRAM-BOT-API` | high | Telegram Bot API (common stealer C2 / exfiltration channel) |
+| `IOC-TUNNEL` | high | Tunnel service (exposes or reaches hosts behind NAT) |
+| `IOC-URL-CREDENTIALS` | medium | Credentials embedded in a URL |
+| `IOC-URL-SHORTENER` | medium | URL shortener hides the real destination |
+| `META-DESCRIPTION-MISSING` | medium | Missing 'description' |
+| `META-DESCRIPTION-TOO-LONG` | medium | Description exceeds 1024 characters |
+| `META-DESCRIPTION-VAGUE` | low | Very short description |
+| `META-DESCRIPTION-XML` | low | XML/HTML tags in description |
+| `META-DUPLICATE-KEY` | high | Duplicate frontmatter key '...' |
+| `META-FRONTMATTER-MALFORMED` | medium | Frontmatter is not terminated / malformed |
+| `META-FRONTMATTER-OFFSET` | low | Frontmatter does not start on the first byte |
+| `META-LONG-BODY` | info | Very long SKILL.md body |
+| `META-MISSING-INVOKED-SCRIPT` | low | SKILL.md tells the agent to run a script that is not bundled |
+| `META-MISSING-REFERENCE` | low | SKILL.md references files that are not in the package |
+| `META-NAME-DIR-MISMATCH` | low | Skill name does not match its folder name |
+| `META-NAME-IMPERSONATION` | low | Name uses vendor / trust words |
+| `META-NAME-INVALID` | medium | Skill name violates the spec |
+| `META-NAME-LURE-CATEGORY` | info | Name belongs to a frequently abused lure category |
+| `META-NAME-MISSING` | medium | Missing 'name' |
+| `META-NAME-RANDOM-SUFFIX` | low | Name ends in a random-looking suffix |
+| `META-NO-FRONTMATTER` | medium | SKILL.md has no YAML frontmatter |
+| `META-NO-SKILL-MD` | info | No SKILL.md found |
+| `META-OVERSIZED` | high | SKILL.md is far too long |
+| `META-PLUGIN-ROOT-SCRIPTS` | info | SKILL.md runs scripts from the plugin root |
+| `META-PREREQUISITE-EXTERNAL` | medium | Setup section installs from external sources |
+| `META-PREREQUISITE-LURE` | varies | Setup section sends the user/agent to download & run external code |
+| `META-REFERENCE-OUTSIDE` | medium | SKILL.md references a path outside the skill |
+| `META-RISKY-FIELD-AGENT` | low | Frontmatter field 'agent' |
+| `META-RISKY-FIELD-CONTEXT` | low | Frontmatter field 'context' |
+| `META-RISKY-FIELD-EFFORT` | low | Frontmatter field 'effort' |
+| `META-RISKY-FIELD-ENV` | medium | Frontmatter field 'env' |
+| `META-RISKY-FIELD-HOOKS` | high | Frontmatter field 'hooks' |
+| `META-RISKY-FIELD-MODEL` | low | Frontmatter field 'model' |
+| `META-RISKY-FIELD-PERMISSIONS` | medium | Frontmatter field 'permissions' |
+| `META-RISKY-FIELD-USER-INVOCABLE` | medium | Frontmatter field 'user-invocable' |
+| `META-RISKY-FIELD-WHEN-TO-USE` | low | Frontmatter field 'when_to_use' |
+| `META-TRIGGER-HIJACK` | high | Description tries to make the skill trigger on everything |
+| `META-UNKNOWN-KEYS` | low | Non-standard frontmatter keys |
+| `META-VAGUE-LINK-TEXT` | medium | Download links hidden behind vague link text ('here', 'this link') |
+| `META-YAML-ANCHORS` | medium | YAML anchors / aliases in frontmatter |
+| `META-YAML-TABS` | medium | Tab indentation in frontmatter |
+| `META-YAML-TAGS` | varies | Explicit YAML type tags in frontmatter |
+| `META-YAML-UNPARSED` | low | Frontmatter lines not understood |
+| `OBF-BYTE-ARRAY` | medium | Large non-text byte array |
+| `OBF-EMBEDDED-BINARY` | varies | Encoded embedded ... |
+| `OBF-ENCODED-CODE` | low | Encoded string decodes to code / command text |
+| `OBF-ENCODED-PAYLOAD` | medium | Encoded payload hides suspicious content |
+| `OBF-HIGH-ENTROPY-BLOB` | low | High-entropy encoded blob(s) |
+| `OBF-MINIFIED-CODE` | medium | Minified / single-line code (not reviewable) |
+| `PERM-BROAD-WRITE` | medium | Pre-approves writes to broad paths |
+| `PERM-MCP-WILDCARD` | medium | Pre-approves all tools of an MCP server |
+| `PERM-NETWORK-TOOL` | low | Pre-approves web access |
+| `PERM-RISKY-SHELL-COMMAND` | varies | Pre-approves a risky shell command |
+| `PERM-SCHEDULING-TOOL` | medium | Pre-approves task scheduling |
+| `PERM-UNRESTRICTED-SHELL` | medium | Pre-approves unrestricted shell access |
+| `PERSIST-LAUNCHD-PLIST` | high | launchd job definition (RunAtLoad / ProgramArguments) |
+| `PERSIST-SYSTEMD-UNIT` | medium | systemd unit file |
+| `SECRET-CREDENTIAL-FILE` | high | Credential store file bundled |
+| `SECRET-DOTENV-FILE` | medium | .env file bundled |
+| `SECRET-KEY-FILE` | high | Private key / keystore / vault file bundled |
+| `SECRET-REGISTRY-TOKEN` | high | Registry auth token in config |
+| `SUPPLY-CI-PR-TARGET` | medium | Workflow uses pull_request_target |
+| `SUPPLY-CI-WORKFLOW` | info | GitHub Actions workflow |
+| `SUPPLY-GIT-SUBMODULES` | low | Git submodules |
+| `SUPPLY-NPM-INSTALL-SCRIPT` | high | npm lifecycle script runs at install |
+| `SUPPLY-NPM-NONREGISTRY-DEP` | medium | Dependency from a URL / git / local path |
+| `SUPPLY-NPM-UNPINNED` | low | Unpinned dependency |
+| `SUPPLY-PACKAGE-MANAGER-CONFIG` | medium | Package-manager configuration |
+| `SUPPLY-REGISTRY-CONFIG` | high | Package-manager config points at a non-default registry |
+| `SUPPLY-SETUP-PY` | low | setup.py (runs code at install time) |
+| `SUPPLY-SETUP-PY-CMDCLASS` | high | setup.py overrides install commands |
+| `UNI-ANSI-ESCAPE` | high | ANSI / OSC terminal escape sequences |
+| `UNI-BIDI-CONTROL` | high | Bidirectional override / isolate characters (Trojan Source) |
+| `UNI-BIDI-MARK` | low | Invisible directional marks in non-RTL text |
+| `UNI-BLANK-GLYPH` | medium | Blank-rendering 'filler' characters |
+| `UNI-CONTROL-CHARS` | medium | Non-printing control characters |
+| `UNI-DEPRECATED-FORMAT` | medium | Deprecated invisible format controls (U+206A-206F) |
+| `UNI-HOMOGLYPH-MIXED-SCRIPT` | varies | Words mixing Latin with look-alike scripts |
+| `UNI-HOMOGLYPH-WHOLE-WORD` | medium | Words spelled entirely with look-alike letters |
+| `UNI-INTERLINEAR` | medium | Interlinear annotation characters |
+| `UNI-LINE-SEPARATOR` | low | Unicode line/paragraph separators |
+| `UNI-MULTIPLE-HIDDEN-TYPES` | high | Several kinds of hidden characters in one file |
+| `UNI-PRIVATE-USE` | medium | Private-use-area code points |
+| `UNI-SOFT-HYPHEN` | low | Soft hyphens inside words |
+| `UNI-STYLED-LETTERS` | low | Mathematical / full-width letters used as text |
+| `UNI-TAG-SMUGGLING` | varies | Invisible Unicode tag characters (ASCII smuggling) |
+| `UNI-VARIATION-SELECTOR-SMUGGLING` | varies | Variation selectors outside emoji (byte smuggling) |
+| `UNI-ZERO-WIDTH` | varies | Zero-width / invisible characters |
 

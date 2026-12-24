@@ -1,7 +1,7 @@
 """Hash-pinned lockfile: record the skills that passed a scan, and notice later when one of them changed (rug pull).
 
 {"schema": "skillaudit-lock/1",
- "units": {NAME: {"verdict": "LOW", "tool": "skillaudit 1.0.0", "files": {PATH: SHA-256, ...}}}}
+ "units": {NAME: {"verdict": "LOW", "tool": "skillaudit 1.1.0", "files": {PATH: SHA-256, ...}}}}
 
 The file is meant to be committed: sorted, one file per line, plain ASCII (an invisible character in a name shows as an
 escape in a diff), and without times, absolute paths or the home folder. A check compares content only. It never trusts
