@@ -10,7 +10,7 @@ from .decoders import find_encoded, looks_like_code
 from .filetypes import str_entropy
 from .hidden import scan_hidden
 from .model import CONF_RANK, Finding, TextUnit, bump, lower_conf, max_sev, sev_rank
-from .rules import CATEGORY_INFO, CODE, Rule
+from .rules import B64_DECODE, B64_DECODE_SH, CATEGORY_INFO, CODE, INTERP, JS_EXEC, PY_EXEC, SHELL_CALL, Rule
 from .sanitize import clip_around, redact, visible
 from .unicode_checks import normalized_view, scan_unicode
 
@@ -93,6 +93,30 @@ def _join_continued(text: str, kind: str) -> str:
     return text
 
 
+# Code that arrives in one statement and runs in a later one: `code = requests.get(u).text` ... `exec(code)`. The regex
+# rules see one statement at a time, so this follows the variable (and variables made from it) for a short stretch.
+FLOW_REACH = 3000
+_FLOW_SOURCE = re.compile(
+    r"(?P<py>\b(?:requests|httpx)\.(?:get|post|request)\s*\(|\burlopen\s*\(|\.recv\s*\()|(?P<js>(?<![\w.$])fetch\s*\(|\baxios(?:\.\w+)?\s*\(|"
+    r"\bresponseText\b)|(?P<sh>(?:\$\(|`)\s*(?:curl|wget)\b)|(?P<ps>\b(?:irm|iwr|invoke-webrequest|invoke-restmethod)\s|\.downloadstring\s*\()|"
+    r"(?P<dec>" + B64_DECODE + r"|(?:\$\(|`)[^\n`]{0,200}?" + B64_DECODE_SH + r")", re.I)
+_FLOW_RULE = {"py": "EXEC-PY-REMOTE-EXEC", "js": "EXEC-JS-REMOTE-EXEC", "sh": "EXEC-SUBSHELL-DOWNLOAD",
+              "ps": "EXEC-PS-DOWNLOAD-IEX", "dec": "OBF-DECODE-EXEC"}
+_ASSIGN = re.compile(r"(?<![\w.$])\$?([A-Za-z_][\w$]*)[ \t]*(?::[^=\n]{1,30})?=(?![=>~])")
+_FLOW_KINDS = {"python", "notebook", "javascript", "html", "shell", "powershell", "php", "ruby", "markdown", "text", "decoded", "hidden"}
+
+
+def _flow_sink(name: str) -> "re.Pattern":
+    """A call that runs `name` itself (not one that merely receives it among other arguments)."""
+    sh = re.escape(name) + r"\b"
+    v = r"(?<![\w$])" + sh
+    return re.compile(
+        r"(?:" + PY_EXEC + r"\)?|" + JS_EXEC + r"|" + SHELL_CALL + r")\s*\(\s*(?:(?:compile|str|bytes)\(\s*|await\s+|\(\s*)*\$?" + v +
+        r"(?:\.\w+(?:\([^()\n]{0,40}\))?){0,3}\s*[,)]|"
+        r"(?:\beval|\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c|\bpython[0-9.]*\s+-c|\bnode\s+-e|\biex|\binvoke-expression)\s+[\"'(]{0,2}\$\{?" + sh + r"|"
+        r"\$\{?" + sh + r"\}?[\"']?\s*\|\s*(?:" + INTERP + r")", re.I)
+
+
 def _command_around(text: str, m) -> str:
     """The command a match belongs to: some rules match only its first word ("bash <(curl") or its end ("| iex")."""
     start = max(0, m.start() - 300)
@@ -145,6 +169,7 @@ class IOCSink:
 class ContentEngine:
     def __init__(self, rules: Sequence[Rule], ioc_sink: Optional[IOCSink] = None):
         self.rules = list(rules)
+        self.by_id = {r.id: r for r in self.rules}
         self.iocs = ioc_sink or IOCSink()
 
     # ------------------------------------------------------------------ public
@@ -177,6 +202,7 @@ class ContentEngine:
                 seen = {(f.rule_id, f.line) for f in rf}
                 out.extend(self._apply_rules(work, norm, spans, normalized=True, seen=seen))
 
+        out.extend(self._flow_findings(work, code, {(f.rule_id, f.line) for f in rf}))
         out.extend(self._ioc_findings(work))
         out.extend(self._structure_checks(work))
 
@@ -327,6 +353,46 @@ class ContentEngine:
         if unit.kind == "binary-strings":
             conf = lower_conf(conf)
         return sev, conf, tags, origin, notes
+
+    def _flow_findings(self, unit: TextUnit, text: str, seen: Set[Tuple[str, int]]) -> List[Finding]:
+        """Downloaded or decoded text that is kept in a variable and executed a few lines later."""
+        out: List[Finding] = []
+        if unit.kind not in _FLOW_KINDS:
+            return out
+        for n, src in enumerate(_FLOW_SOURCE.finditer(text)):
+            rule = self.by_id.get(_FLOW_RULE[src.lastgroup])
+            if n >= 100 or rule is None:
+                break
+            before = text[max(text.rfind("\n", 0, src.start()) + 1, src.start() - 300):src.start()].rsplit(";", 1)[-1]
+            names = [m.group(1) for m in _ASSIGN.finditer(before)][-1:]
+            window = text[src.end():src.end() + FLOW_REACH]
+            as_name = re.match(r"[^\n]{0,200}?\)\s*as\s+(\w+)", window)   # with urlopen(u) as r:
+            if as_name:
+                names.append(as_name.group(1))
+            hit = None
+            for name in names:   # grows while the value is handed on: body = r.text
+                m = _flow_sink(name).search(window)
+                # one-letter names mean something else a few statements later in minified code
+                if m and (len(name) > 1 or m.start() <= 300):
+                    hit = (name, m) if hit is None or m.start() < hit[1].start() else hit
+                for a in _ASSIGN.finditer(window):
+                    if len(names) < 6 and a.group(1) not in names and re.search(
+                            r"(?<![\w$])" + re.escape(name) + r"\b", window[a.end():a.end() + 120].split("\n", 1)[0].split(";", 1)[0]):
+                        names.append(a.group(1))
+            line, col = unit.line_col(src.start())
+            if hit is None or (rule.id, unit.report_line(line)) in seen:
+                continue
+            seen.add((rule.id, unit.report_line(line)))
+            at = src.end() + hit[1].start()
+            out.append(_at(Finding(
+                rule_id=rule.id, title=rule.title, severity=rule.severity, category=rule.category, path=unit.path,
+                line=unit.report_line(line), column=0 if unit.parent_line else col, confidence="high", origin=unit.origin,
+                snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 400),
+                message=" ".join(x for x in ("The value is kept in '%s' and executed in line %d: %s." % (
+                    visible(hit[0], 60), unit.report_line(unit.line_col(at)[0]), visible(hit[1].group(0), 120)),
+                    rule.description) if x),
+                remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps)), src.start(), at))
+        return out
 
     # ------------------------------------------------------------------ IOCs
     def _ioc_findings(self, unit: TextUnit) -> List[Finding]:
