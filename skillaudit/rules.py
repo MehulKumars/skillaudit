@@ -198,7 +198,7 @@ _OTHER_RUNS = re.compile(r"\b(?:exec\w*|eval|ee|system|spawn\w*|popen|open|child
                          r"process\.(?!std)\w+|do|qx|send|public_send|method|const_get|binding|load|Kernel|IO)\b|\bFunction\b|`|\$\(|%x|&\{|&\$|"
                          r"->\s*[$&]|\]\s*\(|\\[xu0-7]|\[[^\]]{0,80}\+|/\w*ee\w*\b")
 _NEXT_STAGE = re.compile(r"\|\s*(?:" + INTERP + r")", re.I)
-_SAVED_THEN_RUN = re.compile(r"(?<!\n)>\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
+_SAVED_THEN_RUN = re.compile(r">\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
 
 
 @lru_cache(maxsize=256)
@@ -255,7 +255,8 @@ def _stdin_use(m: "re.Match") -> str:
                 return ""
             use = "medium"
         rest = text[stage.end():stage.end() + 600]
-        if _SAVED_THEN_RUN.search(rest):
+        saved = _SAVED_THEN_RUN.search(rest)
+        if saved and "\n" not in rest[:saved.start()]:     # by this command, not by one further down the page
             return ""
         following = _NEXT_STAGE.search(rest.split("\n", 1)[0])
         if not following:

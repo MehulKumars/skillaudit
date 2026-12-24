@@ -110,6 +110,7 @@ rule("EXEC-PIPE-TO-SHELL", "shell", hits=[
     js("fetch('/api/items').then(r => r.json()).catch(e => log(e) || null)"),
     "curl -s https://api.example.com/v1/status | python3 -m json.tool",
     md("    curl -s https://api.example.com/v1/status | python3 -m json.tool\n\n> \u26a0\ufe0f **Note** \u26a0\ufe0f read on"),
+    md("    curl -s https://api.example.com/a | python3 -m json.tool\n\nThen: `show <name> --output json | python3 -c 'print(1)'`"),
     "curl -s https://api.example.com/v1/me | python3 -c 'import json, sys; print(json.load(sys.stdin))'",
 ])
 false_alarm("EXEC-PIPE-TO-SHELL", "markdown", "| Tool | Used by |\n|---|---|\n| curl | Python scripts in scripts/ |",
