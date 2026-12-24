@@ -24,11 +24,13 @@ from .formats import _pickle as pickle_findings
 from .model import FileRecord, Finding, ScanResult, TextUnit, max_sev, sev_rank
 from .rules import CATEGORY_INFO, Rule, all_rules
 from .sanitize import redact_home, visible
-from .walker import Entry, read_ads, walk
+from .walker import Entry, find_skill_dirs, read_ads, walk
 
 BINARY_FIRST = EXECUTABLE_MAGICS | ARCHIVE_MAGICS | {"pdf", "ole", "png", "jpeg", "gif", "webp", "bmp", "ico", "tiff",
                                                      "mp4", "mp3", "wav", "ogg", "flac", "webm", "avi", "woff", "woff2",
                                                      "ttf", "sqlite", "lnk", "chm", "ds_store", "pickle", "pyc"}
+VENDORED = ("node_modules", ".git", "__pycache__", ".venv", "venv")   # a SKILL.md in these is not a skill of its own
+OUTSIDE = " (files outside skills)"
 LIMITATIONS = [
     "Static analysis only: nothing was executed. Runtime-only behaviour (remote content fetched later, server-side "
     "rug pulls, time/condition-triggered logic) cannot be observed.",
@@ -57,15 +59,21 @@ class ScanOptions:
 
 
 def discover_units(target: str, split: bool = True) -> List[Tuple[str, str, List[str]]]:
-    """Return [(unit_name, root_path, exclude_paths)]."""
+    """Return [(unit_name, root_path, exclude_paths)].
+
+    A target that is itself a link is resolved, because the caller named it (skill managers install skills as links);
+    no link found inside it is ever followed."""
     target = os.path.abspath(target)
-    if os.path.isfile(target) or os.path.islink(target):
-        if os.path.basename(target).lower() == "skill.md":
-            d = os.path.dirname(target)
-            return [(os.path.basename(d) or d, d, [])]
-        return [(os.path.basename(target), target, [])]
+    if os.path.basename(target).lower() == "skill.md" and not os.path.isdir(target) and os.path.lexists(target):
+        d = os.path.dirname(target)
+        return [(os.path.basename(d) or d, d, [])]
+    base = os.path.basename(target) or target
+    if os.path.islink(target):
+        target = os.path.realpath(target)
     if not os.path.isdir(target):
-        raise FileNotFoundError(target)
+        if not os.path.lexists(target) or os.path.islink(target):  # missing, a dangling link, or a loop
+            raise FileNotFoundError(target)
+        return [(base, target, [])]
 
     def has_skill_md(d: str) -> bool:
         try:
@@ -74,28 +82,26 @@ def discover_units(target: str, split: bool = True) -> List[Tuple[str, str, List
             return False
 
     if has_skill_md(target) or not split:
-        return [(os.path.basename(target) or target, target, [])]
-    skill_dirs = []
-    for dirpath, dirnames, filenames in os.walk(target):
-        rel_depth = os.path.relpath(dirpath, target).count(os.sep)
-        dirnames[:] = [d for d in dirnames if d not in ("node_modules", ".git", "__pycache__", ".venv", "venv")
-                       and not os.path.islink(os.path.join(dirpath, d))]
-        if rel_depth > 6:
-            dirnames[:] = []
-            continue
-        if any(f.lower() == "skill.md" for f in filenames):
-            skill_dirs.append(dirpath)
-            dirnames[:] = []  # a skill's own subfolders belong to it
+        return [(base, target, [])]
+    # Whatever is skipped or cannot be searched here ends up in the unit for files outside skills.
+    skill_dirs = find_skill_dirs(target, VENDORED)[0]
     if len(skill_dirs) < 2:
-        return [(os.path.basename(target) or target, target, [])]
-    units = [(os.path.relpath(d, target).replace(os.sep, "/"), d, []) for d in sorted(skill_dirs)]
-    units.append(("%s (files outside skills)" % (os.path.basename(target) or target), target, list(skill_dirs)))
+        return [(base, target, [])]
+    units = [(os.path.relpath(d, target).replace(os.sep, "/"), d, []) for d in skill_dirs]
+    units.append((base + OUTSIDE, target, list(skill_dirs)))
     return units
 
 
 def _load_allowlist(path: str) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def _iso_time(t: float) -> str:
+    try:
+        return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds") if t else ""
+    except (ValueError, OverflowError, OSError):  # an archive can give a file any date, also the year 30 million
+        return ""
 
 
 def describe_error(exc: BaseException) -> str:
@@ -136,14 +142,16 @@ class Scanner:
                "bytes_read": 0, "partial": [], "unreadable": [], "encrypted": [], "ads_streams": 0, "errors": errors}
         ctx = _Unit(ContentEngine(self.rules, sink), cov)
         findings, texts = ctx.findings, ctx.texts
-        excl = {os.path.abspath(e) for e in exclude}
-
-        queue = deque()
+        gaps: List[Tuple[str, str, str]] = []
         all_entries: List[Entry] = []
-        for e in walk(root, self.opts.max_files, errors=errors):
-            if excl and any(e.abspath == x or e.abspath.startswith(x + os.sep) for x in excl):
-                continue
-            queue.append(e)
+        queue = deque(walk(root, self.opts.max_files, errors=errors, gaps=gaps,
+                           exclude=[os.path.abspath(e) for e in exclude]))
+        for rel, reason, kind in gaps:
+            findings.append(Finding(
+                rule_id="COVERAGE-TREE-INCOMPLETE", title="Part of the folder was not looked at",
+                # over a limit: an agent can read what this scanner did not. Unreadable: neither of them can.
+                severity="high" if kind == "limit" else "medium", category="filesystem", path=rel, confidence="high",
+                origin="coverage", message="%s. Nothing in it was scanned." % (reason[:1].upper() + reason[1:])))
         root_for_links = root if os.path.isdir(root) else os.path.dirname(root)
 
         while queue:
@@ -327,17 +335,18 @@ class Scanner:
         name = e.name
         subs: List[Entry] = []
         try:
-            data = e.read(self.opts.max_file_bytes)
-            tail = data[-65536:] if e.data is not None or len(data) >= e.size else e.read_tail(65536)
-            sha = e.sha256()
+            data, tail, e.size, sha = e.load(self.opts.max_file_bytes)
         except OSError as exc:
             cov["unreadable"].append(e.relpath)
             findings.append(Finding(rule_id="COVERAGE-UNREADABLE", title="File could not be read", severity="medium",
                                     category="filesystem", path=e.relpath, confidence="high", origin="coverage",
                                     message="%s - its content was NOT scanned." % visible(str(exc), 200)))
             return FileRecord(path=e.relpath, kind="unreadable", size=e.size, flags=self._flags(e) + ["unreadable"]), [], None
+        flags = self._flags(e)
         cov["bytes_read"] += len(data)
         partial = len(data) < e.size or bool(e.meta.get("partial"))
+        if not sha:
+            flags.append("too-large-to-hash")
         magic = sniff_magic(data[:65536], tail)
         if is_pyc(data, name):
             magic = "pyc"
@@ -348,14 +357,13 @@ class Scanner:
         is_text = text is not None
         kind = kind_for(name, magic, data[:4096], is_text)
         ext = os.path.splitext(name)[1].lower()
-        flags = self._flags(e)
         if partial:
             flags.append("partially-scanned")
         rec = FileRecord(path=e.relpath, kind=kind, size=e.size, sha256=sha, magic=magic, ext=ext, encoding=enc,
                          is_text=is_text, entropy=round(entropy(data[:1_000_000]), 2), surface=surface_for(kind, name),
                          flags=flags, container=e.container,
                          mode=oct(e.mode & 0o7777) if e.mode and sys.platform not in ("emscripten", "wasi") else "",
-                         mtime=datetime.fromtimestamp(e.mtime, timezone.utc).isoformat(timespec="seconds") if e.mtime else "")
+                         mtime=_iso_time(e.mtime))
         if partial:
             cov["partial"].append(e.relpath)
             findings.append(Finding(rule_id="COVERAGE-PARTIAL", title="File only partially scanned", severity="medium",

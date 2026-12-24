@@ -6,11 +6,12 @@ alternate data streams (ADS) via the Win32 API (ctypes, stdlib only).
 from __future__ import annotations
 
 import hashlib
+import itertools
 import os
 import stat
 import sys
 from dataclasses import dataclass, field
-from typing import Iterator, List, Optional, Tuple
+from typing import Iterable, Iterator, List, Optional, Tuple
 
 IS_WINDOWS = sys.platform == "win32"
 FILE_ATTRIBUTE_HIDDEN = 0x2
@@ -18,6 +19,9 @@ FILE_ATTRIBUTE_SYSTEM = 0x4
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
 IO_REPARSE_TAG_SYMLINK = 0xA000000C
+HASH_CAP = 1 << 31      # bytes; a larger file gets no hash instead of the hash of its beginning
+OPEN_FLAGS = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOINHERIT", 0)
+              | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
 
 
 def has_unix_modes() -> bool:
@@ -52,36 +56,35 @@ class Entry:
     def name(self) -> str:
         return self.relpath.rsplit("/", 1)[-1].rsplit("!/", 1)[-1]
 
-    def read(self, limit: int) -> bytes:
-        if self.data is not None:
-            return self.data[:limit]
-        with open(self.abspath, "rb") as fh:
-            return fh.read(limit)
+    def open(self):
+        """Open the file on disk, but only if it still is the regular file that the walk saw. It may have been replaced
+        since: a link would lead out of the scanned folder, and opening a FIFO would block for ever."""
+        fd = os.open(self.abspath, OPEN_FLAGS)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise OSError("no longer a regular file")
+        return os.fdopen(fd, "rb")
 
-    def read_tail(self, n: int) -> bytes:
+    def load(self, limit: int, tail: int = 65536) -> Tuple[bytes, bytes, int, str]:
+        """(first `limit` bytes, last `tail` bytes, total size, SHA-256) from a single pass over the content, so the
+        hash belongs to the very bytes that are scanned. The hash is "" when the file is larger than HASH_CAP."""
         if self.data is not None:
-            return self.data[-n:]
-        with open(self.abspath, "rb") as fh:
-            try:
-                fh.seek(-n, os.SEEK_END)
-            except OSError:
-                fh.seek(0)
-            return fh.read(n)
-
-    def sha256(self, cap: int = 1 << 31) -> str:
+            return self.data[:limit], self.data[-tail:], len(self.data), hashlib.sha256(self.data).hexdigest()
         h = hashlib.sha256()
-        if self.data is not None:
-            h.update(self.data)
-            return h.hexdigest()
-        read = 0
-        with open(self.abspath, "rb") as fh:
-            while read < cap:
+        with self.open() as fh:
+            head = fh.read(limit)
+            h.update(head)
+            size, end = len(head), head[-tail:]
+            while size < HASH_CAP:
                 chunk = fh.read(1 << 20)
                 if not chunk:
-                    break
+                    return head, end, size, h.hexdigest()
                 h.update(chunk)
-                read += len(chunk)
-        return h.hexdigest()
+                size += len(chunk)
+                end = (end + chunk)[-tail:]
+            size = fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, size - tail))
+            return head, fh.read(tail), size, ""
 
 
 # ---------------------------------------------------------------- Windows ADS
@@ -171,14 +174,24 @@ def _make_entry(abspath: str, relpath: str, st: os.stat_result, depth: int) -> E
     return e
 
 
-def walk(root: str, max_files: int = 50000, max_depth: int = 64, errors: Optional[list] = None) -> Iterator[Entry]:
-    """Yield an Entry for root's contents (or root itself when it is a file)."""
+def walk(root: str, max_files: int = 50000, max_depth: int = 64, errors: Optional[list] = None,
+         gaps: Optional[list] = None, exclude: Iterable[str] = ()) -> Iterator[Entry]:
+    """Yield an Entry for root's contents (or root itself when it is a file).
+
+    What could not be listed goes to `errors` (text) and `gaps` ((relative path, reason, "limit" | "unreadable")).
+    `exclude` holds absolute paths of files and folders that are left out together with everything below them."""
     errors = errors if errors is not None else []
+    gaps = gaps if gaps is not None else []
+    exclude = set(exclude)
+
+    def gap(rel: str, what: str, reason: str, kind: str = "unreadable") -> None:
+        errors.append("%s %s: %s" % (what, rel or ".", reason))
+        gaps.append((rel, reason, kind))
     root = os.path.abspath(root)
     try:
         st = os.lstat(root)
     except OSError as exc:
-        errors.append("cannot stat %s: %s" % (root, exc))
+        gap("", "cannot stat", _reason(exc))
         return
     if not stat.S_ISDIR(st.st_mode):
         yield _make_entry(root, os.path.basename(root), st, 0)
@@ -197,29 +210,78 @@ def walk(root: str, max_files: int = 50000, max_depth: int = 64, errors: Optiona
     while stack:
         absdir, rel, depth = stack.pop()
         if depth > max_depth:
-            errors.append("max depth reached at %s" % (rel or "."))
+            gap(rel, "not opened", "nested more than %d folders deep" % max_depth, "limit")
             continue
         try:
             with os.scandir(absdir) as it:
-                items = sorted(it, key=lambda d: d.name)
+                items = sorted(itertools.islice(it, max_files + 1), key=lambda d: d.name)
         except OSError as exc:
-            errors.append("cannot list %s: %s" % (rel or ".", exc))
+            gap(rel, "cannot list", _reason(exc))
             continue
         subdirs = []
         for de in items:
+            if de.path in exclude:
+                continue
             relpath = (rel + "/" + de.name) if rel else de.name
             try:
                 st = de.stat(follow_symlinks=False)
             except OSError as exc:
-                errors.append("cannot stat %s: %s" % (relpath, exc))
+                gap(relpath, "cannot stat", _reason(exc))
                 continue
             entry = _make_entry(de.path, relpath, st, depth + 1)
             count += 1
             if count > max_files:
-                errors.append("file limit (%d) reached; remaining files not scanned" % max_files)
+                gap("", "stopped at", "the limit of %d files was reached; the rest was not looked at" % max_files, "limit")
                 return
             yield entry
             if entry.is_dir:
                 subdirs.append((de.path, relpath, depth + 1))
         for sd in reversed(subdirs):
             stack.append(sd)
+
+
+def _reason(exc: OSError) -> str:
+    """The error without the absolute path that str(exc) adds."""
+    return exc.strerror or str(exc) or type(exc).__name__
+
+
+def find_skill_dirs(base: str, skip: Iterable[str], max_depth: int = 64) -> Tuple[List[str], List[str], List[str]]:
+    """(folders that hold a SKILL.md, links to folders, folders that could not be searched) under `base`.
+
+    A skill's own subfolders belong to it and are not searched. Links are never followed, only returned."""
+    skills: List[str] = []
+    links: List[str] = []
+    unsearched: List[str] = []
+    skip = set(skip)
+    stack = [(base, 0)]
+    while stack:
+        folder, depth = stack.pop()
+        try:
+            with os.scandir(folder) as it:
+                items = sorted(it, key=lambda d: d.name)
+        except OSError:
+            unsearched.append(folder)
+            continue
+        dirs, dir_links, is_skill = [], [], False
+        for de in items:
+            try:
+                if de.is_dir(follow_symlinks=False):
+                    dirs.append(de.path)
+                    continue
+                if de.is_symlink() and os.path.isdir(de.path):
+                    dir_links.append(de.path)
+                    continue
+            except OSError:
+                unsearched.append(de.path)
+                continue
+            is_skill = is_skill or de.name.lower() == "skill.md"
+        if is_skill:
+            skills.append(folder)
+            continue
+        links += dir_links
+        dirs = [d for d in dirs if os.path.basename(d) not in skip]
+        if depth < max_depth:
+            stack.extend((d, depth + 1) for d in dirs)
+        elif dirs:
+            unsearched.append(folder)
+    return sorted(skills), sorted(links), sorted(unsearched)

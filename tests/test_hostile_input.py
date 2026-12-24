@@ -6,6 +6,7 @@ scanned?
 
 Run from the repository root:  python -m unittest discover -s tests -v
 """
+import hashlib
 import json
 import os
 import shutil
@@ -21,7 +22,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import fixtures  # noqa: E402
-from skillaudit import scanner as scanner_module  # noqa: E402
+from skillaudit import scanner as scanner_module, walker  # noqa: E402
 from skillaudit.model import sev_rank  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner, discover_units  # noqa: E402
 
@@ -132,6 +133,176 @@ class PermissionBits(HostileCase):
             self.assertEqual([f.path for f in res.findings if f.rule_id == "FS-SETUID-BIT"], ["a.zip!/tool"],
                              "modes stored in an archive are real on every platform")
             self.assertEqual({r.mode for r in res.files}, {""}, "a made-up mode must not be reported")
+
+
+class Walk(HostileCase):
+    """Whatever the walk cannot reach must become a finding, and nothing outside the folder may be read."""
+
+    def by_id(self, res, rule_id):
+        return [(f.path, f.severity) for f in res.findings if f.rule_id == rule_id]
+
+    def test_more_files_than_the_limit(self):
+        for i in range(12):
+            self.write("f%02d.txt" % i, "x")
+        res = self.scan_file("z.sh", PAYLOAD, max_files=10)
+        self.assertEqual(self.by_id(res, "COVERAGE-TREE-INCOMPLETE"), [("", "high")])
+        self.assertIn("limit of 10 files", [f for f in res.findings if f.rule_id == "COVERAGE-TREE-INCOMPLETE"][0].message)
+        self.assertNotIn("COVERAGE-TREE-INCOMPLETE", self.ids(self.scan(max_files=100)))
+
+    def test_folder_nested_too_deep(self):
+        res = self.scan_file("d/" * 70 + "run.sh", PAYLOAD)
+        self.assertEqual([s for _, s in self.by_id(res, "COVERAGE-TREE-INCOMPLETE")], ["high"])
+        self.assertPayloadFound(self.scan_file("e/" * 60 + "run.sh", PAYLOAD))
+
+    def test_unreadable_folder(self):
+        self.write("locked/run.sh", PAYLOAD)
+        self.write("open/run.sh", PAYLOAD)
+        scandir = os.scandir
+
+        def deny(path="."):  # the tests may run as root, so chmod would not lock anything
+            if os.path.basename(path) == "locked":
+                raise PermissionError(13, "Permission denied", path)
+            return scandir(path)
+        with mock.patch.object(os, "scandir", deny):
+            res = self.scan()
+        self.assertEqual(self.by_id(res, "COVERAGE-TREE-INCOMPLETE"), [("locked", "medium")])
+        self.assertPayloadFound(res, "open/run.sh")
+
+    def test_unreadable_file(self):
+        path = self.write("secret.sh", PAYLOAD)
+        opened = os.open
+
+        def deny(name, *args, **kw):
+            if name == path:
+                raise PermissionError(13, "Permission denied", name)
+            return opened(name, *args, **kw)
+        with mock.patch.object(os, "open", deny):
+            res = self.scan()
+        self.assertEqual(self.by_id(res, "COVERAGE-UNREADABLE"), [("secret.sh", "medium")])
+
+    def scan_after(self, change):
+        """Scan, but change the folder once it has been listed and before any file is read."""
+        listed = scanner_module.walk
+
+        def walk(*args, **kw):
+            entries = list(listed(*args, **kw))
+            change()
+            return entries
+        with mock.patch.object(scanner_module, "walk", walk):
+            return self.scan()
+
+    def test_file_vanishes_during_the_scan(self):
+        path = self.write("gone.sh", PAYLOAD)
+        self.write("run.sh", PAYLOAD)
+        res = self.scan_after(lambda: os.remove(path))
+        self.assertEqual(self.by_id(res, "COVERAGE-UNREADABLE"), [("gone.sh", "medium")])
+        self.assertPayloadFound(res, "run.sh")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs FIFOs")
+    def test_file_replaced_by_a_fifo_or_a_link_during_the_scan(self):
+        path = self.write("notes.txt", "hi")
+        outside = os.path.join(self.tmp, "outside.txt")
+        with open(outside, "w") as fh:
+            fh.write(PAYLOAD)
+        for replace in (lambda: os.mkfifo(path), lambda: os.symlink(outside, path)):
+            def change():
+                os.remove(path)
+                replace()
+            res = self.scan_after(change)
+            self.assertEqual(self.by_id(res, "COVERAGE-UNREADABLE"), [("notes.txt", "medium")])
+            self.assertNotIn("EXEC-PIPE-TO-SHELL", self.ids(res), "content outside the folder was read")
+            os.remove(path)
+            self.write("notes.txt", "hi")
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "needs FIFOs")
+    def test_fifo_and_link_loops(self):
+        os.mkfifo(os.path.join(self.root, "pipe"))
+        os.symlink(self.root, os.path.join(self.root, "loop"))
+        os.symlink("self", os.path.join(self.root, "self"))
+        self.write("run.sh", PAYLOAD)
+        res = self.scan()
+        self.assertEqual(self.by_id(res, "FS-SPECIAL-FILE"), [("pipe", "high")])
+        self.assertPayloadFound(res, "run.sh")
+        self.assertEqual(sorted(r.path for r in res.files), ["SKILL.md", "loop", "pipe", "run.sh", "self"])
+
+    def test_dates_outside_the_calendar(self):
+        """An archive can give a file any date; the scan of the unit used to die on them."""
+        path = self.write("run.sh", PAYLOAD)
+        self.assertEqual([scanner_module._iso_time(t) for t in (1e18, -1e18, float("nan"), 0)], [""] * 4)
+        try:
+            os.utime(path, (1e15, 1e15))
+        except (OSError, OverflowError):
+            self.skipTest("this filesystem cannot store such a date")
+        res = self.scan()
+        self.assertEqual(res.error, "")
+        self.assertPayloadFound(res)
+
+    def test_file_larger_than_the_hash_cap_has_no_hash(self):
+        """The hash of the first part only would not change when the rest does."""
+        self.write("big.bin", b"A" * 5000)
+        with mock.patch.object(walker, "HASH_CAP", 4096):
+            res = self.scan(max_file_bytes=1024)
+        rec = [r for r in res.files if r.path == "big.bin"][0]
+        self.assertEqual((rec.sha256, rec.size), ("", 5000))
+        self.assertIn("too-large-to-hash", rec.flags)
+
+    def test_the_hash_covers_the_whole_file_when_only_a_part_is_scanned(self):
+        data = os.urandom(3_000_000)
+        res = self.scan_file("big.bin", data, max_file_bytes=1024)
+        self.assertEqual([r.sha256 for r in res.files if r.path == "big.bin"], [hashlib.sha256(data).hexdigest()])
+
+
+class Units(HostileCase):
+    """How a folder is split into units. Skipping a folder here must never mean that nobody scans it."""
+
+    def setUp(self):
+        super().setUp()
+        os.remove(os.path.join(self.root, "SKILL.md"))
+        for name in ("a", "b"):
+            self.write(name + "/SKILL.md", MANIFEST)
+
+    def scan_all(self, target=None, **opts):
+        return {name: Scanner(ScanOptions(**opts)).scan_unit(name, root, exclude)
+                for name, root, exclude in discover_units(target or self.root)}
+
+    def test_skills_in_skipped_or_deep_folders_are_scanned_with_the_rest(self):
+        hidden = ["node_modules/x", ".git/x", "venv/x", "__pycache__/x"]
+        for folder in hidden + ["1/2/3/4/5/6/7/8/9/10"]:
+            self.write(folder + "/SKILL.md", MANIFEST)
+            self.write(folder + "/run.sh", PAYLOAD)
+        res = self.scan_all()
+        self.assertEqual(sorted(res), ["1/2/3/4/5/6/7/8/9/10", "a", "b", "demo (files outside skills)"])
+        self.assertPayloadFound(res["1/2/3/4/5/6/7/8/9/10"])
+        outside = res["demo (files outside skills)"]
+        for folder in hidden:
+            self.assertPayloadFound(outside, folder)
+        self.assertEqual(len(outside.skill["manifests"]), len(hidden))
+        self.assertFalse([r.path for r in outside.files if r.path.startswith(("a/", "b/", "1/"))])
+
+    def test_the_file_limit_counts_only_the_units_own_files(self):
+        for i in range(20):
+            self.write("a/f%d.txt" % i, "x")
+        self.write("run.sh", PAYLOAD)
+        self.assertPayloadFound(self.scan_all(max_files=10)["demo (files outside skills)"])
+
+    @unittest.skipIf(sys.platform == "win32", "links need privileges on Windows")
+    def test_a_link_as_the_target_is_resolved_and_links_inside_are_not(self):
+        self.write("a/run.sh", PAYLOAD)
+        link = os.path.join(self.tmp, "installed")
+        os.symlink(os.path.join(self.root, "a"), link)
+        os.symlink(os.path.join(self.root, "b"), os.path.join(self.root, "a", "other"))
+        res = self.scan_all(link)
+        self.assertEqual(list(res), ["installed"])
+        self.assertPayloadFound(res["installed"], "run.sh")
+        self.assertIn("FS-LINK-ESCAPES-ROOT", self.ids(res["installed"]))
+        self.assertFalse([r.path for r in res["installed"].files if r.path.startswith("other/")])
+
+    @unittest.skipIf(sys.platform == "win32", "links need privileges on Windows")
+    def test_dangling_and_looping_targets_are_not_found(self):
+        for name, target in (("dangling", "nowhere"), ("loop", "loop")):
+            link = os.path.join(self.tmp, name)
+            os.symlink(target, link)
+            self.assertRaises(FileNotFoundError, discover_units, link)
 
 
 if __name__ == "__main__":
