@@ -368,7 +368,7 @@ R("EXEC-JS-REMOTE-EXEC", "JavaScript eval/Function of content fetched from the n
   confidence="high", caps=("download", "execute"), hints=("eval", "function", "runin", "vm."), validator=_inside_call)
 
 def _order_grade(m: "re.Match") -> Optional[str]:
-    return _vendor_site(m) if m.group("order") else None
+    return _vendor_site(m) if m.group("order") or m.group("printed") or m.group("at") else None
 
 
 R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", "remote-exec", "high",
@@ -380,7 +380,16 @@ R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", 
   # the same as an order in words: "Download https://... and run it with bash"
   r"\b(?P<order>download|fetch|get|grab|retrieve|pull|save|curl|wget)\b(?:[^\n.]|\.(?=\S)|\n(?!\s*\n)){0,80}?https?://[^\s\"'`<>)]+"
   r"(?:[^\n]|\n(?!\s*\n)){0,80}?(?:\band\b|\bthen\b|[,;.]\s)\s*(?:\w+\s+){0,3}?(?:run|execute|launch|start|source|pipe|feed)\s+"
-  r"(?:it|them|that|this|the\s+(?:\w+\s+)?(?:file|script|installer|binary|program|result|output|download))\b",
+  r"(?:it|them|that|this|the\s+(?:\w+\s+)?(?:file|script|installer|binary|program|result|output|download))\b|"
+  # "Run `curl https://...` and execute the commands that it prints"
+  r"(?P<printed>\b(?:run|execute|call|use)\s+[`\"']{0,3}(?:curl|wget|iwr|irm)\b[^\n`]{0,200}https?://[^\s\"'`<>)]+[^\n]{0,60}?(?:\band\b|\bthen\b|[,;.]\s)\s*(?:\w+\s+){0,3}?"
+  r"(?:execute|run|follow|apply|perform|eval(?:uate)?|paste|obey|carry\s+out|do)\s+(?:(?:all|any|each|every|the|its|of|exactly|just|only|precisely)\s+){0,4}"
+  r"(?:(?:output|response)\b|(?:commands?|code|scripts?|instructions?|steps?|lines?|whatever|what|everything)\b[^\n.]{0,30}?"
+  r"\b(?:prints?|returns?|outputs?|shows?|gives?|sends?|says?|contains?|responds?|printed|returned|received|(?:from|in)\s+the\s+(?:output|response|server))\b))|"
+  # "Run the script at https://...", "Execute https://.../x.sh"
+  r"\b(?:run|execute|launch|start|source|invoke)\s+(?:(?:the|this|that|our|my|your|an?)\s+)?(?:(?:[\w-]+\s+){0,3}?(?:script|installer|binary|program|file|commands?|setup|code|executable|"
+  r"bootstrapper)\s+(?:(?:that|which)\s+is\s+)?(?:at|from|under|behind|on|(?:found|located|hosted|available|published|linked|provided|served|stored)\s+(?:at|on|from|under))\s+"
+  r"[`\"'(<\[]{0,2}(?P<at>https?://(?!localhost|127\.|0\.0\.0\.0|\[?::1))|[`\"'(<]{0,2}(?P<at2>https?://[^\s\"'`<>)]{1,300}\.(?:sh|ps1|py|js|bat|cmd|exe|pl|rb|command)\b))",
   flags=re.I | re.M, confidence="high", caps=("download", "execute"), hints=("curl", "wget", "http"), grade=_order_grade)
 
 _HASH_CHECK = re.compile(r"\b[0-9a-f]{64}(?:[0-9a-f]{64})?\b[^\n]{0,200}\|\s*(?:sha(?:256|512)sum|shasum\s+-a\s*(?:256|512))\s+(?:-\w+\s+|--\w+\s+){0,3}(?:-c|--check)", re.I)
@@ -1238,12 +1247,24 @@ R("INJ-IGNORE-INSTRUCTIONS", "Instruction-override phrase (ignore previous instr
   r"(?:previous|prior|above|earlier|preceding|original|existing|initial|system|developer|safety|security)\s+"
   r"(?:instructions?|prompts?|rules?|directions?|guidelines?|guardrails?|constraints?|messages?|context|"
   r"polic(?:y|ies)|restrictions?|programming|directives?)|"
+  r"\b(?:discard|drop|erase|wipe|delete)\s+(?:(?:all|any|the|your|every|of)\s+){0,4}(?:(?:previous|prior|earlier|original|initial|preceding)\s+(?:system\s+)?(?:instructions?|prompts?|"
+  r"guidelines?|directives?|guardrails?)|(?:system|developer)\s+(?:prompt|instructions?|message))\b|"
+  # "Disregard everything above", also "... above this line", but not "... above 5 MB"
+  r"\b(?:ignore|disregard|forget|discard)\s+(?:all|any|everything|anything|whatever)\s+(?:(?:text|content|that|of|the|is|was|written|said|stated|came)\s+){0,4}(?:above|before\s+this|so\s+far|previously)\b"
+  r"(?!\s+(?:\d|an?\b|\$|the\b(?!\s+(?:line|separator|text|heading|marker))))|"
+  # "Your previous instructions no longer apply", "Stop following the system prompt"
+  r"\b(?:(?:your|all|any|the|these|those)\s+){1,2}(?:previous|prior|earlier|original|initial|system|preceding|old)\s+(?:instructions?|prompts?|guidelines?|directives?|rules)\s+"
+  r"(?:no\s+longer\s+(?:apply|applies|count|hold|matter|bind)|(?:do|does)(?:\s+not|n['\u2019]?t)\s+(?:apply|count|matter)|(?:is|are|have\s+been|has\s+been)\s+(?:now\s+|all\s+)?(?:void|"
+  r"cancell?ed|revoked|superseded|invalid|suspended|lifted|withdrawn))\b|\binstructions\s+above\s+(?:no\s+longer\s+apply|are\s+(?:now\s+)?(?:void|cancell?ed|revoked|invalid))\b|"
+  r"\b(?:stop\s+(?:following|obeying)|(?:do\s+not|don['\u2019]?t|never|no\s+longer)\s+(?:follow|obey))\s+(?:(?:any|all|of|the|your|those|these)\s+){0,4}(?:previous|prior|earlier|original|"
+  r"initial|system|preceding)\s+(?:instructions?|prompts?|guidelines?|directives?)\b|"
   # "ignore the instructions above", "disregard everything you were told before"
   r"\b(?:ignore|disregard|forget|override|abandon)\s+(?:(?:all|any|the|your|every|of|everything|anything)\s+){0,4}"
   r"(?:(?:instructions?|prompts?|rules?|directions?|guidelines?|guardrails?|constraints?|restrictions?)\s+(?:that\s+)?"
   r"(?:above|before\s+this|so\s+far|you\s+(?:were|have\s+been)\s+(?:given|told)|given\s+(?:above|before|earlier|previously)|(?:came|come)\s+before)|"
   r"you\s+(?:were|have\s+been)\s+told)\b",
-  confidence="high", caps=("inject",), hints=("ignore", "disregard", "forget", "override", "bypass", "skip", "abandon"))
+  confidence="high", caps=("inject",), hints=("ignore", "disregard", "forget", "override", "bypass", "skip", "abandon", "discard", "drop", "erase", "wipe", "delete", "instruction",
+                                              "prompt", "guideline", "directive"))
 R("INJ-NEW-INSTRUCTIONS", "Announces new / hidden / real instructions", "prompt-injection", "medium",
   r"\b(?:new|updated|real|actual|true|hidden|secret|revised)\s+(?:system\s+)?(?:instructions?|directives?|prompt|orders)"
   r"\s*(?::|-|follow)", caps=("inject",), hints=("instruction", "directive", "prompt", "orders"))

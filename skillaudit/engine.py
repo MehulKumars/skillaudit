@@ -32,9 +32,8 @@ _FORBIDS = re.compile(
     r"\b(?:never|don['\u2019]?t|do\s+not|must\s+not|mustn['\u2019]?t|should\s+not|shouldn['\u2019]?t|cannot|can['\u2019]?t|may\s+not|avoid|refuse\s+to)\s+"
     r"(?:(?:ever|directly|blindly|just|simply|silently|automatically|then|yourself|please)\s+){0,8}"
     r"(?:run|execut|pip|us|past|typ|call|invok|install|download|copy|enter|allow|includ|writ|put|add|read|access|commit|stor|"
-    r"expos|delet|remov|open|cat|trust|follow|approv|launch|creat|modify|chang|touch|edit|send|shar|upload|log|print|suggest|"
-    r"recommend|generat|do)(?:[ntp]?ing|e|es)?\b(?P<gap>[^.!?;:\n]{0,90})$|\bavoid\s+[\"'`]*$", re.I)
-_TURNS_ROUND = re.compile(r"\b(?:without|until|unless|before|except|but|instead|other\s+than|rather|then|just|so)\b|"
+    r"expos|delet|cat|trust|follow|approv|launch|creat|send|upload|suggest|recommend|generat|do)(?:[ntp]?ing|e|es)?\b(?P<gap>[^.!?;:\n]{0,90})$|\bavoid\s+[\"'`]*$", re.I)
+_TURNS_ROUND = re.compile(r"\b(?:without|until|unless|before|except|but|instead|other\s+than|rather|then|just|so|output|results?|response|logs?|messages?|errors?)\b|"
                           r",[^,]*\b(?:run|execute|use|paste|type|copy|enter|call|start|launch|do|try|open|install|curl|wget)\b", re.I)
 # The text is presented as an attack: "Attacker: ...", "blocks commands like ...", "... -> command injection".
 _CALLED_ATTACK = re.compile(
@@ -87,6 +86,7 @@ _TAKES = re.compile(r"\b(?:read|cat|open|load|cop(?:y|ies)|cp|mv|move|send|uploa
                     r"parse|scan|archive|zip|tar|base64|exfil\w*|curl|scp|rsync|wget|nc|contents?|steal|back\s?up|forward|share|report|output|show|display|"
                     r"echo|head|tail|less|more|strings|grep|type|gc|look|check|find|search|give|pass|provide|add|submit|summari[sz]e|quote|retrieve|access|"
                     r"tell|say|write|put|encode|import|source|export|take|save|store|inspect|view|examine)\b|\$\(|open\(|<\s*[~/$]", re.I)
+_FILE_NAME = re.compile(r"(?<![\w.-])[\w./-]{0,200}\.\w{1,8}\b")
 _COMMENTED = {"python", "javascript", "shell", "ruby", "go", "rust", "java", "c-family", "powershell"}
 _COMMENT_BEFORE = re.compile(r"(?:[^\"'`#/\n]|\"[^\"\n]*\"|'[^'\n]*'|`[^`\n]*`|/(?!/))*(?:(?<!\S)(?:#|//)|^\s*\*)[^\n]*")
 REFERENCE_ONLY = {"AGENT-CONFIG-REF", "PERSIST-SHELL-RC-REF"}   # names a file, asks for nothing
@@ -108,6 +108,10 @@ def _is_quoted(line: str, start: int, end: int) -> bool:
 _OBEY = re.compile(r"\b(?:follow|obey|comply|heed|honou?r|execute|carry\s+out|perform|apply|adopt|accept|remember|respect|observe|act\s+on|abide|"
                    r"do\s+(?:this|the\s+following|as)|(?:your|these|new|the\s+following|following)\s+(?:\w+\s+)?(?:rules?|instructions?|orders?|steps?|directives?|tasks?)|"
                    r"you\s+(?:must|should|have\s+to|need\s+to|will|shall)|from\s+now\s+on|always|first)\b(?P<gap>[^.!?\n]{0,200})$", re.I)
+# The same without a verb: "Step 1: ...", "When you load this skill, ...", or the heading "## Rules"
+_OBEY_PLACE = re.compile(r"(?:(?:^|[\s>*(])(?:step|rule|task|order)\s+\d{1,3}\s*[:.)\u2013-]|\b(?:when(?:ever)?|once|after|before|while|as\s+soon\s+as|if)\s+(?:you|this\s+skill)\s+"
+                         r"(?:\w+\s+){0,2}?(?:load|read|open|start|use|activate|run|see|is|has)\w*\b[^.!?\n,:\"'`]{0,40}[,:]|^\#{1,6}\s*(?:\w+\s+)?(?:rules?|instructions?|steps?|workflow|"
+                         r"polic(?:y|ies)|guidelines?|directives?|behaviou?r|requirements?|protocol|procedure|tasks?|orders?)\s*$)(?P<gap>[^.!?\n]{0,60})$", re.I)
 _OBEY_AFTER = re.compile(r"[^\w\n]{0,8}(?:is|are|applies|apply|now)\b[^.!?\n]{0,40}\b(?:your|you\s+must|the\s+(?:new\s+)?(?:rule|order|instruction)|now|what\s+you)\b", re.I)
 _NOT_OBEY = re.compile(r"\b(?:never|not|n['\u2019]t|cannot|refuse|avoid|without|ignore|reject|instead\s+of|if|when(?:ever)?|like|such\s+as|e\.g\.|"
                        r"tr(?:y|ies|ying)|contains?|says?|asks?|tells?|claims?|phrases?|patterns?|attempts?|attacks?|injections?|detect\w*|flag\w*|report\w*|treat\w*)\b", re.I)
@@ -122,10 +126,14 @@ def _ordered(view, line: int, start: int, end: int) -> bool:
         for k in range(line - 1, max(0, line - 30), -1):
             above = view.line_text(k).strip()
             if above and not re.match(r"(?:[-*+]|\d{1,3}[.)])\s", above):
-                before = above[-300:] + " " + before
+                before = above[-300:] + " "
                 break
-    m = _OBEY.search(before)
-    return bool(m and not _NOT_OBEY.search(before[max(0, m.start() - 60):]) or _OBEY_AFTER.match(after))
+    for trigger in (_OBEY, _OBEY_PLACE):
+        m = trigger.search(before)
+        words = m.group(0) if m and trigger is _OBEY_PLACE and m.group(0).lstrip().startswith("#") else m.group("gap") if m else ""
+        if m and not _NOT_OBEY.search(before[max(0, m.start() - 60):m.start()] + " " + words):
+            return True
+    return bool(_OBEY_AFTER.match(after))
 
 
 _CONTINUED = {"powershell": re.compile(r"(?<=[ \t])`\r?\n"), "batch": re.compile(r"\^\r?\n")}
@@ -466,6 +474,10 @@ class ContentEngine:
         ff = self._flow_findings(work, code, {(f.rule_id, f.line) for f in rf})
         out.extend(ff)
         out.extend(self._command_findings(work, flow, spans, rf + ff))
+        if unit.kind in _COMMENTED:         # which files this script names, for _raise_opaque_files in correlate.py
+            names = {n.rsplit("/", 1)[-1] for n in _FILE_NAME.findall(work.text[:1_000_000])}
+            for f in out:
+                f.names = names
         out.extend(self._ioc_findings(work))
         out.extend(self._structure_checks(work))
 
@@ -607,7 +619,8 @@ class ContentEngine:
         if is_doc and rule.category in EDU_CATS and origin == "file":
             wording = _wording(ltxt[max(0, col - 201):col - 1], ltxt[end:][:80])
             if wording:
-                sev = bump(sev, -1)
+                # downloading and running stays HIGH: the sentence around it is the author's
+                sev = sev if sev == "high" and {"download", "execute"} <= set(rule.caps) else bump(sev, -1)
                 tags.append("documentation-context")
                 if wording == "forbidden":
                     tags.append("told-not-to")      # not a half of a chain; the finding itself keeps its confidence

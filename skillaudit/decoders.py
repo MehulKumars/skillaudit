@@ -26,9 +26,10 @@ MAX_FOUND = 20_000              # reaching one of the next three is reported (De
 MAX_DECODED_TOTAL = 4_000_000
 MAX_DECOMPRESS = 2_000_000
 
-B64_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=_-])")
-B64URL_RE = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9+/=_-])")
-B32_RE = re.compile(r"(?<![A-Z2-7=])[A-Z2-7]{24,}={0,6}(?![A-Z2-7=])")
+# An = in front is no part of it: SETUP=ZWNobw..., https://x.test/?q=ZWNobw...
+B64_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/]{24,}={0,2}(?![A-Za-z0-9+/=_-])")
+B64URL_RE = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9_-]{32,}={0,2}(?![A-Za-z0-9+/=_-])")
+B32_RE = re.compile(r"(?<![A-Z2-7])[A-Z2-7]{24,}={0,6}(?![A-Z2-7=])")
 HEX_RE = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){16,}(?![0-9A-Fa-f])")
 XHEX_RE = re.compile(r"(?:\\x[0-9A-Fa-f]{2}){8,}")
 UESC_RE = re.compile(r"(?:\\u[0-9A-Fa-f]{4}){6,}")
@@ -205,9 +206,13 @@ def _candidates(text: str) -> Iterator[Decoded]:
             if re.fullmatch(r"[0-9a-fA-F]+", s):
                 continue  # hex, handled below
             raw = _b64(s, urlsafe)
-            if not raw or len(raw) < 12:
-                continue
-            d = emit(_from_bytes(name, m.start(), raw, len(s)))
+            d = emit(_from_bytes(name, m.start(), raw, len(s))) if raw and len(raw) >= 12 else None
+            # characters in front that belong to something else: \nZWNo..., %3DZWNo..., example.com/x/ZWNo...
+            for k in [1, 2, 3] + [i + 1 for i, c in enumerate(s[:80]) if c == "/" and i > 2][:4] if d is None and len(s) < 100_000 else ():
+                start = _b64(s[k:k + 32], urlsafe)
+                if start and len(s) - k >= minlen and _printable(start.decode("latin-1")) > 0.99 and start.isascii():
+                    d = emit(_from_bytes(name, m.start() + k, _b64(s[k:], urlsafe) or b"", len(s) - k))
+                    break
             if d:
                 yield d
 

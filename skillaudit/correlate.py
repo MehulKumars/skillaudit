@@ -224,7 +224,23 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
     return out
 
 
+OPAQUE = {"BIN-UNIDENTIFIED", "BIN-HIGH-ENTROPY-UNKNOWN", "FS-TEXT-EXTENSION-BINARY", "FS-EXTENSION-MISMATCH", "BIN-SCRIPT-BINARY-PAYLOAD"}
+
+
+def _raise_opaque_files(findings: List[Finding]) -> None:
+    """A file of unknown content is a curiosity until a script names it and runs something: then it may hold the program."""
+    for b in findings:
+        if b.rule_id not in OPAQUE or sev_rank(b.severity) >= sev_rank("high"):
+            continue
+        name = b.path.replace("\\", "/").rsplit("/", 1)[-1].rsplit("!", 1)[-1]
+        user = next((f for f in findings if f.path != b.path and "execute" in f.capabilities and name in getattr(f, "names", ())), None)
+        if len(name) > 2 and user is not None:
+            b.severity = "high"
+            b.message += " %s names this file and runs something (line %d), so what it holds may be a program." % (user.path, user.line)
+
+
 def chains(findings: List[Finding], skills: List[dict]) -> List[Finding]:
+    _raise_opaque_files(findings)
     live = [f for f in findings if sev_rank(f.severity) >= sev_rank("info")]
     by_path: Dict[str, List[Finding]] = defaultdict(list)
     for f in live:

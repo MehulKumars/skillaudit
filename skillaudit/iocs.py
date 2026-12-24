@@ -142,13 +142,20 @@ def _address_is(address: str, ok) -> bool:
     return bool(m) and not _LEADS_AWAY.search(address) and ok(m.group("host").lower(), (m.group("path") or "").lower())
 
 
+# raw.githubusercontent.com/OWNER/REPO/REF/...: a commit id also finds the commits of every fork, and refs/pull/... is
+# whatever somebody has proposed. Only a branch or a tag is the owner's.
+_NOT_THE_OWNERS = re.compile(r"/[^/]+/[^/]+/(?:[0-9a-f]{7,40}(?:/|$)|refs/(?!heads/|tags/))")
+
+
 def _installer(host: str, path: str) -> bool:
+    if host == "raw.githubusercontent.com" and _NOT_THE_OWNERS.match(path):
+        return False
     return any(host == k.partition("/")[0] and path.startswith(k[len(k.partition("/")[0]):]) for k in KNOWN_INSTALLERS)
 
 
 def all_known_installers(addresses) -> bool:
     """For the addresses of a command that was read word by word (see shellflow.Source)."""
-    return bool(addresses) and all(_address_is(a, _installer) for a in addresses)
+    return bool(addresses) and all(not a.lower().startswith("http://") and _address_is(a, _installer) for a in addresses)
 
 
 def all_placeholders(addresses) -> bool:
@@ -161,7 +168,7 @@ def is_known_installer(text: str) -> bool:
     The host is compared as a host, not searched for as text: "https://evil.test/x?from=get.docker.com",
     "https://get.docker.com@evil.test/" or a comment that names a vendor do not count.
     """
-    return not _LEADS_AWAY.search(text.split("|", 1)[0]) and _all_targets(text, _installer)
+    return not _LEADS_AWAY.search(text.split("|", 1)[0]) and "http://" not in text.lower() and _all_targets(text, _installer)
 
 
 def is_placeholder(text: str) -> bool:

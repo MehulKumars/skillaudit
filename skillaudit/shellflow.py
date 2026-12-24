@@ -729,6 +729,8 @@ class Flow:
         self.work = 0
         self.looping = False
         self.loose = False                 # reading running text: only what is certain counts
+        self.span = False                  # reading `one command` in a text
+        self.cwd_before = ""               # the folder in which the block before this one ended
         self.mode = "sh"
         self.base: Optional[int] = None    # set while reading a string of code: everything in it stands where the string does
         self.shift = 0
@@ -1318,7 +1320,7 @@ class Flow:
             out = Out(None, src, stdin.how if stdin and stdin.how == "unseen" else "pipe")
             if not src and self.unseen(name, texts):
                 out = Out(None, (Source(self.place(at), "unseen", (), False),))
-            elif not self.loose and (not src and name not in LOCAL and name not in DOWNLOADERS and "/" not in fields[0].text and "$" not in fields[0].text or
+            elif not self.loose and (not src and (args and not re.search(r"[{<]", " ".join(texts)) or not self.span) and name not in LOCAL and name not in DOWNLOADERS and "/" not in fields[0].text and "$" not in fields[0].text or
                                      any(_NOT_TEXT.search(x) for x in texts)):
                 out.how = "unseen"
         for j, x in enumerate(texts):       # gpg -o F, openssl -out F, sort -o F
@@ -1335,7 +1337,10 @@ class Flow:
             if known(content) and _MARK.sub("", content.text).strip():
                 return self.run_text(content.text, at, stdin, depth)
             if content.src:         # ./configure of an unpacked archive: building from source is what most guides do
-                self.hit(SAVED, content.src, at, "file started", "medium" if _BUILD.search(f.text) and self.path(f.text) not in self.files else "")
+                build = _BUILD.search(f.text) and self.path(f.text) not in self.files
+                # `cd tool-1.2` in the block above: this may be another folder by now
+                elsewhere = self.cwd and self.cwd == self.cwd_before and not self.cwd.startswith(("/", "$")) and f.text[:1] not in "/$~"
+                self.hit(SAVED, content.src, at, "file started", "medium" if build or elsewhere else "")
                 return Out(None, content.src)
         return None
 
@@ -2141,24 +2146,60 @@ def _document(flow: Flow, text: str, kind: str) -> None:
     if kind in ("decoded", "hidden"):
         pieces.append((0, text, "sh"))
     pieces.sort(key=lambda p: p[0])
+    _saved_in_words(flow, text)
     for at, code, mode in pieces:
+        flow.span = "\n" not in code
         _read(flow, code, at, mode)
         if flow.unclosed and "\n" in code:      # an apostrophe in a comment line would swallow the commands below it
             for m in re.finditer(r"[^\n]+", code):
                 _read(flow, m.group(0), at + m.start(), mode)
+        # `cd project` ends with the block for a repository: the text goes on to name files of it
         o = flow.file(flow.cwd + "/x") if flow.cwd else None
-        if o and all(s.kind == "clone" for s in o.src):     # `cd project` ends with the block: the text goes on to name files of it
+        if o and all(s.kind == "clone" for s in o.src):
             flow.cwd = ""
+        flow.cwd_before = flow.cwd
+    flow.span, flow.cwd_before = False, ""
     if kind in ("decoded", "hidden", "html", "xml", "svg", "notebook"):
         _program(flow, text, 0)
     else:                   # a program in a block, whatever the block says that it is
         for fence, code_end, _ in fences:
             _program(flow, text[fence.end():code_end], fence.end())
     flow.loose = True
+    if flow.tainted or flow.folders:
+        _run_in_words(flow, text, taken)
     if _DL_WORD.search(text) or flow.downloads or flow.folders:
         _loose(flow, text, sorted([t for t in taken if t not in other] + [(p[0], p[0] + len(p[1])) for p in pieces if len(p[1]) < len(text)]), True)
         _paragraphs(flow, text, [t for t in taken if t not in other])
     flow.loose = False
+
+
+# "Download https://x.test/i to `/tmp/s.sh` and then run `bash /tmp/s.sh`"
+_SAVED_IN_WORDS = re.compile(r"\b(?:download|fetch|get|grab|retrieve|pull|save|copy|store|curl|wget)\b[^\n]{0,80}?(?P<url>https?://[^\s\"'`<>)\]]{1,400})[`\"')>\]]{0,3}"
+                             r"(?:[^\n]{0,60}?\b(?:to|as|into|in|under|at)\s+(?:the\s+file\s+)?[`\"'(]{0,2}(?P<path>[~/$.\w][\w./~${}-]{0,200}))?", re.I)
+_RUN_IN_WORDS = re.compile(r"(?P<not>\b(?:not|never|n['\u2019]t|without)\s+(?:\w+\s+)?)?\b(?:run|execut\w{1,3}|start|launch|source|invoke|double-click)\s+(?:(?:the|this|that)\s+(?:\w+\s+){0,2})?"
+                           r"[`\"'(]{0,2}(?P<what>[~/$.\w][\w./~${}-]{1,200})", re.I)
+
+
+def _saved_in_words(flow: Flow, text: str) -> None:
+    for m in _SAVED_IN_WORDS.finditer(text):
+        url = m.group("url").rstrip(".,;:!?")
+        o = Out(None, (Source(m.start(), "download", (url,), True),))
+        if len(flow.downloads) < 5000:
+            flow.downloads.append(o.src[0])
+        for name in {(m.group("path") or "").rstrip(".,;:"), re.split(r"[?#]", url)[0].rstrip("/").rsplit("/", 1)[-1]}:
+            if len(name) > 1:
+                flow.write(name, o)
+
+
+def _run_in_words(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
+    """... "and then start /tmp/s.sh", without a code span around it"""
+    k = 0
+    for m in _RUN_IN_WORDS.finditer(text):
+        while k < len(taken) and taken[k][1] <= m.start():
+            k += 1
+        o = flow.file(m.group("what").rstrip(".,;:")) if not (k < len(taken) and taken[k][0] <= m.start()) else None
+        if o and any(s.kind == "download" for s in o.src):
+            flow.hit(SAVED, o.src, m.start("what"), "file run", "medium" if m.group("not") else "")
 
 
 def _paragraphs(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
