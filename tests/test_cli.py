@@ -109,6 +109,13 @@ class MinSeverity(CliCase):
         self.assertEqual(self.report()["stats"]["hidden_findings"], 0)
         self.assertNotIn("hidden by --min-severity", self.report("report.md"))
 
+    def test_a_scan_from_python_reports_the_same_fields(self):
+        """The website calls Scanner without the command line and promises the same report."""
+        self.run_cli(self.skill)
+        direct = json.loads(report_data.to_json(Scanner().scan_unit(*discover_units(self.skill)[0])))
+        self.assertEqual(direct["stats"], self.report()["stats"])
+        self.assertEqual(set(direct), set(self.report()))
+
 
 class FailClosed(CliCase):
     """A unit that raises while it is scanned must be visible everywhere and must never end in exit code 0."""

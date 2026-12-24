@@ -777,7 +777,8 @@ class Scanner:
             surfaces[r.surface or r.kind] = surfaces.get(r.surface or r.kind, 0) + 1
         return {"by_severity": by_sev, "by_category": dict(sorted(by_cat.items(), key=lambda x: -x[1])),
                 "files": len(records), "surfaces": surfaces, "total_findings": len(findings),
-                "total_bytes": sum(r.size for r in records if not r.container)}
+                "total_bytes": sum(r.size for r in records if not r.container),
+                "min_severity": "info", "hidden_findings": 0}  # --min-severity changes both (cli.hide_below)
 
     def _embed_sources(self, findings: List[Finding], texts: Dict[str, Tuple[List[str], int]],
                        skills: List[dict]) -> List[dict]:
