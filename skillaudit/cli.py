@@ -84,6 +84,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "fail the run (an incomplete scan still exits 2)")
     p.add_argument("--min-severity", default="info", choices=["critical", "high", "medium", "low", "info"],
                    help="omit findings below this severity from reports (scoring still uses all)")
+    p.add_argument("--max-text-size", type=float, default=50, metavar="MB",
+                   help="text analysed per scan unit in MB (default 50, which can take minutes; what is left out is "
+                        "reported as a HIGH finding)")
     p.add_argument("--max-file-size", type=float, default=64, metavar="MB",
                    help="max bytes read per file in MB (default 64; larger files are flagged as partially scanned)")
     p.add_argument("--rules", action="append", default=[], metavar="FILE", help="extra rules JSON (repeatable)")
@@ -321,6 +324,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     opts = ScanOptions(max_file_bytes=int(args.max_file_size * 1024 * 1024), embed=args.embed, extra_rules=extra,
+                       max_text_chars=int(args.max_text_size * 1_000_000),
                        allowlist=allow, baseline=baseline, split=not args.no_split,
                        redact_home=not args.show_full_paths)
     try:

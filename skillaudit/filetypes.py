@@ -147,6 +147,16 @@ def _control_ratio(text: str) -> float:
     return bad / len(sample)
 
 
+DAMAGED_TEXT = "utf-8 (with NUL or invalid bytes)"
+
+
+def _damaged_text(data: bytes) -> Tuple[Optional[str], str]:
+    """Text with a few NUL or invalid bytes: grep calls it binary, but shells, interpreters and agents read it."""
+    if _control_ratio(data[:32768].decode("utf-8", "replace")) >= 0.05:
+        return None, "binary"
+    return data.decode("utf-8", "replace"), DAMAGED_TEXT
+
+
 def decode_text(data: bytes) -> Tuple[Optional[str], str]:
     """Return (text, encoding) or (None, 'binary')."""
     if not data:
@@ -181,11 +191,11 @@ def decode_text(data: bytes) -> Tuple[Optional[str], str]:
                     return text, codec + " (no BOM)"
             except UnicodeDecodeError:
                 pass
-        return None, "binary"
+        return _damaged_text(data)
     try:
         text = data.decode("utf-8")
         if _control_ratio(text) < 0.05:
-            return text, "utf-8"
+            return text, DAMAGED_TEXT if "\0" in text else "utf-8"
         return None, "binary"
     except UnicodeDecodeError as e:
         if e.start >= len(data) - 4:  # multibyte char cut off by the read cap
@@ -196,7 +206,7 @@ def decode_text(data: bytes) -> Tuple[Optional[str], str]:
     printable = sum(1 for b in sample if 32 <= b < 127 or b in (9, 10, 13)) / len(sample)
     if printable > 0.92:
         return data.decode("cp1252", errors="replace"), "cp1252 (fallback)"
-    return None, "binary"
+    return _damaged_text(data)
 
 
 # --------------------------------------------------------------------------

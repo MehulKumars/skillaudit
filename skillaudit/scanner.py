@@ -17,9 +17,9 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import TOOL_NAME, __version__, correlate, iocs, skillmd, structure
 from .engine import ContentEngine, IOCSink
-from .filetypes import (ARCHIVE_MAGICS, EXECUTABLE_MAGICS, EXT_EXPECT, OPENABLE_ARCHIVES, TEXT_EXTS, decode_text,
-                        entropy, is_pyc, kind_for, sniff_magic, surface_for)
-from .formats import Limits, analyze_binary, office_text, open_archive, rtf_checks, svg_html_checks
+from .filetypes import (ARCHIVE_MAGICS, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, OPENABLE_ARCHIVES, SCRIPT_KINDS,
+                        TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, sniff_magic, surface_for)
+from .formats import Limits, analyze_binary, embedded_archive, office_text, open_archive, rtf_checks, svg_html_checks
 from .formats import _pickle as pickle_findings
 from .model import FileRecord, Finding, ScanResult, TextUnit, max_sev, sev_rank
 from .rules import CATEGORY_INFO, Rule, all_rules
@@ -31,6 +31,11 @@ BINARY_FIRST = EXECUTABLE_MAGICS | ARCHIVE_MAGICS | {"pdf", "ole", "png", "jpeg"
                                                      "ttf", "sqlite", "lnk", "chm", "ds_store", "pickle", "pyc"}
 VENDORED = ("node_modules", ".git", "__pycache__", ".venv", "venv")   # a SKILL.md in these is not a skill of its own
 OUTSIDE = " (files outside skills)"
+GIT_OBJECT = re.compile(r"/objects/[0-9a-f]{2}/[0-9a-f]{38}(?:[0-9a-f]{24})?$")
+NOT_TEXT = re.compile(rb"[\x00-\x08\x0e-\x1a\x1c-\x1f]")
+PADDING = re.compile(r"\s{64,}")
+MANIFEST_CAP = 200_000  # characters of a SKILL.md that get the manifest checks
+EMBED_LINE = 20_000     # characters of a source line kept for the report, where it is shown up to 2,000 wide
 LIMITATIONS = [
     "Static analysis only: nothing was executed. Runtime-only behaviour (remote content fetched later, server-side "
     "rug pulls, time/condition-triggered logic) cannot be observed.",
@@ -48,6 +53,8 @@ class ScanOptions:
     max_file_bytes: int = 64 * 1024 * 1024
     max_files: int = 50000
     max_archive_depth: int = 4
+    max_total_bytes: int = 8 << 30   # read from disk per unit (hashing included)
+    max_text_chars: int = 50_000_000  # given to the content engine per unit; every rule reads every character
     embed: str = "flagged"           # none | flagged | all
     embed_line_cap: int = 800
     embed_total_cap: int = 800_000
@@ -99,6 +106,12 @@ def _iso_time(t: float) -> str:
         return ""
 
 
+def _text_part(data: bytes) -> bytes:
+    """The complete lines in front of the first byte that text does not contain."""
+    m = NOT_TEXT.search(data)
+    return data[:data.rfind(b"\n", 0, m.start()) + 1] if m else data
+
+
 def describe_error(exc: BaseException) -> str:
     """'ValueError: text (engine.py:12)' with the text made safe to print: it can quote the scanned content."""
     frames = traceback.extract_tb(exc.__traceback__)
@@ -115,7 +128,10 @@ class _Unit:
         self.findings: List[Finding] = []
         self.cov = cov
         self.limits = Limits()
-        self.texts: Dict[str, str] = {}
+        self.texts: Dict[str, Tuple[List[str], int]] = {}   # {path: (lines that may be embedded, lines in total)}
+        self.kept = 0                    # characters in texts
+        self.chars = 0                   # characters given to the content engine
+        self.over_budget: List[str] = []
         self.manifest_links: Dict[str, str] = {}   # {file that a SKILL.md link leads to: folder of that link}
         self.failed: List[str] = []      # analyzers that raised
 
@@ -140,8 +156,9 @@ class Scanner:
         findings, texts = ctx.findings, ctx.texts
         gaps: List[Tuple[str, str, str]] = []
         all_entries: List[Entry] = []
-        queue = deque(walk(root, self.opts.max_files, errors=errors, gaps=gaps,
-                           exclude=[os.path.abspath(e) for e in exclude]))
+        queue = deque(sorted(walk(root, self.opts.max_files, errors=errors, gaps=gaps,
+                                  exclude=[os.path.abspath(e) for e in exclude]),
+                             key=lambda e: e.name.lower() != "skill.md"))  # first, whatever the budgets allow after it
         for rel, reason, kind in gaps:
             findings.append(Finding(
                 rule_id="COVERAGE-TREE-INCOMPLETE", title="Part of the folder was not looked at",
@@ -153,6 +170,7 @@ class Scanner:
         ctx.manifest_links = self._linked_manifests(queue, root)
         root_for_links = root if os.path.isdir(root) else os.path.dirname(root)
 
+        read = 0
         while queue:
             e = queue.popleft()
             all_entries.append(e)
@@ -193,6 +211,13 @@ class Scanner:
                 records.append(FileRecord(path=e.relpath, kind="encrypted", size=e.size, container=e.container,
                                           flags=self._flags(e) + ["encrypted-unscannable"]))
                 continue
+            if e.data is None and not e.container:
+                read += e.size
+                if read > self.opts.max_total_bytes:
+                    ctx.over_budget.append(e.relpath)
+                    records.append(FileRecord(path=e.relpath, kind="unreadable", size=e.size,
+                                              flags=self._flags(e) + ["unscanned"]))
+                    continue
             rec, subs, unit = self._guard(ctx, e.relpath, "the file scan", self._process_file, e, ctx,
                                           default=(None, (), None))
             if rec is None:
@@ -201,9 +226,19 @@ class Scanner:
             records.append(rec)
             if unit is not None and unit.is_skill_md:
                 skill_units.append(unit)
-            for s in subs:
-                queue.append(s)
+            queue.extend(subs)
+            e.data = None  # an archive's members are in the queue now; keeping both would fill the memory
 
+        if ctx.over_budget:
+            n = len(ctx.over_budget)
+            cov["partial"].extend(ctx.over_budget)
+            findings.append(Finding(
+                rule_id="COVERAGE-BUDGET", title="The unit is larger than what is scanned", severity="high",
+                category="filesystem", path=ctx.over_budget[0] if n == 1 else "", confidence="high", origin="coverage",
+                message="%d file(s) were NOT scanned completely, because one unit is read up to %d MB and %d million "
+                        "characters of text: %s%s. Scan them on their own, or raise --max-text-size."
+                        % (n, self.opts.max_total_bytes >> 20, self.opts.max_text_chars // 1_000_000,
+                           ", ".join(visible(p, 120) for p in ctx.over_budget[:10]), " ..." if n > 10 else "")))
         findings.extend(self._guard(ctx, "", "the folder-level check", structure.check_tree, all_entries, root_for_links))
 
         # ---- SKILL.md analysis
@@ -213,6 +248,13 @@ class Scanner:
             skill_dir = ctx.manifest_links.get(u.path, posixpath.dirname(u.path))
             dir_name = posixpath.basename(skill_dir.replace("!/", "/")) if skill_dir else os.path.basename(
                 root if os.path.isdir(root) else os.path.dirname(root))
+            if len(u.text) > MANIFEST_CAP:  # no agent loads such a manifest, and the checks are not built for its size
+                findings.append(Finding(
+                    rule_id="META-OVERSIZED", title="SKILL.md is far too long", severity="high", category="manifest",
+                    path=u.path, confidence="high", origin="coverage",
+                    message="%d characters. The manifest checks only covered the first %d; the content rules covered it "
+                            "all." % (len(u.text), MANIFEST_CAP)))
+                u = TextUnit(u.path, u.text[:MANIFEST_CAP], u.kind, u.origin, is_skill_md=True)
             f, meta = self._guard(ctx, u.path, "the manifest analyzer", skillmd.analyze_skill_md, u, skill_dir, dir_name,
                                   all_paths, default=((), {"path": u.path}))
             findings.extend(f)
@@ -346,8 +388,9 @@ class Scanner:
         return flags
 
     def _process_file(self, e: Entry, ctx: _Unit):
-        findings, cov, engine = ctx.findings, ctx.cov, ctx.engine
+        findings, cov = ctx.findings, ctx.cov
         name = e.name
+        ext = os.path.splitext(name)[1].lower()
         subs: List[Entry] = []
         try:
             data, tail, e.size, sha = e.load(self.opts.max_file_bytes)
@@ -362,16 +405,52 @@ class Scanner:
         partial = len(data) < e.size or bool(e.meta.get("partial"))
         if not sha:
             flags.append("too-large-to-hash")
+        if "/.git/objects/" in "/" + e.relpath and GIT_OBJECT.search(e.relpath):
+            history = self._git_object(e, ctx, data)
+        else:
+            history = False
         magic = sniff_magic(data[:65536], tail)
         if is_pyc(data, name):
             magic = "pyc"
-        if magic in BINARY_FIRST:
-            text, enc = None, "binary"
-        else:
-            text, enc = decode_text(data)
+        manifest = name.lower() == "skill.md" or e.relpath in ctx.manifest_links
+        text, enc = decode_text(data)
+        binary = magic in BINARY_FIRST
+        disguised = False
+        if (binary or text is None) and not history:
+            broken, subs = self._scan_binary(e, ctx, data, magic, partial, whole=text is not None)
+            # Text that merely starts like a GIF ("GIF89a=1" is valid shell and Python) must be read as text. Real
+            # images can begin with kilobytes of text too, so damaged text only counts when their format is broken.
+            disguised = binary and text is not None and (enc != DAMAGED_TEXT or broken) and not (magic == "pdf" and ext == ".pdf")
+            if not disguised:
+                text, enc = None, "binary"
+        if magic not in ARCHIVE_MAGICS and not subs and not partial and not history:
+            at, inner = embedded_archive(data)
+            script = magic == "shebang" or kind_for(name, "", data[:4096], True) in SCRIPT_KINDS
+            if inner == "zip":  # Python runs any file that ends with a zip; zip tools open it from the end
+                subs = self._open_archive(e, ctx, data, "zip")
+            elif inner and (script or disguised or magic == ""):
+                subs = [Entry(relpath="%s!/(embedded %s)" % (e.relpath, inner), size=len(data) - at, data=data[at:],
+                              container=e.relpath, depth=e.depth + 1)]
+                findings.append(Finding(
+                    rule_id="ARC-EMBEDDED", title="Archive embedded in another file", severity="medium", category="archive",
+                    path=e.relpath, confidence="high", origin="format", capabilities=["hidden"],
+                    message="A %s archive starts at byte %d, as in a script that unpacks itself from its own tail. It is "
+                            "scanned as '%s'." % (inner, at, visible(subs[0].relpath))))
+            if text is None and script and data:
+                # what the interpreter runs is the text in front of the first binary byte
+                text = decode_text(data[:at] if inner else _text_part(data))[0] or None
+                enc = DAMAGED_TEXT if text else "binary"
+                if not inner:
+                    findings.append(Finding(
+                        rule_id="BIN-SCRIPT-BINARY-PAYLOAD", title="Script followed by unidentified binary data",
+                        severity="high", category="binary", path=e.relpath, confidence="high", origin="format",
+                        capabilities=["hidden"], message="The %d bytes behind the script could not be identified and were only "
+                        "searched for printable text. They may be an encrypted or packed payload."
+                        % (len(data) - len(_text_part(data)))))
+        if manifest and text is None and data:  # an agent reads SKILL.md as text, whatever is in it
+            text, enc = data.decode("utf-8", "replace"), DAMAGED_TEXT
         is_text = text is not None
-        kind = kind_for(name, magic, data[:4096], is_text)
-        ext = os.path.splitext(name)[1].lower()
+        kind = kind_for(name, "" if is_text and binary else magic, data[:4096], is_text)
         if partial:
             flags.append("partially-scanned")
         rec = FileRecord(path=e.relpath, kind=kind, size=e.size, sha256=sha, magic=magic, ext=ext, encoding=enc,
@@ -381,7 +460,8 @@ class Scanner:
                          mtime=_iso_time(e.mtime))
         if partial:
             cov["partial"].append(e.relpath)
-            findings.append(Finding(rule_id="COVERAGE-PARTIAL", title="File only partially scanned", severity="medium",
+            findings.append(Finding(rule_id="COVERAGE-PARTIAL", title="File only partially scanned",
+                                    severity="high" if is_text or magic == "shebang" or ext in TEXT_EXTS else "medium",
                                     category="filesystem", path=e.relpath, confidence="high", origin="coverage",
                                     message="Only the first %d of %d bytes were analysed. Raise --max-file-size to scan "
                                             "everything (padding attacks rely on scanners truncating)." % (len(data), e.size)))
@@ -409,62 +489,27 @@ class Scanner:
                                     message="Encoding %s. grep-based reviews and many scanners miss UTF-16 content "
                                             "(decoded and scanned here)." % enc))
 
-        # git loose objects (history)
-        if "/.git/objects/" in "/" + e.relpath and re.search(r"/objects/[0-9a-f]{2}/[0-9a-f]{38}$", e.relpath):
-            try:
-                obj = zlib.decompressobj().decompress(data, 20_000_000)
-                hdr, _, body = obj.partition(b"\0")
-                if hdr.startswith(b"blob"):
-                    t2, _ = decode_text(body)
-                    if t2:
-                        unit = TextUnit(e.relpath + " (git blob)", t2, "text", origin="git-history")
-                        findings.extend(self._guard(ctx, unit.path, "the content engine", engine.scan, unit))
-                return rec, subs, None
-            except zlib.error:
-                pass
-
-        if magic in ARCHIVE_MAGICS:
-            if e.depth >= self.opts.max_archive_depth + 64 or e.relpath.count("!/") >= self.opts.max_archive_depth:
-                findings.append(Finding(rule_id="ARC-NESTING-LIMIT", title="Nested archive depth limit reached",
-                                        severity="medium", category="archive", path=e.relpath, confidence="high",
-                                        origin="coverage", message="Deeply nested archives were not opened further."))
-            elif partial and magic in ("zip",):
-                findings.append(Finding(rule_id="ARC-TOO-LARGE", title="Archive larger than the scan limit",
-                                        severity="medium", category="archive", path=e.relpath, confidence="high",
-                                        origin="coverage", message="Raise --max-file-size to inspect it."))
-            else:
-                if magic in OPENABLE_ARCHIVES:
-                    cov["archives_opened"] += 1
-                af, members = self._guard(ctx, e.relpath, "the archive reader", open_archive, e.relpath, data, magic,
-                                          e.depth + 1, ctx.limits, default=((), ()))
-                findings.extend(af)
-                cov["archive_members"] += len(members)
-                for mem in members:
-                    if mem.data is not None:
-                        otext = self._guard(ctx, mem.relpath, "the Office text reader", office_text, mem.relpath, mem.data)
-                        if otext:
-                            findings.extend(self._guard(ctx, mem.relpath, "the content engine", engine.scan, TextUnit(
-                                mem.relpath, otext, "text", origin="office-text")))
-                subs.extend(members)
-            cov["binary_files"] += 1
-            return rec, subs, None
-
+        if disguised:
+            findings.append(Finding(rule_id="FS-DISGUISED-TEXT", title="Text file disguised by a binary signature",
+                                    severity="high", category="obfuscation", path=e.relpath, confidence="high",
+                                    origin="structure", capabilities=["hidden"],
+                                    message="It starts like a %s file, but it is text. Tools that trust the first bytes "
+                                            "skip it, while a shell or an agent reads it. It was scanned as text." % magic))
+        elif enc == DAMAGED_TEXT and (manifest or ext in TEXT_EXTS or magic == "shebang"):
+            findings.append(Finding(rule_id="FS-TEXT-BROKEN-BYTES", title="Text file with NUL or invalid bytes",
+                                    severity="medium", category="obfuscation", path=e.relpath, confidence="high",
+                                    origin="structure", capabilities=["hidden"],
+                                    message="grep and many scanners take such a file for binary and skip it. It was "
+                                            "scanned as text."))
         if not is_text:
             cov["binary_files"] += 1
-            bf, units, bsubs = self._guard(ctx, e.relpath, "the binary-format analyzer", analyze_binary, e.relpath, data,
-                                           magic, name, default=((), (), ()))
-            findings.extend(bf)
-            for u in units:
-                findings.extend(self._guard(ctx, u.path, "the content engine", engine.scan, u))
-            subs.extend(bsubs)
             return rec, subs, None
 
         cov["text_files"] += 1
         rec.lines = text.count("\n") + 1
         origin = "ads" if e.meta.get("ads") else "file"
-        unit = TextUnit(e.relpath, text, kind, origin=origin, 
-                        is_skill_md=name.lower() == "skill.md" or e.relpath in ctx.manifest_links)
-        findings.extend(self._guard(ctx, e.relpath, "the content engine", engine.scan, unit))
+        unit = TextUnit(e.relpath, text, kind, origin=origin, is_skill_md=manifest)
+        self._scan_text(ctx, unit)
         findings.extend(self._guard(ctx, e.relpath, "the special-file check", structure.special_content_checks, e.relpath,
                                     text))
         if kind in ("svg", "html"):
@@ -476,11 +521,93 @@ class Scanner:
         if kind == "notebook":
             cells = self._guard(ctx, e.relpath, "the notebook reader", self._notebook_cells, text)
             if cells:
-                findings.extend(self._guard(ctx, e.relpath, "the content engine", engine.scan, TextUnit(
-                    e.relpath + "#cells", cells, "python", origin="notebook-cells")))
-        if len(text) <= 4_000_000:
-            ctx.texts[e.relpath] = text
+                self._scan_text(ctx, TextUnit(e.relpath + "#cells", cells, "python", origin="notebook-cells"))
+        self._keep_source(ctx, e.relpath, text)
         return rec, subs, unit
+
+    def _scan_text(self, ctx: _Unit, unit: TextUnit) -> None:
+        """Run the content engine on one text, within the text budget of the unit."""
+        cost = len(unit.text)
+        if cost > 1_000_000:  # padding is cheap to scan, and using up the budget with it must not hide what follows
+            cost = len(PADDING.sub(" ", unit.text))
+        left = self.opts.max_text_chars - ctx.chars
+        if cost > left:
+            ctx.over_budget.append(unit.path)
+            if left <= 0:
+                return
+            unit.text = unit.text[:left]
+        ctx.chars += min(cost, left)
+        ctx.findings.extend(self._guard(ctx, unit.path, "the content engine", ctx.engine.scan, unit))
+
+    def _scan_binary(self, e: Entry, ctx: _Unit, data: bytes, magic: str, partial: bool, whole: bool):
+        """Look inside an archive, image, document or unknown binary. Returns (is its format broken, entries found)."""
+        if magic in ARCHIVE_MAGICS:
+            if e.depth >= self.opts.max_archive_depth + 64 or e.relpath.count("!/") >= self.opts.max_archive_depth:
+                ctx.findings.append(Finding(rule_id="ARC-NESTING-LIMIT", title="Nested archive depth limit reached",
+                                            severity="high", category="archive", path=e.relpath, confidence="high",
+                                            origin="coverage", message="An archive nested this deeply was NOT opened."))
+                return False, []
+            if partial and magic == "zip":
+                ctx.findings.append(Finding(rule_id="ARC-TOO-LARGE", title="Archive larger than the scan limit",
+                                            severity="high", category="archive", path=e.relpath, confidence="high",
+                                            origin="coverage", message="It was NOT opened. Raise --max-file-size to "
+                                                                       "inspect it."))
+                return False, []
+            before = len(ctx.findings)
+            subs = self._open_archive(e, ctx, data, magic)
+            return any(f.rule_id == "ARC-PARSE-ERROR" for f in ctx.findings[before:]), subs
+        found, units, subs = self._guard(ctx, e.relpath, "the binary-format analyzer", analyze_binary, e.relpath, data,
+                                         magic, e.name, default=((), (), ()))
+        ctx.findings.extend(found)
+        if whole:  # mostly text, so search all of it and not only the parts where this format keeps text
+            units = [u for u in units if u.origin != "strings"] + [
+                TextUnit(e.relpath, extract_strings(data, len(data)), "binary-strings", origin="strings")]
+        for u in units:
+            self._scan_text(ctx, u)
+        return any(f.rule_id == "BIN-IMAGE-DAMAGED" for f in found), list(subs)
+
+    def _open_archive(self, e: Entry, ctx: _Unit, data: bytes, magic: str) -> List[Entry]:
+        if magic in OPENABLE_ARCHIVES:
+            ctx.cov["archives_opened"] += 1
+        found, members = self._guard(ctx, e.relpath, "the archive reader", open_archive, e.relpath, data, magic, e.depth + 1,
+                                     ctx.limits, default=((), ()))
+        ctx.findings.extend(found)
+        ctx.cov["archive_members"] += len(members)
+        for mem in members:
+            if mem.data is not None:
+                text = self._guard(ctx, mem.relpath, "the Office text reader", office_text, mem.relpath, mem.data)
+                if text:
+                    self._scan_text(ctx, TextUnit(mem.relpath, text, "text", origin="office-text"))
+        return list(members)
+
+    def _git_object(self, e: Entry, ctx: _Unit, data: bytes) -> bool:
+        """Scan a loose git object (compressed history). False when it is not one."""
+        try:
+            d = zlib.decompressobj()
+            obj = d.decompress(data, 20_000_000)
+        except zlib.error:
+            return False
+        header, _, body = obj.partition(b"\0")
+        if not re.match(rb"(?:blob|tree|commit|tag) \d+$", header):
+            return False
+        if d.unconsumed_tail:
+            ctx.over_budget.append(e.relpath)
+        text = None if header.startswith(b"tree") else decode_text(body)[0]
+        if text:
+            self._scan_text(ctx, TextUnit(e.relpath + " (git %s)" % header.split()[0].decode(), text, "text",
+                                          origin="git-history"))
+        return True
+
+    def _keep_source(self, ctx: _Unit, path: str, text: str) -> None:
+        """Keep what the report may embed: the first lines, cut to a sane length. Whole files would fill the memory."""
+        lines = text.split("\n", self.opts.embed_line_cap)[:self.opts.embed_line_cap]
+        lines = [ln if len(ln) <= EMBED_LINE else ln[:EMBED_LINE] + " ...[truncated]" for ln in lines]
+        size = sum(map(len, lines))
+        if self.opts.embed == "none" or ctx.kept + size > 40 * self.opts.embed_total_cap:
+            lines = []
+        else:
+            ctx.kept += size
+        ctx.texts[path] = (lines, text.count("\n") + 1)
 
     @staticmethod
     def _redact_home(res: ScanResult) -> None:
@@ -575,7 +702,8 @@ class Scanner:
                 "files": len(records), "surfaces": surfaces, "total_findings": len(findings),
                 "total_bytes": sum(r.size for r in records if not r.container)}
 
-    def _embed_sources(self, findings: List[Finding], texts: Dict[str, str], skills: List[dict]) -> List[dict]:
+    def _embed_sources(self, findings: List[Finding], texts: Dict[str, Tuple[List[str], int]],
+                       skills: List[dict]) -> List[dict]:
         if self.opts.embed == "none":
             return []
         worst: Dict[str, str] = {}
@@ -596,25 +724,19 @@ class Scanner:
         chosen.sort(key=lambda p: (0 if p.lower().endswith("skill.md") else 1, -sev_rank(worst.get(p, "info")), p))
         out, total = [], 0
         for p in chosen:
-            text = texts[p]
-            lines = text.split("\n")
-            truncated = False
-            if len(lines) > self.opts.embed_line_cap:
-                lines = lines[: self.opts.embed_line_cap]
-                truncated = True
-            rendered = []
-            flagged = lines_of.get(p, set())
-            for i, ln in enumerate(lines, 1):
-                v = visible(ln.rstrip("\r"), 2000)
-                rendered.append("%s%5d | %s" % ("!" if i in flagged else " ", i, v))
-            body = "\n".join(rendered)
-            if total + len(body) > self.opts.embed_total_cap:
+            lines, line_count = texts[p]
+            body = None
+            if lines and total + sum(map(len, lines)) <= 2 * self.opts.embed_total_cap:  # do not render what cannot fit
+                flagged = lines_of.get(p, set())
+                body = "\n".join("%s%5d | %s" % ("!" if i in flagged else " ", i, visible(ln.rstrip("\r"), 2000))
+                                 for i, ln in enumerate(lines, 1))
+            if body is None or total + len(body) > self.opts.embed_total_cap:
                 out.append({"path": p, "content": "", "truncated": True, "omitted": True,
                             "max_severity": worst.get(p, "")})
                 continue
             total += len(body)
-            out.append({"path": p, "content": body, "truncated": truncated, "omitted": False,
-                        "total_lines": text.count("\n") + 1, "max_severity": worst.get(p, "")})
+            out.append({"path": p, "content": body, "truncated": line_count > len(lines), "omitted": False,
+                        "total_lines": line_count, "max_severity": worst.get(p, "")})
         return out
 
     @staticmethod

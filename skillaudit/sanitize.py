@@ -19,10 +19,12 @@ def visible(s: str, max_len: int = 0, keep_newlines: bool = False) -> str:
     """Render suspicious code points as visible ASCII markers like [U+202E RLO]."""
     if not s:
         return ""
+    if s.isascii() and s.isprintable():
+        return s if not max_len or len(s) <= max_len else s[:max_len] + " ...[truncated]"
     out = []
     i = 0
     n = len(s)
-    while i < n:
+    while i < n and not (max_len and len(out) > max_len):
         ch = s[i]
         if ch == "\n":
             out.append("\n" if keep_newlines else "\\n")

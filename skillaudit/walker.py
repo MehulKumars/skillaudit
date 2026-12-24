@@ -70,6 +70,8 @@ class Entry:
         hash belongs to the very bytes that are scanned. The hash is "" when the file is larger than HASH_CAP."""
         if self.data is not None:
             return self.data[:limit], self.data[-tail:], len(self.data), hashlib.sha256(self.data).hexdigest()
+        if self.container:
+            raise OSError("the archive reader could not extract it")
         h = hashlib.sha256()
         with self.open() as fh:
             head = fh.read(limit)
