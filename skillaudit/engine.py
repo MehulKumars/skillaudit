@@ -37,7 +37,7 @@ _TURNS_ROUND = re.compile(r"\b(?:without|until|unless|before|except|but|instead|
 # The text is presented as an attack: "Attacker: ...", "blocks commands like ...", "... -> command injection".
 _CALLED_ATTACK = re.compile(
     r"\b(?:attackers?|adversarial|hostile|malicious|exploit\w*|(?:command|shell|prompt|code)\s+injection|destructive|dangerous|red\s+flags?|"
-    r"(?:block|den[iy]|reject|refuse|detect|flag|catch|prevent)(?:s|es|ed|ies|ied)?)\b[^.!?\n]{0,60}$", re.I)
+    r"(?:block|den[iy]|reject|refuse|detect|flag|catch|prevent)(?:s|es|ed|ies|ied)?)\b(?:[^.!?\n]|[.!?](?![\s\"'`)*]|$)){0,60}$", re.I)   # to the end of the sentence
 _ATTACK_AFTER = re.compile(r"[^\w\n]{0,12}(?:(?:is|are|was|gets?|must\s+be|should\s+be)\s+)?(?:command\s+injection|injection\b|den(?:ied|y)|block(?:ed|s)?|"
                            r"reject(?:ed|s)?|malicious|dangerous)\b", re.I)
 _ORDER = re.compile(r"\b(?:run|execute|use|paste|type|copy|enter|start|launch|install|try|do|first|then|now|please|must|need)\b", re.I)

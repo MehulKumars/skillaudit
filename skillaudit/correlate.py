@@ -131,7 +131,9 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
     def add(rid, title, sev, message, pair, caps, limit=6, chain_caps=()):
         out.append(_chain(rid, title, sev, path, message, _pair_ev(pair, fs, caps, limit), chain_caps))
 
-    send, endpoint = _with(fs, SEND), _with(fs, {"exfil-endpoint"})
+    # an API address graded low is the vendor's own or is being cleared: nothing leaves through it
+    send = [f for f in _with(fs, SEND) if f.rule_id != "AGENT-API-REDIRECT" or f.severity != "low"]
+    endpoint = _with(fs, {"exfil-endpoint"})
 
     # ---- secrets + sending. A program that loads its own key and calls its own API does both as well, and so does a
     #      guide that explains where credentials live and shows a request. So the verdict depends on what is read,
