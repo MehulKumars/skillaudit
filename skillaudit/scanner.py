@@ -17,11 +17,11 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import TOOL_NAME, __version__, correlate, iocs, skillmd, structure
 from .engine import ContentEngine, IOCSink
-from .filetypes import (ARCHIVE_MAGICS, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, OPENABLE_ARCHIVES, SCRIPT_KINDS,
-                        TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, sniff_magic, surface_for)
+from .filetypes import (ARCHIVE_MAGICS, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
+                        OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, sniff_magic, surface_for)
 from .formats import Limits, analyze_binary, embedded_archive, office_text, open_archive, rtf_checks, svg_html_checks
 from .formats import _pickle as pickle_findings
-from .model import FileRecord, Finding, ScanResult, TextUnit, max_sev, sev_rank
+from .model import CONFIDENCES, SEVERITIES, FileRecord, Finding, ScanResult, TextUnit, max_sev, sev_rank
 from .rules import CATEGORY_INFO, Rule, all_rules
 from .sanitize import redact_home, visible
 from .walker import Entry, find_skill_dirs, read_ads, walk
@@ -106,6 +106,49 @@ def _iso_time(t: float) -> str:
         return ""
 
 
+def check_rules(rules: Sequence[Rule]) -> None:
+    """A rule whose severity or file kind is misspelt would load, and then never fail a run or never run at all."""
+    for r in rules:
+        if r.severity not in SEVERITIES or r.confidence not in CONFIDENCES:
+            raise ValueError("rule %s: severity must be one of %s and confidence one of %s"
+                             % (r.id, "/".join(SEVERITIES), "/".join(CONFIDENCES)))
+        unknown = sorted(set(r.kinds or ()) - KNOWN_KINDS)
+        if unknown:
+            raise ValueError("rule %s: \"kinds\" must be a list of %s; not %s"
+                             % (r.id, ", ".join(sorted(KNOWN_KINDS)), ", ".join(map(str, unknown[:5]))))
+
+
+def check_allowlist(doc) -> None:
+    """Refuse an allowlist that is not understood completely: a misspelt "sha256" would turn a suppression that is
+    pinned to one file into one that hides the finding for good."""
+    if doc is None:
+        return
+    if not isinstance(doc, dict) or not isinstance(doc.get("suppress", []), list):
+        raise ValueError('an allowlist is {"suppress": [{"rule": ..., "path": ..., "reason": ...}]}')
+    extra = [k for k in doc if k != "suppress" and not str(k).startswith("_")]
+    for i, entry in enumerate(doc.get("suppress", []), 1):
+        if not isinstance(entry, dict):
+            raise ValueError("allowlist entry %d is not an object" % i)
+        extra += [k for k in entry if k not in ALLOWLIST_KEYS and not str(k).startswith("_")]
+        if not all(isinstance(v, str) and v for k, v in entry.items() if k in ALLOWLIST_KEYS):
+            raise ValueError("allowlist entry %d: every value must be a non-empty text" % i)
+        if not {"rule", "path", "sha256"} & set(entry):
+            raise ValueError("allowlist entry %d names no rule, path or sha256 and would suppress everything" % i)
+        if entry.get("max_severity", "info") not in SEVERITIES:
+            raise ValueError("allowlist entry %d: max_severity must be one of %s" % (i, "/".join(SEVERITIES)))
+    if extra:
+        raise ValueError("unknown allowlist key(s): %s (start a note with _)" % ", ".join(map(str, extra[:5])))
+
+
+def check_baseline(doc) -> None:
+    if doc is None:
+        return
+    files, findings = (doc.get("files"), doc.get("findings")) if isinstance(doc, dict) else (None, None)
+    if not (isinstance(files, list) and all(isinstance(f, dict) and isinstance(f.get("path"), str) for f in files)
+            and isinstance(findings, list) and all(isinstance(f, dict) for f in findings)):
+        raise ValueError("the baseline is not a skillaudit report.json")
+
+
 def _text_part(data: bytes) -> bytes:
     """The complete lines in front of the first byte that text does not contain."""
     m = NOT_TEXT.search(data)
@@ -118,6 +161,10 @@ def describe_error(exc: BaseException) -> str:
     where = " (%s:%d)" % (os.path.basename(frames[-1].filename), frames[-1].lineno) if frames else ""
     text = visible(str(exc), 200)
     return type(exc).__name__ + (": " + text if text else "") + where
+
+
+ALLOWLIST_KEYS = {"rule", "path", "sha256", "max_severity", "reason"}
+KNOWN_KINDS = set(EXT_KIND.values()) | set(NAME_KIND.values()) | {"binary-strings", "decoded", "hidden"}
 
 
 class _Unit:
@@ -139,6 +186,9 @@ class _Unit:
 class Scanner:
     def __init__(self, options: Optional[ScanOptions] = None):
         self.opts = options or ScanOptions()
+        check_rules(self.opts.extra_rules)
+        check_allowlist(self.opts.allowlist)
+        check_baseline(self.opts.baseline)
         self.rules = all_rules(self.opts.extra_rules)
 
     # ------------------------------------------------------------------
@@ -283,14 +333,17 @@ class Scanner:
             if not f.references:
                 f.references = list(CATEGORY_INFO.get(f.category, ("", []))[1])
             f.compute_fingerprint()
+            # Every analyzer cleans what it quotes, but one that forgets must not get raw text into a report.
+            f.title, f.message, f.snippet = visible(f.title), visible(f.message), visible(f.snippet)
+            f.evidence = [visible(e) for e in f.evidence]
         kept, suppressed = self._apply_allowlist(findings, records)
         kept.sort(key=lambda f: (-sev_rank(f.severity), f.path, f.line, f.rule_id))
 
         per_file: Dict[str, List[Finding]] = {}
         for f in kept:
-            per_file.setdefault(f.path, []).append(f)
+            per_file.setdefault(visible(f.path), []).append(f)  # findings about odd names use the visible form
         for r in records:
-            fs = per_file.get(r.path, [])
+            fs = per_file.get(visible(r.path), [])
             r.finding_count = len(fs)
             r.max_severity = max_sev(*[f.severity for f in fs]) if fs else ""
 
@@ -613,6 +666,11 @@ class Scanner:
     def _redact_home(res: ScanResult) -> None:
         res.target = redact_home(res.target)
         res.error = redact_home(res.error)
+
+        def deep(v):
+            return (redact_home(v) if isinstance(v, str) else [deep(x) for x in v] if isinstance(v, list) else
+                    {k: deep(x) for k, x in v.items()} if isinstance(v, dict) else v)
+        res.iocs, res.skill = deep(res.iocs), deep(res.skill)
         for f in list(res.findings) + list(res.suppressed):
             f.message = redact_home(f.message)
             f.snippet = redact_home(f.snippet)
@@ -665,7 +723,9 @@ class Scanner:
         rules = al.get("suppress", [])
         if not rules:
             return findings, []
-        hashes = {r.path: r.sha256 for r in records}
+        hashes: Dict[str, set] = {}  # two members of an archive can share a path; a pin has to match both
+        for r in records:
+            hashes.setdefault(r.path, set()).add(r.sha256)
         kept, supp = [], []
         for f in findings:
             reason = None
@@ -674,7 +734,7 @@ class Scanner:
                     continue
                 if not fnmatch.fnmatchcase(f.path, s.get("path", "*")):
                     continue
-                if s.get("sha256") and hashes.get(f.path) != s["sha256"].lower():
+                if s.get("sha256") and hashes.get(f.path) != {s["sha256"].lower()}:
                     continue
                 if s.get("max_severity") and sev_rank(f.severity) > sev_rank(s["max_severity"]):
                     continue

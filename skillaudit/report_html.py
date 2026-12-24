@@ -158,6 +158,8 @@ def render(res: ScanResult) -> str:
         for r in items[:500]:
             P.append("<tr><td><code>%s</code></td><td>%s</td><td class='loc'>%s</td></tr>" % (
                 h(visible(r["value"], 300)), h(", ".join(r["tags"])), h(", ".join(visible(x) for x in r["locations"][:3]))))
+        if len(items) > 500:
+            P.append("<tr><td colspan='3'>... %d more (see report.json)</td></tr>" % (len(items) - 500))
         P.append("</table></div>")
     if not any_ioc:
         P.append("<p class='muted'>None.</p>")
@@ -168,14 +170,15 @@ def render(res: ScanResult) -> str:
         P.append("<tr><td class='loc'>%s</td><td>%s</td><td>%s</td><td class='loc'>%s</td><td>%s</td><td>%s</td></tr>" % (
             h(visible(r.path, 300)), h(r.kind), h(format(r.size, ",")), h(r.sha256), h(", ".join(r.flags)),
             _badge(r.max_severity) if r.max_severity else ""))
+    if len(res.files) > 3000:
+        P.append("<tr><td colspan='6'>... %d more files (see report.json)</td></tr>" % (len(res.files) - 3000))
     P.append("</table></div>")
 
     if res.baseline:
         b = res.baseline
         P.append("<h2>Changes since baseline</h2><div class='panel'><pre>%s</pre></div>" % h(
             "added: %s\nremoved: %s\nchanged: %s\nnew findings: %d\nresolved findings: %d" % (
-                ", ".join(b["added_files"]) or "-", ", ".join(b["removed_files"]) or "-",
-                ", ".join(b["changed_files"]) or "-", len(b["new_findings"]), len(b["resolved_findings"]))))
+                *(", ".join(visible(p) for p in b[k]) or "-" for k in ("added_files", "removed_files", "changed_files")), len(b["new_findings"]), len(b["resolved_findings"]))))
 
     if res.sources:
         P.append("<h2>Embedded source (untrusted)</h2>")
@@ -194,11 +197,13 @@ def render(res: ScanResult) -> str:
 
 def render_index(results: List[ScanResult], tool: str, version: str) -> str:
     rows = []
-    for r in sorted(results, key=lambda x: (-x.risk_score, x.unit_name)):
+    for r in sorted(results, key=lambda x: (not x.error, -x.risk_score, x.unit_name)):
         s = r.stats.get("by_severity", {})
         folder = r.options.get("_folder", "")
-        rows.append("<tr><td class='loc'><a href='%s/report.html'>%s</a></td><td>%s</td><td>%d</td><td>%d</td><td>%d</td>"
-                    "<td>%d</td><td>%d</td></tr>" % (h(folder), h(visible(r.unit_name)),
+        rows.append("<tr><td class='loc'><a href='%s/report.%s'>%s</a></td><td>%s</td><td>%d</td><td>%d</td><td>%d</td>"
+                    "<td>%d</td><td>%d</td></tr>" % (h(folder), next((f for f in ("html", "md", "json", "sarif") if f in
+                                                                r.options.get("_formats", ["html"])), "html"),
+                                                     h(visible(r.unit_name)),
                                                      _badge(r.verdict.lower() if r.verdict != "CLEAN" else "clean")
                                                      .replace(">CLEAN<", ">CLEAN<"), r.risk_score, s.get("critical", 0),
                                                      s.get("high", 0), s.get("medium", 0), s.get("low", 0)))
