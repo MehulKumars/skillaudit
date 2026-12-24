@@ -1,0 +1,109 @@
+name: skillaudit
+description: Scan AI-agent skills for malware, prompt injection and hidden payloads. Offline, no LLM, no dependencies.
+author: Mehul Kumar
+
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: >-
+      Skill folder, SKILL.md, archive or folder of skills to scan, relative to the workspace. Default: .claude/skills,
+      or the whole repository when it has a SKILL.md in its root. If neither exists, the step fails.
+    required: false
+    default: ""
+  fail-on:
+    description: Fail the step on findings at or above this severity (critical, high, medium, low, info), or none.
+    required: false
+    default: high
+  formats:
+    description: Report formats, separated by commas (md, json, html, sarif).
+    required: false
+    default: md,json,html,sarif
+  output:
+    description: "Folder for the reports, relative to the workspace. Must be new or empty. Default: a temporary folder."
+    required: false
+    default: ""
+  allowlist:
+    description: Allowlist file with reviewed findings to suppress, relative to the workspace.
+    required: false
+    default: ""
+  baseline:
+    description: An earlier report.json to compare with, relative to the workspace.
+    required: false
+    default: ""
+  lock:
+    description: Lock file to check the skills against, relative to the workspace.
+    required: false
+    default: ""
+  python-version:
+    description: >-
+      Python version to run the scanner with, installed by actions/setup-python without changing the job's own Python.
+      Default: the Python that is already on the runner (3.9 or newer).
+    required: false
+    default: ""
+  args:
+    description: More scanner options, quoted as in a shell, for example "--embed none --max-file-size 16".
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: 0 = nothing at or above fail-on, 1 = findings at or above it, 2 = the scan could not be done.
+    value: ${{ steps.scan.outputs.exit-code }}
+  verdict:
+    description: Worst verdict of all scanned skills (CRITICAL, HIGH, MEDIUM, LOW, CLEAN), or ERROR with exit code 2.
+    value: ${{ steps.scan.outputs.verdict }}
+  report-dir:
+    description: Absolute path of the folder with the reports.
+    value: ${{ steps.scan.outputs.report-dir }}
+  sarif-file:
+    description: Absolute path of one SARIF file for all scanned skills. Empty after an error or without the sarif format.
+    value: ${{ steps.scan.outputs.sarif-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      id: python
+      if: inputs.python-version != ''
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+
+    # Inputs reach the script only as environment variables. Never write an expression inside `run`: its value would
+    # become part of the script.
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        SKILLAUDIT_PYTHON: ${{ steps.python.outputs.python-path }}
+        SKILLAUDIT_PATH: ${{ inputs.path }}
+        SKILLAUDIT_FAIL_ON: ${{ inputs.fail-on }}
+        SKILLAUDIT_FORMATS: ${{ inputs.formats }}
+        SKILLAUDIT_OUTPUT: ${{ inputs.output }}
+        SKILLAUDIT_ALLOWLIST: ${{ inputs.allowlist }}
+        SKILLAUDIT_BASELINE: ${{ inputs.baseline }}
+        SKILLAUDIT_LOCK: ${{ inputs.lock }}
+        SKILLAUDIT_ARGS: ${{ inputs.args }}
+      run: |
+        # Leave the scanned repository: a version manager could pick the Python that a file in it names.
+        cd "$GITHUB_ACTION_PATH"
+        python="$SKILLAUDIT_PYTHON"
+        if [ -z "$python" ]; then
+          for candidate in python3 python; do
+            if "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+              python="$candidate"
+              break
+            fi
+          done
+        fi
+        if [ -z "$python" ]; then
+          echo "::error title=skillaudit::No Python 3.9 or newer on this runner. Set the python-version input."
+          printf 'exit-code=2\nverdict=ERROR\n' >> "$GITHUB_OUTPUT"
+          exit 2
+        fi
+        # -I: nothing in the scanned repository, and no PYTHON* variable, can add code to this process.
+        exec "$python" -I -B -X utf8 action/run.py
