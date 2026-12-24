@@ -47,7 +47,7 @@ class CatalogIsComplete(unittest.TestCase):
                 self.assertIn(rule.id, EXAMPLES, "%s has no examples: add an entry to tests/rule_examples.py" % rule.id)
                 ex = EXAMPLES[rule.id]
                 self.assertGreaterEqual(len(set(ex.hits)), MIN_HITS[serious],
-                                        "%s (%s) needs more different texts that it must report" % (rule.id, rule.severity))
+                                        "%s (%s) needs more texts that it must report" % (rule.id, rule.severity))
                 self.assertGreaterEqual(len(set(ex.near)), MIN_NEAR[serious],
                                         "%s (%s) needs more harmless look-alikes" % (rule.id, rule.severity))
 
