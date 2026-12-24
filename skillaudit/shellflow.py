@@ -587,6 +587,11 @@ class Out:
 NOTHING = Out("")
 
 
+def known(o: Optional[Out]) -> str:
+    """The text as far as it is known, with marks where a downloaded piece stands; "" if nothing is known of it."""
+    return o.text if o is not None and o.text and (not o.src or "\ue000" in o.text) else ""
+
+
 class Hit(NamedTuple):
     rule: str
     severity: str                   # "" = what the rule declares
@@ -646,6 +651,9 @@ _ODD = re.compile(r"[|;&$`()<>\ue000]|://")
 _STDIN_FILES = ("-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0")
 _NOWHERE = re.compile(r"/dev/(?:null|stdout|stderr|tty|fd/\d+)|-|&?\d|\$null|nul", re.I)
 _MARK = re.compile("\ue000(\\d+)\ue001")
+_RUNS_STRINGS = re.compile(r"\b(?:exec\w*|eval|compile|subprocess|system|popen\w*|spawn\w*|child_process|vm|Function|getattr|importlib|instance_eval|"
+                           r"pty|ctypes|__\w+__)\b|%x|`")
+_MARK_STATEMENT = re.compile("(?:^|[;\n{])[ \t]*\ue000")
 _ASSIGN = re.compile(r"([A-Za-z_]\w*)(?:\[[^\]=]{0,60}\])?(\+?)=")
 _GLOB = re.compile(r"[*?\[]")
 _BRACES = re.compile(r"\{([^{}\s]{0,400},[^{}\s]{0,400})\}")
@@ -882,15 +890,18 @@ class Flow:
             name = self.cwd + "/" + name
         return posixpath.normpath(name) if name else ""
 
-    def write(self, name: str, o: Out) -> None:
+    def write(self, name: str, o: Out, add: bool = False) -> None:
         if not name or _NOWHERE.fullmatch(name) and not re.fullmatch(r"/dev/fd/[3-9]|/dev/fd/\d\d", name) or not (o.src or o.text):
             return
         keys = {self.path(name), posixpath.normpath(name.replace("\\", "/") if self.mode != "sh" else name)}
         for key in keys | ({"/dev/fd/" + name.rsplit("/", 1)[-1]} if name.startswith("/proc/self/fd/") else set()):
             old = self.files.get(key)
             src = join(old.src, o.src) if old else o.src
+            text = known(o) or None
+            if old and (add or old.src) and text:       # >> or a file that already has a download in it
+                text = (known(old) + text)[:MAX_VALUE] if known(old) else None if old.src else text
             if len(self.files) < 5000 or key in self.files:
-                self.files[key] = Out(o.text if not src else None, src, "file")
+                self.files[key] = Out(text, src, "file")
                 if src and len(key) < 300 and key not in self.tainted:
                     self.tainted[key] = None
 
@@ -928,7 +939,7 @@ class Flow:
             if cur is not None:
                 src = join(src, cur.src)
                 text = None if text is None or cur.text is None else (text + cur.text)[:MAX_VALUE]
-        return Out(text if not src or text and _MARK.search(text) else None, src)
+        return Out(text if not src or known(Out(text, src)) else None, src)
 
     def run(self, cmd: Command, stdin: Optional[Out], depth: int) -> Out:
         self.spend(20)
@@ -936,6 +947,7 @@ class Flow:
             self.incomplete = True
             return Out(None, stdin.src if stdin else ())
         targets: List[str] = []
+        adds = set()
         pipes: List[Block] = []
         for fd, op, target in cmd.redirs:
             if op.startswith("<<") and op != "<<<":
@@ -959,6 +971,8 @@ class Flow:
                 pipes.append(f.out)
             elif fd in ("", "1") or op.startswith("&"):
                 targets.append(f.text)
+                if ">>" in op:
+                    adds.add(f.text)
         kind = cmd.kind
         if kind == "simple":
             out = self.simple(cmd, stdin, depth)
@@ -981,7 +995,7 @@ class Flow:
             if kind == "subshell":
                 self.cwd = cwd
         for name in targets:
-            self.write(name, out)
+            self.write(name, out, name in adds)
         for block in pipes:
             self.run_block(block, out, depth + 1)
         return Out("") if targets and not all(_NOWHERE.fullmatch(t) for t in targets) else out
@@ -1053,6 +1067,23 @@ class Flow:
                 self.incomplete = True
                 return
             self.hits.append(Hit(rule, severity, first.at, self.place(at), src, how))
+
+    def run_text(self, text: str, at: int, stdin: Optional[Out], depth: int) -> Out:
+        """A string of commands. A downloaded piece in it may be the command (that is a hit of its own) or only a value,
+        as the version in `bash -c "docker pull app:$V"`. The shell cannot tell a value from a command either."""
+        before = len(self.hits)
+        out = self.read(text, self.place(at), "sh", True, stdin, depth + 1)
+        if "\ue000" in text and len(self.hits) == before:
+            self.hit(AS_COMMAND, self.sources(text), at, "part", "medium")
+        return out
+
+    def run_program(self, text: str, src: Tuple[Source, ...], at: int) -> None:
+        """The same for a program in another language: run where a statement can stand, or if the program runs strings."""
+        rest = _MARK.sub("", text)
+        if _MARK_STATEMENT.search(text) or _RUNS_STRINGS.search(rest):
+            self.hit(PIPED, src, at, "interpreter")
+        else:
+            self.hit(AS_COMMAND, src, at, "part", "medium")
 
     def name_of(self, f: Field) -> str:
         """The program a word calls: "/usr/bin/curl", \\curl, c"ur"l, $CURL and /???/c?rl are all curl."""
@@ -1178,8 +1209,8 @@ class Flow:
                 for j, x in enumerate(texts)) and name in ("make", "gmake", "awk", "gawk", "mawk"):
             src = join(data, *[(o.src if o else f.src) for f in args for o in (self.file(f.text),)])
             self.hit(PIPED, src, at, "interpreter")
-        if name in ("at", "batch") and self.mode == "sh" and stdin and stdin.text and not data:
-            return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
+        if name in ("at", "batch") and self.mode == "sh" and known(stdin):
+            return self.run_text(stdin.text, at, None, depth)
         if name == "find" and self.tainted and "{}" in texts:       # find /tmp -name x -exec bash {} \;
             wanted = next((texts[j + 1] for j, x in enumerate(texts) if x in ("-name", "-iname") and j + 1 < len(texts)), "*")
             for path in self.first(list(self.tainted), 2000):
@@ -1197,26 +1228,30 @@ class Flow:
         if name == "ssh":           # ssh [options] host command...: the words are run by the shell on the other side
             j = 0
             while j < len(args) and texts[j].startswith("-"):
-                j += 2 if re.fullmatch(r"-[bcDEeFIiJLlmOopQRSWw]", texts[j]) else 1
-            if j + 1 < len(args) and args[j + 1].src and texts[j + 1].startswith("\ue000"):
-                self.hit(AS_COMMAND, args[j + 1].src, at, "other computer")
+                j += 2 if re.fullmatch(r"-\w*[bcDEeFIiJLlmOopQRSWw]", texts[j]) else 1
+            if j + 1 < len(args):
+                return self.run_text(" ".join(texts[j + 1:]), at, stdin, depth)
+            if stdin and known(stdin):
+                return self.run_text(stdin.text, at, None, depth)
+            if data:
+                self.hit(PIPED, data, at, "other computer")
+            return Out(None, data)
         if name in HOSTS:
             for j, f in enumerate(args):
                 inner = self.name_of(f)
                 if inner in SHELLS or inner in DOWNLOADERS and j + 1 < len(args) or inner == "python" or inner in SCRIPTING:
                     return self.call(args[j:], stdin, at, depth + 1)
-                if name in ("su", "runuser", "flock", "script") and f.text == "-c" and j + 1 < len(args) or name == "ssh" and " " in f.text:
-                    code = args[j + 1] if f.text == "-c" else f
-                    return self.read(code.text, self.place(at), "sh", True, stdin, depth + 1)
-            if data and name in ("at", "batch", "expect", "ssh", "parallel"):
-                self.hit(PIPED, data, at, "other computer" if name == "ssh" else "interpreter")
+                if name in ("su", "runuser", "flock", "script") and f.text == "-c" and j + 1 < len(args):
+                    return self.run_text(args[j + 1].text, at, stdin, depth)
+            if data and name in ("at", "batch", "expect", "parallel"):
+                self.hit(PIPED, data, at, "interpreter")
         content = self.file(fields[0].text)
         if content is not None and ("/" in fields[0].text or self.mode != "sh"):
+            if known(content) and _MARK.sub("", content.text).strip():
+                return self.run_text(content.text, at, stdin, depth)
             if content.src:
                 self.hit(SAVED, content.src, at, "file started")
                 return Out(None, content.src)
-            if content.text:
-                return self.read(content.text, self.place(at), "sh", True, stdin, depth + 1)
         for j, f in enumerate(args):        # retry 3 curl ..., with_backoff curl ...
             if j < 6 and self.name_of(f) in ("curl", "wget") and any("://" in x for x in texts[j + 1:]) and f.text == self.name_of(f):
                 return self.call(args[j:], stdin, at, depth + 1)
@@ -1385,15 +1420,13 @@ class Flow:
                 return Out(None)
             for k, f in enumerate(rest[:10]):
                 self.vars[str(k)] = Out(f.text, f.src) if k else self.vars.get("0", Out("bash"))
-            return self.read(rest[0].text, self.place(at), "sh", True, stdin, depth + 1)
+            return self.run_text(rest[0].text, at, stdin, depth)
         if rest and not from_input and not (rest[0].text in _STDIN_FILES):
             return self.run_file(rest[0], stdin, at, depth)
+        if known(stdin) and _MARK.sub("", stdin.text).strip():
+            return self.run_text(stdin.text, at, None, depth)
         if data:
-            rule, how = {"here": (SUBSTITUTED, "shell"), "file": (SAVED, "shell")}.get(
-                stdin.how, (PIPED, "shell"))
-            self.hit(rule, data, at, how)
-        elif stdin and stdin.text:
-            return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
+            self.hit({"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED), data, at, "shell")
         return Out(None, data)
 
     def run_file(self, f: Field, stdin: Optional[Out], at: int, depth: int, shell: bool = True) -> Out:
@@ -1402,10 +1435,13 @@ class Flow:
             self.hit(SUBSTITUTED, f.src, at, "file run")
             return Out(None, f.src)
         o = self.file(f.text)
-        if o and o.src:
+        if known(o) and _MARK.sub("", o.text).strip():
+            if shell:
+                return self.run_text(o.text, at, stdin, depth)
+            if o.src:
+                self.run_program(o.text, o.src, at)
+        elif o and o.src:
             self.hit(SAVED, o.src, at, "file run")
-        elif o and o.text and shell:
-            return self.read(o.text, self.place(at), "sh", True, stdin, depth + 1)
         elif data:      # a local script reads the download; the script is scanned like every other file
             self.hit(PIPED, data, at, "script input", "medium")
         return Out(None, join(data, o.src if o else ()))
@@ -1428,6 +1464,8 @@ class Flow:
                 if code.src and not _MARK.sub("", code.text).strip("\"' \n;"):
                     self.hit(AS_COMMAND, code.src, at, "program")
                     return Out(None, code.src)
+                if "\ue000" in code.text:
+                    self.run_program(code.text, code.src, at)
                 if data:
                     use = "" if interactive or "i" in cluster and python else python_reads_data(code.text) if python else \
                         "" if not code.text or OTHER_RUNS.search(code.text) else "medium"
@@ -1451,9 +1489,10 @@ class Flow:
             if data and interactive:
                 self.hit(PIPED, data, at, "interpreter")
             return out
-        if data:
-            rule = {"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED)
-            self.hit(rule, data, at, "interpreter")
+        if data and known(stdin) and _MARK.sub("", stdin.text).strip():
+            self.run_program(stdin.text, data, at)
+        elif data:
+            self.hit({"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED), data, at, "interpreter")
         return Out(None, data)
 
     def powershell(self, args: List[Field], stdin: Optional[Out], at: int, depth: int) -> Out:
@@ -1495,7 +1534,10 @@ class Flow:
 
     def c_crontab(self, name, args, stdin, at, depth):
         o = stdin if any(f.text in _STDIN_FILES for f in args) or not args else next((x for x in (self.file(f.text) for f in args) if x), NOTHING)
-        if o.src:
+        if known(o) and o.src:      # "0 3 * * * backup.sh $V": the command stands after the five times
+            for line in o.text.splitlines():
+                self.run_text(_CRON_TIME.sub("", line, 1), at, None, depth)
+        elif o.src:
             self.hit(PIPED, o.src, at, "scheduled")
         return NOTHING
 
@@ -1508,7 +1550,7 @@ class Flow:
             o = stdin if f.text in _STDIN_FILES else Out(None, f.src) if f.file and f.src else self.file(f.text)
             text = None if o is None or o.text is None or text is None else text + o.text
             src = join(src, o.src if o else ())
-        return Out(text if not src else None, src)
+        return Out(text if not src or known(Out(text, src)) else None, src)
 
     def c_tee(self, name, args, stdin, at, depth):
         for f in args:
@@ -1558,10 +1600,10 @@ class Flow:
         return self.run_file(args[0], None, at, depth)
 
     def c_eval(self, name, args, stdin, at, depth):
-        return self.read(" ".join(f.text for f in args), self.place(at), "sh", True, stdin, depth + 1)
+        return self.run_text(" ".join(f.text for f in args), at, stdin, depth)
 
     def c_trap(self, name, args, stdin, at, depth):
-        return self.read(args[0].text, self.place(at), "sh", True, None, depth + 1) if args else NOTHING
+        return self.run_text(args[0].text, at, None, depth) if args else NOTHING
 
     def c_cd(self, name, args, stdin, at, depth):
         to = next((f.text for f in args if not f.text.startswith("-")), "$HOME")
@@ -1763,6 +1805,7 @@ _COMMAND_START = (r"(?:[ \t>]*(?:[$%#][ \t]+)?(?:\#[^\n]*|(?:" + "|".join(sorted
     r")(?=[ \t;]|$)|[A-Z][a-z]+-[A-Z][A-Za-z]+(?=[ \t]|$)|&[ \t]+[.$(\"']|\.{1,2}\\[\w.\\-]+|\.(?=[ \t]+[/~.$])|[{}()](?=[ \t]|$|[ \t]*>)|\}[^\n]*|\w+=|\w+[ \t]*\(\)|[~.$]?/[\w.$/~-]+(?=[ \t]|$)|\$[\w{(]|[|&]{1,2}[ \t])[^\n]*)")
 _COMMAND_LINES = re.compile(r"(?m)^" + _COMMAND_START + r"(?:\n[ \t]*(?=\n)|\n" + _COMMAND_START + r"|(?<=\\)\n[^\n]*)*")
 _ONE_COMMAND = re.compile(_COMMAND_START)
+_CRON_TIME = re.compile(r"\s*(?:@\w+|(?:\S+\s+){4}\S+)\s+")
 _OTHER_LANGUAGE = re.compile(r"(?i)[ \t]*\{?\.?(?:js|javascript|jsx|mjs|cjs|ts|typescript|tsx|json[c5l]?|py|python3?|ya?ml|go|golang|rust|rs|java|kotlin|kt|swift|"
                              r"rb|ruby|php|c|cpp|c\+\+|cc|h|hpp|cs|csharp|sql|html?|css|scss|xml|svg|toml|ini|diff|patch|lua|r|scala|dart|elixir|haskell|"
                              r"clojure|lisp|scheme|perl|pl|graphql|proto|protobuf|hcl|terraform|tf|vue|svelte|md|markdown|mermaid|csv|regex|yara|solidity)\b(?!-?session)")

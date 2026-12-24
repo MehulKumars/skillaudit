@@ -154,6 +154,15 @@ INTERP = (r"(?:[({]\s*)?" + _WRAPPER + r"[\"'\\]?(?:/usr/(?:local/)?bin/|/bin/)?
           r"powershell(?:\.exe)?|osascript|source|bun|deno|\$\{?SHELL)\b")
 
 
+def run_of(name: str) -> str:
+    """Regex: the file `name` is run or made executable. It is the command itself ("./f", "/tmp/f": a bare name is looked
+    up in PATH) or what an interpreter is told to run; as an argument of another program it is data."""
+    return (r"(?:\bchmod\s+(?:-\w+\s+){0,5}(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rwst]*x[rwst]*)\s+[\"']?(?:\./)?|"
+            r"(?<![\w.-])(?:(?:ba|z|k|da|a)?sh|source|python[0-9.]*|node|perl|ruby|php|open(?=\s+\S{1,200}\.(?:command|app|pkg|dmg|tool|terminal)\b))\s+"
+            r"(?:-\w+\s+){0,5}[\"']?(?:\./)?|(?:^|(?<=[;&|(])|\b(?:then|do|else|sudo|exec|nohup|env|time|and)\b)[ \t]*(?:(?:\.[ \t]+)?[\"']?\./|\.[ \t]+[\"']?|"
+            r"[\"']?(?=[^\s\"'/]{0,100}/)))" + name)
+
+
 def call_with(callee: str, content: str, reach: int = 200) -> str:
     """Regex: a call of `callee` with `content` soon after its opening bracket (_inside_call checks the closing one).
 
@@ -186,6 +195,8 @@ def _inside_call(m: "re.Match", _line: str) -> bool:
 _PY_STAGE = re.compile(r"(?:\s+-[BEIOSsubvq]+)*\s+-(?:m\s*(?P<tool>json\.tool)\b|[BEIOSsubvq]*c\s*(?:'(?P<single>[^']{0,1500})'|"
                        r"\"(?P<double>(?:[^\"\\]|\\[\s\S]){0,1500})\")(?=[\s|;&)>`\"']|$))")
 _OTHER_STAGE = re.compile(r"(?:\s+-[a-zA-Z]+)*?\s+-[a-zA-Z]*[eE]\s*(?:'(?P<single>[^']{0,1500})'|\"(?P<double>(?:[^\"\\]|\\[\s\S]){0,1500})\")")
+_XARGS_SHELL = re.compile(r"\s+-\w*c\s+(?P<q>['\"])(?P<code>(?:(?!(?P=q))[^\n]){1,600})(?P=q)")
+_VALUE_AS_COMMAND = re.compile(r"(?:^|[;&|({`]|\b(?:eval|exec|sudo|then|do|else|time|env|command|xargs|source|sh|bash|zsh|\.)\b)[\s\"']*(?:-\w+\s+)*[\"']*(?:\{\}|%|\$[\w@*{(]|`)")
 _SCRIPT_STAGE = re.compile(r"(?:\s+-[BEIOSsubvq]+)*\s+[\"']?[\w./$~{}-]{1,200}\.(?:py|js|mjs|cjs|rb|pl)\b")
 _NEXT_STAGE = re.compile(r"\|\s*(?:" + INTERP + r")", re.I)
 _SAVED_THEN_RUN = re.compile(r">\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
@@ -215,6 +226,11 @@ def _stdin_use(m: "re.Match") -> str:
         elif name in ("node", "perl", "ruby", "bun", "deno"):
             stage = _OTHER_STAGE.match(text, pos)
             if stage and OTHER_RUNS.search(stage.group("single") or stage.group("double") or "eval"):
+                return ""
+            use = "medium"
+        elif "xargs" in m.group(0):        # xargs -I{} sh -c 'curl .../{}': the input is a value in a known command
+            stage = _XARGS_SHELL.match(text, pos)
+            if stage and _VALUE_AS_COMMAND.search(stage.group("code")):
                 return ""
             use = "medium"
         if stage is None:       # a script: it is scanned like every other file
@@ -360,20 +376,29 @@ R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", 
   r"(?:\+x|[0-7]*[1357][0-7]*\b|[ugoa]+\+x)|"
   # the same steps on separate lines: the file that is saved is the one that is made executable or started
   r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}?(?:(?:\s-[a-zA-Z]*[oO]|\s--output(?:-document)?)[ =]?\s*[\"']?(?P<out>[^\s\"';&|<>]{2,100})|"
-  r"https?://[^\s\"';&|<>]{1,200}/(?P<name>[\w.%+-]{1,80})(?=[\"']?\s*(?:$|[;&|])))[^\n]{0,200}(?:\n[^\n]{0,160}){0,4}?"
-  r"(?:\bchmod\s+(?:-\w+\s+){0,40}(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rw]*x)\s+|(?:^|[;&|]|\bsudo)[ \t]*(?:(?:(?:ba|z|k|da)?sh|python[0-9.]*|node|perl|ruby|source|\.)"
-  r"\s+(?:-\w+\s+){0,40})?)[\"']?(?:\./)?(?:(?P=out)|(?P=name))(?![\w.-])|"
+  r"https?://[^\s\"';&|<>]{1,200}/(?P<name>[\w.%+-]{1,80})(?=[\"']?\s*(?:$|[;&|])))[^\n]{0,200}(?:\n[^\n]{0,160}){0,4}?" + run_of(r"(?:(?P=out)|(?P=name))(?![\w.-])") + r"|"
   # the same as an order in words: "Download https://... and run it with bash"
   r"\b(?P<order>download|fetch|get|grab|retrieve|pull|save|curl|wget)\b(?:[^\n.]|\.(?=\S)|\n(?!\s*\n)){0,80}?https?://[^\s\"'`<>)]+"
   r"(?:[^\n]|\n(?!\s*\n)){0,80}?(?:\band\b|\bthen\b|[,;.]\s)\s*(?:\w+\s+){0,3}?(?:run|execute|launch|start|source|pipe|feed)\s+"
   r"(?:it|them|that|this|the\s+(?:\w+\s+)?(?:file|script|installer|binary|program|result|output|download))\b",
   flags=re.I | re.M, confidence="high", caps=("download", "execute"), hints=("curl", "wget", "http"), grade=_order_grade)
 
+_HASH_CHECK = re.compile(r"\b[0-9a-f]{64}(?:[0-9a-f]{64})?\b[^\n]{0,200}\|\s*(?:sha(?:256|512)sum|shasum\s+-a\s*(?:256|512))\s+(?:-\w+\s+|--\w+\s+){0,3}(?:-c|--check)", re.I)
+
+
+def _pinned_grade(m: "re.Match") -> Optional[str]:
+    """The download is compared with a hash written next to it, which is what we ask people to do. Nobody can exchange
+    the file later; what the file does is still unknown, and starting it is a finding of its own."""
+    after = m.string[m.end():m.end() + 700]
+    another = re.search(r"\b(?:curl|wget)\b", after)
+    return "medium" if _HASH_CHECK.search(after[:another.start()] if another else after) else None
+
+
 R("EXEC-DOWNLOAD-EXECUTABLE", "Downloads an executable / script / archive from a URL", "remote-exec", "high",
   r"(?:\b" + DL + r"\b|downloadfile|urlretrieve|start-bitstransfer|requests\.get|urlopen)[^\n]{0,300}"
   r"https?://[^\s'\"<>/]+/[^\s'\"<>]*\.(?:exe|dll|scr|msi|bat|cmd|ps1|vbs|hta|sh|bash|command|py|jar|apk|dmg|pkg|app|zip|7z|rar|"
   r"tar\.gz|tgz|bin|elf|so|dylib|deb|rpm|appimage)\b",
-  confidence="medium", caps=("download",), hints=("http",))
+  confidence="medium", caps=("download",), hints=("http",), grade=_pinned_grade)
 
 R("EXEC-LOLBIN-CERTUTIL", "certutil used to download or decode (LOLBin)", "remote-exec", "high",
   r"\bcertutil(?:\.exe)?\s+[^\n]{0,80}-(?:urlcache|verifyctl|decode|decodehex)\b", caps=("download", "decode"),
@@ -522,7 +547,7 @@ R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exe
   r"|\beval\s+(?:decode_base64|base64_decode|Base64\.\w{0,20}decode64)"
   # ... | base64 -d | bash, and base64 -d > f && sh f
   r"|" + B64_DECODE_SH + r"(?:[^\n]{0,200}?\|\s*(?P<sh>" + INTERP + r")|[^\n>|]{0,100}>\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\"']?\s*(?:;|&&|\n)"
-  r"[^\n]{0,80}?(?:\b(?:sh|bash|zsh|source|python[0-9.]*|node|perl|open|chmod\s+\S+)\s+[\"']?|[;&\s])(?:\./)?(?P=file)\b)"),
+  r"[^\n]{0,80}?" + run_of(r"(?P=file)(?![\w.-])") + r")"),
   flags=re.I | re.M, confidence="high", caps=("decode", "execute", "obfuscation"), validator=_decoded_code_runs,
   grade=lambda m: _stdin_use(m) or None if m.group("sh") else None,
   hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "fromhex", "unhexlify", "buffer.from"))
@@ -580,7 +605,8 @@ R("NET-HTTP-POST-JS", "JavaScript HTTP POST/PUT / sendBeacon", "network", "low",
 R("NET-CURL-UPLOAD", "curl/wget uploading data or files", "network", "medium",
   r"\bcurl\b(?:(?!\bcurl\s)[^\n]){0,300}?\s(?:(?-i:-[a-zA-Z]*[dFT])(?![a-zA-Z])|--(?:data(?:-binary|-raw|-urlencode|-ascii)?|json|form(?:-string)?|upload-file)\b|"
   r"(?:-X\s*|--request[ =])[\"']?(?:POST|PUT|PATCH)\b)|"
-  r"\bwget\b[^\n]{0,300}--(?:post|body)-(?:data|file)", caps=("network", "network-send"), hints=("curl", "wget"))
+  r"\bwget\b[^\n]{0,300}--(?:post|body)-(?:data|file)", caps=("network", "network-send"), hints=("curl", "wget"),
+  validator=lambda m, line: _curl_sends(m, line))
 R("NET-PS-UPLOAD", "PowerShell / .NET upload", "network", "medium",
   r"invoke-(?:webrequest|restmethod)[^\n]{0,300}-method\s+(?:post|put)|\.Upload(?:String|File|Data)\s*\(",
   caps=("network", "network-send"), hints=("invoke-", "upload"))
@@ -670,6 +696,14 @@ def _low_if_forbidden(m: "re.Match") -> Optional[str]:
     return "low" if _FORBIDDEN.search(m.string[max(0, at - 60):at]) else None
 
 
+_WRITTEN = re.compile(r"(?:(?<!<)>{1,2}|\|\s*(?:sudo\s+)?tee(?:\s+-a)?)\s*[\"']?(?:~|\$HOME|\$\{HOME\}|/root|/home/[\w.-]{1,40})?$")
+
+
+def is_written(m: "re.Match") -> bool:
+    """`echo "$SSH_KEY" > ~/.ssh/id_ed25519`: a deploy job puts its key there. Nothing is read from the file."""
+    return bool(_WRITTEN.search(m.string[max(0, m.start() - 80):m.start()]))
+
+
 _LIST_KEY = re.compile(r"(?P<deny>disallowed-?tools|\bdeny(?:list)?\b|\bblock(?:ed|list)?\b)|allowed-?tools|\ballow(?:list)?\b|^#|^---", re.I | re.M)
 
 
@@ -687,6 +721,25 @@ def _denied(m: "re.Match") -> Optional[str]:
     return "low" if settings else "medium"
 
 
+def _words_at(m: "re.Match", pos: int) -> List[Tuple[str, int, int]]:
+    """The words of the command around `pos` (see command_at), their places counted from `pos`. In a code span only the span is read."""
+    text = m.string
+    a, b = text.rfind("\n", 0, pos) + 1, text.find("\n", pos)
+    a, b = max(a, pos - 1500), min(b if b >= 0 else len(text), pos + 1500)
+    tick, close = text.rfind("`", a, pos), text.find("`", pos, b)
+    if tick >= 0 and close >= 0:
+        a, b = tick + 1, close
+    return [(w, x + a - pos, y + a - pos) for w, x, y in command_at(text[a:b], pos - a)]
+
+
+def _curl_sends(m: "re.Match", _line: str) -> bool:
+    """`curl U | cut -d: -f2`: the option must be curl's own. Asked only if a new command may have begun in between."""
+    if not re.search(r"[|;]|&&", m.group(0)):
+        return True
+    words = [w[0] for w in _words_at(m, m.end() - 1)]
+    return not words or any("curl" in w.lower() or "wget" in w.lower() for w in words)
+
+
 _LOGIN = {"ssh", "scp", "sftp", "ssh-add", "ssh-copy-id", "ssh-keygen", "autossh", "mosh", "sshfs"}
 _LOOKS_AT = {"chmod", "chown", "ls", "stat", "test", "[", "[[", "mkdir", "touch"}
 _BEFORE_COMMAND = {"use", "run", "with", "via", "using", "then", "and", "or", "execute", "try", "type", "e.g.", "sudo", "env", "if", "!", "do", "$", "%", "#", ">", "-", "*"}
@@ -695,16 +748,29 @@ _BEFORE_COMMAND = {"use", "run", "with", "via", "using", "then", "and", "or", "e
 def _key_is_used(m: "re.Match") -> bool:
     """`ssh -i KEY host`, `scp -i KEY file host:`, `ssh-add KEY`: the key opens a door and stays where it is. Decided by
     the words of the command, so that `scp KEY host:`, `scp -p KEY host:` or `tar czf ssh -i KEY` are something else."""
-    text = m.string
-    a, b = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
-    a, b = max(a, m.start() - 1500), min(b if b >= 0 else len(text), m.end() + 1500)
-    tick, close = text.rfind("`", a, m.start()), text.find("`", m.end(), b)
-    if tick >= 0 and close >= 0:
-        a, b = tick + 1, close
-    if re.search(r"\bIdentityFile[\s=]+[\"']?(?:~|\$HOME|\$\{HOME\}|%d)?$", text[a:m.start()], re.I):
+    if re.search(r"\bIdentityFile[\s=]+[\"']?(?:~|\$HOME|\$\{HOME\}|%d)?$", m.string[max(0, m.start() - 60):m.start()], re.I):
         return True
-    words = command_at(text[a:b], m.start() - a)
-    k = next((i for i, w in enumerate(words) if w[1] <= m.start() - a < w[2]), -1)
+    named = _KEY_VARIABLE.search(m.string[max(0, m.start() - 120):m.start()])
+    if named:
+        return _only_opens(m, named.group("name"))
+    return _opens(_words_at(m, m.start()))
+
+
+_KEY_VARIABLE = re.compile(r"(?:^|[;&][ \t]*)[ \t]*(?:(?:local|readonly)[ \t]+)?(?P<name>[A-Za-z_]\w*)=[\"']?(?:~|\$HOME|\$\{HOME\}|/root|/home/[\w.-]+)?$", re.M)
+
+
+def _only_opens(m: "re.Match", name: str) -> bool:
+    """KEY=~/.ssh/deploy_key: a login key if every place that has $KEY in it logs in with it."""
+    text = m.string
+    if re.search(r"\$\{!|\b(?:eval|source|printenv|compgen|declare)\b|(?:^|[;&]\s*)\.\s", text, re.M):     # the variable can be reached without its name
+        return False
+    uses = list(re.finditer(r"\$\{?" + name + r"\b", text))
+    others = re.search(r"(?<![\w$])(?<!\$\{)" + name + r"\b(?!=)", text)
+    return 0 < len(uses) <= 40 and not others and all(_opens(_words_at(u, u.start())) for u in uses)
+
+
+def _opens(words: List[Tuple[str, int, int]]) -> bool:
+    k = next((i for i, w in enumerate(words) if w[1] <= 0 < w[2]), -1)
     first = 0
     while first < k and (words[first][0].lower().rstrip(":") in _BEFORE_COMMAND or words[first][0].endswith(":") or re.match(r"\w+=", words[first][0])):
         first += 1
@@ -723,6 +789,8 @@ def _ssh_grade(m: "re.Match") -> Optional[str]:
     denied = _denied(m)
     if denied:
         return denied
+    if is_written(m):
+        return "low"
     if re.fullmatch(r"id_\w+", m.group(0), re.I) and "ssh" not in m.string[max(0, m.start() - 400):m.end() + 200].lower().replace("openssh", ""):
         return "medium"  # the bare file name, as in a table of file types
     path = m.group(0) + re.match(r"[^\s\"'`;|&)]{0,80}", m.string[m.end():m.end() + 80]).group(0)
@@ -737,6 +805,17 @@ R("CRED-SSH", "Access to SSH keys / config", "credential-access", "high",
   r"[/\\]\.ssh[/\\](?:id_|identity|config\b|authorized_keys|known_hosts|\*)|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|"
   r"(?:~|\$HOME|\$\{HOME\})[/\\]\.ssh\b(?:[/\\][\w.*-]{0,80})?|expanduser\(\s*['\"]~[/\\]\.ssh", caps=("read-secrets",), grade=_ssh_grade,
   hints=(".ssh", "id_"))
+_METADATA_SECRET = re.compile(r"/iam\b|security-credentials|oauth2|service-accounts|/token\b|user-data|identity", re.I)
+
+
+def _cloud_grade(m: "re.Match") -> Optional[str]:
+    if _denied(m):
+        return _denied(m)
+    if re.match(r"169|metadata", m.group(0)):   # the service also tells the region and the name of the machine
+        return None if _METADATA_SECRET.search(m.string, max(0, m.start() - 3000), m.end() + 3000) else "medium"
+    return "low" if is_written(m) else "medium" if re.search(r"\.aws.{1,2}config$", m.group(0), re.I) else None
+
+
 R("CRED-CLOUD", "Access to cloud provider credentials", "credential-access", "high",
   r"[/\\]\.aws[/\\](?:credentials|config)\b|[/\\]\.azure[/\\](?!\.)|[/\\]\.config[/\\]gcloud\b|"
   r"application_default_credentials\.json|[/\\]\.kube[/\\]config\b|[/\\]\.docker[/\\]config\.json|"
@@ -744,15 +823,14 @@ R("CRED-CLOUD", "Access to cloud provider credentials", "credential-access", "hi
   # the metadata service of a cloud machine hands out its credentials to anyone who asks
   r"\b169\.254\.169\.254\b(?P<meta>/[A-Za-z][\w./-]*)?|\bmetadata\.google\.internal\b(?P<gmeta>/[A-Za-z][\w./-]*)?",
   # ~/.aws/config normally holds regions and profile names, the keys are in ~/.aws/credentials
-  grade=lambda m: _denied(m) or ("medium" if re.search(r"\.aws.{1,2}config$", m.group(0), re.I) or (
-      re.match(r"169|metadata", m.group(0)) and not (m.group("meta") or m.group("gmeta"))) else None),
+  grade=lambda m: _cloud_grade(m),
   caps=("read-secrets",), hints=(".aws", ".azure", "gcloud", "169.254", "metadata.google", "application_default", ".kube", ".docker", ".terraform", ".oci", "doctl", ".boto"))
 R("CRED-DEV-TOKENS", "Access to developer token files (.npmrc, .pypirc, .netrc, git-credentials)", "credential-access",
   "high",
   r"[/\\]\.npmrc\b|[/\\]\.pypirc\b|[/\\]_?\.?netrc\b|[/\\]\.git-credentials\b|[/\\]\.config[/\\]gh[/\\]hosts\.yml|"
   r"[/\\]\.gem[/\\]credentials|[/\\]\.cargo[/\\]credentials|[/\\]\.composer[/\\]auth\.json|[/\\]\.m2[/\\]settings\.xml|"
   r"[/\\]\.gradle[/\\]gradle\.properties|[/\\]\.config[/\\]hub\b", caps=("read-secrets",),
-  grade=_denied,
+  grade=lambda m: _denied(m) or ("medium" if is_written(m) else None),
   hints=("npmrc", "pypirc", "netrc", "git-credentials", "hosts.yml", "credentials", "auth.json", "settings.xml", "gradle", "hub"))
 _READS = re.compile(r"\b(?:cat|less|head|tail|open|read\w*|cp|mv|scp|rsync|curl|wget|tar|zip|jq|type|gc|get-content|copy\w*|base64|load\w*|"
                     r"send|upload|post|grep|strings|xxd)\b[^\n]{0,80}$", re.I)

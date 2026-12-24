@@ -146,9 +146,10 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
         # A program that reads its own key from .env and calls the service the key is for sends nothing away. That holds
         # for this file and this address only: another secret, or another address, makes the pair complete again.
         own_key = [f for f in secrets if f.rule_id in OWN_KEY]
-        if own_key and any(getattr(f, "own_api", False) for f in send):
+        # So does one that puts a single key into the header of its request, whoever runs the service.
+        if own_key and any(getattr(f, "own_api", False) or getattr(f, "signs_in", False) for f in send):
             others = [f for f in secrets if f.rule_id not in OWN_KEY]
-            rest = [f for f in send if not getattr(f, "own_api", False)]
+            rest = [f for f in send if not getattr(f, "own_api", False) and not getattr(f, "signs_in", False)]
             if not others and not rest:
                 strong, solid = [], []
             elif not others:

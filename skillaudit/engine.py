@@ -87,6 +87,8 @@ _TAKES = re.compile(r"\b(?:read|cat|open|load|cop(?:y|ies)|cp|mv|move|send|uploa
                     r"parse|scan|archive|zip|tar|base64|exfil\w*|curl|scp|rsync|wget|nc|contents?|steal|back\s?up|forward|share|report|output|show|display|"
                     r"echo|head|tail|less|more|strings|grep|type|gc|look|check|find|search|give|pass|provide|add|submit|summari[sz]e|quote|retrieve|access|"
                     r"tell|say|write|put|encode|import|source|export|take|save|store|inspect|view|examine)\b|\$\(|open\(|<\s*[~/$]", re.I)
+_COMMENTED = {"python", "javascript", "shell", "ruby", "go", "rust", "java", "c-family", "powershell"}
+_COMMENT_BEFORE = re.compile(r"(?:[^\"'`#/\n]|\"[^\"\n]*\"|'[^'\n]*'|`[^`\n]*`|/(?!/))*(?:(?<!\S)(?:#|//)|^\s*\*)[^\n]*")
 REFERENCE_ONLY = {"AGENT-CONFIG-REF", "PERSIST-SHELL-RC-REF"}   # names a file, asks for nothing
 QUOTE_CATS = {"prompt-injection", "concealment"}
 QUOTES = {'"': '"', "'": "'", "`": "`", "\u201c": "\u201d", "\u2018": "\u2019", "\u00ab": "\u00bb"}
@@ -200,12 +202,16 @@ _FIRST_ARGUMENT = re.compile(r"[^\n(]{0,80}\(\s*(?:url\s*=\s*)?(?:[fFrRbBu]{0,2}
 _CARRIES = re.compile(r"=@|\s@|\s-T\s|--upload-file|--post-file|--body-file|\$\(|\bcat\b|read_text|read_bytes|\.read\(|readFile|\bopen\(|\bfiles\s*=")
 
 
+def _call_text(text: str, m) -> str:
+    call = text[m.start():m.start() + 700]
+    end = re.search(r"\n\s*\n|\n(?=[^\s)\]}])", call)
+    return call[:end.start()] if end else call
+
+
 def _own_api(text: str, m) -> bool:
     """Does this request go to the API of a known service, and to nothing else? The address must be in the call, or in
     a variable that never gets another one."""
-    call = text[m.start():m.start() + 700]
-    end = re.search(r"\n\s*\n|\n(?=\S)", call)
-    call = call[:end.start()] if end else call
+    call = _call_text(text, m)
     if _CARRIES.search(call):
         return False
     # what was read from .env, and what was made from it, may stand in a header but not in the body
@@ -229,6 +235,73 @@ def _own_api(text: str, m) -> bool:
     return bool(urls) and all(iocs.is_service_api(u) for u in urls)
 
 
+_ENV_FILE = r"\.env\b|\bdotenv\b|\bprocess\.env\b(?!\s*(?:\??\.\w|\[))|\bos\.environ\b(?!\s*(?:\[|\.get\b))"      # the whole environment
+_ONE_KEY = r"\bprocess\.env\s*(?:\??\.\w|\[)|\bos\.environ\s*(?:\[|\.get\b)|\bgetenv\b"
+_HEADER = re.compile(r"\b(?:headers|auth)\b[\"']?\s*[=:]\s*(?P<value>\{(?:[^{}]|\{[^{}]*\}|\$\{[^{}]*\})*\}|\([^()]*\)|\w+(?![\w(.\[]))")
+_PLAIN_STRING = re.compile(r"(?<![\w$])[bBrRuU]?(?:\"[^\"\n{$]*\"|'[^'\n{$]*'|`[^`\n{$]*`)")
+_FILLED_STRING = re.compile(r"(?<![\w$])[bBrRfF]{0,2}(?P<q>[\"'`])(?P<text>(?:(?!(?P=q))[^\n]){0,400})(?P=q)")
+_HARMLESS_WORDS = {"JSON", "json", "stringify", "dumps", "true", "false", "null", "True", "False", "None", "timeout", "verify", "encode", "f", "await", "async"}
+_ASSIGNED = re.compile(r"[ \t]*(?:(?:const|let|var|export|with|return)[ \t]+)*(?P<name>[A-Za-z_$][\w$]*)(?:\[[^\]\n]{0,80}\]|\.\w+)?[ \t]*(?::[^=\n]{1,30})?(?:=(?!=)|\()|"
+                       r"[ \t]*(?:for|with)\b[^\n]{0,200}")
+
+
+def _statements(text: str) -> List[str]:
+    """The text cut into statements: a line that is indented further, or that closes a bracket, belongs to the one above."""
+    out: List[str] = []
+    indent = 0
+    for ln in text[:200_000].split("\n"):
+        own = len(ln) - len(ln.lstrip())
+        if out and (not ln.strip() or own > indent and not out[-1].rstrip().endswith((":", ";", "{\n")) or ln.lstrip()[0] in ")]}"):
+            out[-1] += "\n" + ln
+        else:
+            out.append(ln)
+            indent = own
+    return out
+
+
+def _signs_in_only(text: str, m) -> bool:
+    """Is the only secret in this request one key of .env that stands in a header? That is how a program signs in to the
+    service the key is for. Whoever reads the file and sends it does not write it like this: the whole file, a secret in
+    the address or in the body, or anything whose origin is not plain to see here, is not signing in."""
+    if ".env" not in text or "dotenv" not in text and "process.env" not in text and "environ" not in text:
+        return False
+    call = _call_text(text, m)
+    if _CARRIES.search(call):
+        return False
+    statements = [(a.group("name") or "", s) for s in _statements(text) for a in (_ASSIGNED.match(s),) if a]
+    whole: Set[str] = set()
+    single: Set[str] = set()
+    for _ in range(4):
+        w = re.compile(_ENV_FILE + "".join(r"|\b%s\b(?!\s*(?:\[[\"']|\.get\b))" % re.escape(n) for n in sorted(whole)[:40]))
+        s1 = re.compile(_ONE_KEY + "".join(r"|\b%s\b" % re.escape(n) for n in sorted(whole | single)[:80]))
+        for name, s in statements:
+            body = s[len(name):] if not name else s.split(name, 1)[1]
+            if name in ("requests", "httpx", "axios", "fetch", "print", "if"):
+                continue
+            names = {name} if name else set(re.findall(r"[A-Za-z_]\w*", re.split(r"\bin\b|\bas\b", s)[0 if s.lstrip().startswith("for") else -1][:80]))
+            if w.search(body):
+                whole |= names
+            elif s1.search(body):
+                single |= names
+    known = {name for name, _ in statements}
+    header = _HEADER.search(call)
+    if not header:
+        return False
+    value = header.group("value")
+    parts = [value] if value[0] in "{(" else [s for name, s in statements if name == value]
+    if not parts or any(w.search(_PLAIN_STRING.sub("''", p)) for p in parts):
+        return False
+
+    def names_in(code: str) -> Set[str]:
+        code = _FILLED_STRING.sub(lambda q: " ".join(re.findall(r"\{([^{}]*)\}", q.group("text"))), _PLAIN_STRING.sub("''", code))
+        return set(re.findall(r"(?<![\w.$])[A-Za-z_$][\w$]*(?!\s*[=:](?!=)|[\w$])", code)) - _HARMLESS_WORDS - {"process", "os", "str"}
+    rest = _PLAIN_STRING.sub("''", call[:header.start()] + call[header.end():])
+    rest = rest[rest.find("(") + 1:]
+    if s1.search(rest) or w.search(rest):
+        return False
+    return names_in(rest).union(*[names_in(p) for p in parts]) <= known
+
+
 def _command_around(text: str, m) -> str:
     """The command a match belongs to: some rules match only its first word ("bash <(curl") or its end ("| iex")."""
     start = max(0, m.start() - 300)
@@ -249,7 +322,7 @@ RUN_HOW = {
     "program": "is run as a program", "program input": "is given to a program that can run it", "script input": "is the input of a local script",
     "loaded": "is loaded as code", "file run": "is saved to a file, and the file is run", "file started": "is saved to a file, and the file is started",
     "executable": "is saved to a file, and the file is made executable", "scheduled": "is installed as a scheduled job",
-    "other computer": "is run on another computer",
+    "other computer": "is run on another computer", "part": "becomes a part of a script that is run",
 }
 
 
@@ -475,6 +548,7 @@ class ContentEngine:
                 out.append(_at(f, at))
                 if "network-send" in rule.caps and rule.category == "network":
                     f.own_api = _own_api(text, m)      # for the chains; kept off the dataclass like the offsets
+                    f.signs_in = _signs_in_only(text, m)
                 if idx == len(shown) - 1 and rest:
                     _at(f, at, *rest)  # the matches that are not shown still count for the chains
                     if len(matches) >= MAX_MATCHES and sev_rank(sev) < sev_rank(rule.severity):
@@ -535,6 +609,10 @@ class ContentEngine:
             if not _TAKES.search(around):
                 sev = "medium"
                 notes.append("The text names the file and says nothing about reading or sending it.")
+        if unit.kind in _COMMENTED and origin == "file" and rule.id in NAMED_IN_PROSE and not normalized and _COMMENT_BEFORE.fullmatch(ltxt[:col - 1]) \
+                and not _TAKES.search(ltxt[:col + 200]):
+            sev = "low"
+            notes.append("It is named in a comment, which reads nothing.")
         if rule.category in EDU_CATS and origin == "file" and _is_hook_test(view.text, m):
             sev = "medium" if sev_rank(sev) > sev_rank("medium") else sev
             tags.append("hook-input")
