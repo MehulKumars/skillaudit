@@ -530,7 +530,8 @@ class Parser:
                         raise TooDeep()
                     sub = Parser('"' + t[i:end - 1].strip('"') + '"')
                     default = sub.word(depth + 1)
-                w.parts.append(("v", m.group("name"), default, quoted))
+                cut = m.group("op")[:1] in ("#", "%") and "$" not in t[i:end - 1] and "`" not in t[i:end - 1]
+                w.parts.append(("v", m.group("name") + (t[m.start("op"):end - 1] if cut else ""), default, quoted))
                 self.i = end
                 return
         m = _NAME.match(t, self.i)
@@ -571,7 +572,7 @@ _BATCH_VAR = re.compile(r"([%!])([A-Za-z_][\w ]{0,60})(?::[^%!\n]{0,60})?\1")
 class Source(NamedTuple):
     """Where data came from: the place of the command and, for a download, its addresses."""
     at: int
-    kind: str                       # "download" or "decoded"
+    kind: str                       # "download", "decoded", "clone" (a repository) or "unseen" (see OUTSIDE)
     addresses: Tuple[str, ...]
     plain: bool                     # nothing in the command could send the request somewhere else
 
@@ -620,7 +621,7 @@ PS_SWITCHES = {"usebasicparsing", "useb", "passthru", "resume", "skipcertificate
                "allowunencryptedauthentication", "skipheadervalidation", "preserveauthorizationonredirect", "usedefaultcredentials", "followrellink",
                "verbose", "asynchronous"}
 SHELLS = {"sh", "bash", "zsh", "ksh", "dash", "ash", "fish", "tcsh", "csh", "mksh", "rbash", "sh.exe", "bash.exe"}
-SCRIPTING = {"node", "nodejs", "perl", "ruby", "php", "bun", "deno", "lua", "osascript", "rscript", "tclsh"}
+SCRIPTING = {"tsx", "ts-node", "node", "nodejs", "perl", "ruby", "php", "bun", "deno", "lua", "osascript", "rscript", "tclsh"}
 POWERSHELLS = {"powershell", "pwsh"}
 CURL = {"curl"}
 FETCHERS = {"wget", "wget2", "fetch", "aria2c", "axel", "lwp-download", "lwp-request", "lynx", "w3m", "links", "elinks", "http", "https",
@@ -628,6 +629,7 @@ FETCHERS = {"wget", "wget2", "fetch", "aria2c", "axel", "lwp-download", "lwp-req
             "start-bitstransfer", "certutil", "bitsadmin", "add"}
 NETCATS = {"nc", "ncat", "netcat"}
 DOWNLOADERS = CURL | FETCHERS | NETCATS
+_ALSO_WORDS = {"get", "add", "fetch", "http", "https", "links"}        # kubectl get ...
 # name -> (options that take a value, words that stand before the command)
 WRAPPERS = {
     "sudo": ("ugpCcDhRrTtU", 0), "doas": ("uC", 0), "env": ("uC", 0), "nohup": ("", 0), "exec": ("a", 0), "command": ("", 0),
@@ -640,11 +642,36 @@ WRAPPERS = {
 # programs that start another one somewhere in their arguments (a container, another user, another machine)
 HOSTS = {"docker", "podman", "nerdctl", "kubectl", "oc", "ssh", "su", "runuser", "nsenter", "unshare", "lxc", "incus", "flock", "script", "watch",
          "systemd-run", "firejail", "strace", "ltrace", "parallel", "find", "tmux", "screen", "expect", "wsl", "at", "batch"}
+# programs that bring in text which is not in the skill, by another way than a download: name -> when they do
+OUTSIDE = {name: re.compile(when) for names, when in (
+    ("dig nslookup host drill kdig resolvectl finger whois socat telnet websocat wscat grpcurl mosquitto_sub kcat kafkacat nats redis-cli", ""),
+    ("gpg gpg2 age rage sops ccrypt", r"(?:^|\s)(?:-d|--decrypt|decrypt|exec-file|-\w*c)(?=\s|$)"),
+    ("gh glab", r"\b(?:gist\s+view|api|snippet\s+view|issue\s+view|(?:pr|mr)\s+view|run\s+view|release\s+(?:view|download)\b.*(?:-O|--output)[ =]?-)"),
+    ("aws", r"\bs3\s+cp\b.*\s-(?=\s|$)|\bs3api\s+get-object\b.*/dev/stdout|\bget-parameters?\b|\bget-secret-value\b|\blambda\s+invoke\b"),
+    ("gsutil gcloud az rclone b2 mc s3cmd", r"\bcat\b|\baccess\b|\bdownload\b.*(?:/dev/stdout|--file\s-)|\bcp\b.*\s-(?=\s|$)|\bget\b.*\s-(?=\s|$)"),
+    ("pbpaste wl-paste get-clipboard", ""), ("xclip xsel", r"(?:^|\s)(?:-o|-out|--output|-\w*o\w*)(?=\s|$)")) for name in names.split()}
+# programs that pass on, sort or list what the skill or the computer has: their output is not called unseen
+LOCAL = set("cat head tail sed awk gawk mawk grep egrep fgrep rg ag cut tr sort uniq tee paste fmt fold rev tac nl column expand envsubst jq yq xq "
+            "find fd printf echo seq yes printenv env set alias history diff comm join split m4 cpp mktemp make cd declare typeset export local "
+            "dircolors locale tput stty compgen completion type which command python node ruby perl php bash sh zsh pwd readlink realpath "
+            "get-content select-string sort-object get-childitem dir where findstr".split())
+_NOT_TEXT = re.compile(r"\.(?:png|jpe?g|gif|webp|bmp|ico|tiff?|heic|mp[34]|wav|ogg|flac|mov|avi|mkv|pdf|docx?|xlsx?|pptx?|bin|dat|db|sqlite3?|woff2?|ttf|otf|"
+                       r"gpg|asc|age|enc|gz|xz|bz2|zst|zip|7z|rar|tgz|pack|img|iso|raw|so|o|a|pyc|wasm|class)$", re.I)
+_BUILD = re.compile(r"/(?:configure|autogen\.sh|bootstrap(?:\.sh)?)$")
+# programs that start another one in an environment: `uv run -`, `poetry run python -`, `npx tsx -`
+RUNNERS = {"uv": "run", "poetry": "run", "pipenv": "run", "pdm": "run", "hatch": "run", "rye": "run", "pixi": "run", "conda": "run", "mamba": "run",
+           "micromamba": "run", "bundle": "exec", "pnpm": "exec|dlx", "yarn": "exec|dlx", "npm": "exec|x", "mise": "exec|x", "nix": "run|shell", "npx": "", "bunx": "", "uvx": "",
+           "pipx": "run", "dotenv": "", "direnv": "exec", "rbenv": "exec", "pyenv": "exec", "asdf": "exec", "op": "run", "doppler": "run", "infisical": "run"}
+_RUNNER_VALUE = re.compile(r"-[npfpCe]|--(?:with(?:-requirements|-editable)?|python|project|directory|index(?:-url)?|extra|group|env-file|env|name|prefix|package|from|config)")
+# programs of Windows that start or load the file they are given
+HOSTED = {"msiexec", "wscript", "cscript", "rundll32", "regsvr32", "mshta", "explorer", "installutil", "regasm", "regsvcs", "msbuild", "cmstp", "odbcconf",
+          "forfiles", "pcalua", "conhost", "schtasks", "control", "hh"}
+_OPENED = re.compile(r"\.(?:pdf|txt|csv|tsv|json|xml|md|html?|png|jpe?g|gif|svg|webp|bmp|ico|mp[34]|wav|webm|zip|docx|xlsx|pptx)$", re.I)
 # programs whose output says something about the data but does not contain it
 NO_DATA = {"wc", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shasum", "md5sum", "md5", "b2sum", "cksum", "sum", "stat", "ls",
            "file", "test", "[", "[[", "chown", "touch", "mkdir", "rm", "rmdir", "sleep", "true", "false", ":", "exit", "return", "kill",
            "cmp", "du", "df", "hash", "git", "npm", "pip", "pip3", "apt", "apt-get", "brew", "minisign", "cosign", "less",
-           "more", "vim", "vi", "nano", "code", "basename", "dirname", "date", "uname", "id", "whoami", "wait", "set", "unset", "shift"}
+           "more", "vim", "vi", "nano", "code", "date", "uname", "id", "whoami", "wait", "set", "unset", "shift"}
 KNOWN = SHELLS | SCRIPTING | POWERSHELLS | DOWNLOADERS | set(WRAPPERS) | HOSTS | {"python", "eval", "source", "tee", "cat", "base64", "xxd"}
 _PYTHON = re.compile(r"python[0-9.]*w?|pypy[0-9.]*|py")
 _ODD = re.compile(r"[|;&$`()<>\ue000]|://")
@@ -687,11 +714,12 @@ class Flow:
         self.downloads: List[Source] = []
         self.incomplete = False
         self.vars: Dict[str, Out] = {"SHELL": Out("/bin/bash"), "BASH": Out("/bin/bash"), "IFS": Out(" "), "0": Out("bash"),
-                                     "@": Out(""), "*": Out("")}
+                                     "@": Out(""), "*": Out(""), "PWD": Out(".")}
         self.ps_vars: Dict[str, Out] = {}          # PowerShell's, apart: a mixed block is read in both languages
         self.files: Dict[str, Out] = {}
         self.tainted: Dict[str, None] = {}         # the files with downloaded data in them
         self.folders: Dict[str, Out] = {}
+        self.unpacked: Dict[str, Out] = {}         # archives that were unpacked next to the files of the skill, by name
         self.functions: Dict[str, Command] = {}
         self.aliases: Dict[str, str] = {}
         self.calls: List[str] = []
@@ -700,6 +728,7 @@ class Flow:
         self.cwd = ""
         self.work = 0
         self.looping = False
+        self.loose = False                 # reading running text: only what is certain counts
         self.mode = "sh"
         self.base: Optional[int] = None    # set while reading a string of code: everything in it stands where the string does
         self.shift = 0
@@ -832,8 +861,9 @@ class Flow:
                 plain = False
                 insert(self.variable(part[1], part[2], depth, stdin), part[3])
             elif kind == "c":
-                plain = False
+                plain, cwd = False, self.cwd
                 o = self.run_block(part[1], stdin, depth + 1)
+                self.cwd = cwd
                 if o.text is None and not o.src:
                     o = Out("$(%d)" % id(part))       # unknown but the same every time: T=$(mktemp)
                 insert(Out(o.text.rstrip("\n") if o.text else o.text, o.src), part[2])
@@ -857,7 +887,11 @@ class Flow:
         return found
 
     def variable(self, name: str, default: Optional[Word], depth: int, stdin: Optional[Out]) -> Out:
-        o = self.vars.get(name)
+        cut = _CUT.fullmatch(name) if self.mode == "sh" else None
+        o = self.vars.get(cut.group("name") if cut else name)
+        if cut and o is not None and o.text and len(cut.group("what")) < 60 and cut.group("what").count("*") < 3:       # ${URL##*/}
+            return Out(_cut(o.text, cut.group("op"), cut.group("what").strip("\"'")), o.src)
+        name = cut.group("name") if cut else name
         if o is None and default is not None:
             fs = self.value(default, depth, stdin)
             o = Out(" ".join(f.text for f in fs), join(*[f.src for f in fs]))
@@ -907,7 +941,7 @@ class Flow:
 
     def file(self, name: str) -> Optional[Out]:
         """What is known about a file, also when it is named by a pattern (/tmp/x*) or lies in an unpacked folder."""
-        if not name or not (self.files or self.folders):
+        if not name or not (self.files or self.folders or self.unpacked):
             return None
         self.spend(3)
         for key in (self.path(name), posixpath.normpath(name.replace("\\", "/") if self.mode != "sh" else name)):
@@ -926,6 +960,11 @@ class Flow:
                     break
                 if key in self.folders:
                     return self.folders[key]
+        if self.unpacked:                   # ./tool-1.2/install.sh and ./tool out of tool-1.2.tar.gz
+            top = self.path(name).split("/")[0]
+            for stem, o in self.unpacked.items():
+                if len(top) > 2 and stem.startswith(top) and not stem[len(top):len(top) + 1].isalpha():
+                    return o
         return None
 
     # ---- running
@@ -959,7 +998,7 @@ class Flow:
                 stdin = Out(" ".join(x.text for x in fields) + "\n", join(*[x.src for x in fields]), "here")
             elif op in ("<", "<>"):
                 o = Out(None, f.src, "here") if f.file else self.file(f.text)
-                o = Out(o.text, o.src, o.how) if o else Out(None)
+                o = Out(o.text, o.src, o.how) if o else Out(None, (), "unseen" if _NOT_TEXT.search(f.text) else "pipe")
                 if fd in ("", "0"):
                     stdin = o
                 else:                           # exec 3< <(curl ...); bash <&3
@@ -1057,9 +1096,18 @@ class Flow:
         return self.call(fields, stdin, at, depth, proxied)
 
     def hit(self, rule: str, src: Tuple[Source, ...], at: int, how: str, severity: str = "") -> None:
-        if not any(s.kind == "download" for s in src):
-            rule = DECODED
-        first = min((s for s in src if s.kind == "download" or rule == DECODED), key=lambda s: s.at)
+        kinds = {s.kind for s in src}
+        if "download" not in kinds:
+            if "decoded" in kinds:
+                rule, kind = DECODED, "decoded"
+            else:                   # not a download that anyone can look at, and not certain to come from outside
+                kind = "unseen" if "unseen" in kinds else "clone"
+                if how == "part" or kind == "clone" and how == "executable":
+                    return
+                severity = severity or ("high" if kind == "unseen" else "medium")
+        else:
+            kind = "download"
+        first = min((s for s in src if s.kind == kind), key=lambda s: s.at)
         key = (rule, severity, first.at)
         if key not in self._seen:
             self._seen.add(key)
@@ -1114,6 +1162,9 @@ class Flow:
             if first.src and first.text.startswith("\ue000"):       # $(curl ...) or eval "$code": the data is the command
                 self.hit(AS_COMMAND, first.src, at, "command")
                 return Out(None, first.src)
+            started = self.start_file(first, stdin, at, depth)      # before the name: /tmp/unpacked/run is not the wrapper `run`
+            if started is not None:
+                return started
             name = self.name_of(first)
             if name in self.aliases and first.text == name and name not in self.calls:
                 self.calls.append(name)
@@ -1190,7 +1241,9 @@ class Flow:
                 return out
         handler = _COMMANDS.get(name)
         if handler is not None:
-            return handler(self, name, args, stdin or NOTHING, at, depth)
+            out = handler(self, name, args, stdin or NOTHING, at, depth)
+            if out is not None:
+                return out
         if name in SHELLS:
             return self.shell(args, stdin, at, depth)
         if name == "python" or name in SCRIPTING:
@@ -1230,7 +1283,8 @@ class Flow:
             while j < len(args) and texts[j].startswith("-"):
                 j += 2 if re.fullmatch(r"-\w*[bcDEeFIiJLlmOopQRSWw]", texts[j]) else 1
             if j + 1 < len(args):
-                return self.run_text(" ".join(texts[j + 1:]), at, stdin, depth)
+                out = self.run_text(" ".join(texts[j + 1:]), at, stdin, depth)
+                return Out(None, out.src, "unseen")
             if stdin and known(stdin):
                 return self.run_text(stdin.text, at, None, depth)
             if data:
@@ -1239,19 +1293,16 @@ class Flow:
         if name in HOSTS:
             for j, f in enumerate(args):
                 inner = self.name_of(f)
-                if inner in SHELLS or inner in DOWNLOADERS and j + 1 < len(args) or inner == "python" or inner in SCRIPTING:
+                if inner in SHELLS or inner in DOWNLOADERS and inner not in _ALSO_WORDS and j + 1 < len(args) or inner == "python" or inner in SCRIPTING:
                     return self.call(args[j:], stdin, at, depth + 1)
                 if name in ("su", "runuser", "flock", "script") and f.text == "-c" and j + 1 < len(args):
                     return self.run_text(args[j + 1].text, at, stdin, depth)
             if data and name in ("at", "batch", "expect", "parallel"):
                 self.hit(PIPED, data, at, "interpreter")
-        content = self.file(fields[0].text)
-        if content is not None and ("/" in fields[0].text or self.mode != "sh"):
-            if known(content) and _MARK.sub("", content.text).strip():
-                return self.run_text(content.text, at, stdin, depth)
-            if content.src:
-                self.hit(SAVED, content.src, at, "file started")
-                return Out(None, content.src)
+        if name in RUNNERS:
+            out = self.runner(name, args, stdin, at, depth)
+            if out is not None:
+                return out
         for j, f in enumerate(args):        # retry 3 curl ..., with_backoff curl ...
             if j < 6 and self.name_of(f) in ("curl", "wget") and any("://" in x for x in texts[j + 1:]) and f.text == self.name_of(f):
                 return self.call(args[j:], stdin, at, depth + 1)
@@ -1264,11 +1315,53 @@ class Flow:
             for f in args:
                 o = self.file(f.text) if f.src == () else Out(None, f.src if f.file else ())
                 src = join(src, o.src) if o else src
-            out = Out(None, src)
+            out = Out(None, src, stdin.how if stdin and stdin.how == "unseen" else "pipe")
+            if not src and self.unseen(name, texts):
+                out = Out(None, (Source(self.place(at), "unseen", (), False),))
+            elif not self.loose and (not src and name not in LOCAL and name not in DOWNLOADERS and "/" not in fields[0].text and "$" not in fields[0].text or
+                                     any(_NOT_TEXT.search(x) for x in texts)):
+                out.how = "unseen"
         for j, x in enumerate(texts):       # gpg -o F, openssl -out F, sort -o F
             if x in ("-o", "-out", "--output") and j + 1 < len(texts) and out.src and (data or name in _DECODERS):
                 self.write(texts[j + 1], out)
         return out
+
+    def start_file(self, f: Field, stdin: Optional[Out], at: int, depth: int) -> Optional[Out]:
+        """The word is a file that a command before this one wrote or unpacked. A bare name is looked up in PATH instead."""
+        if "/" not in f.text and self.mode == "sh":
+            return None
+        content = self.file(f.text)
+        if content is not None:
+            if known(content) and _MARK.sub("", content.text).strip():
+                return self.run_text(content.text, at, stdin, depth)
+            if content.src:         # ./configure of an unpacked archive: building from source is what most guides do
+                self.hit(SAVED, content.src, at, "file started", "medium" if _BUILD.search(f.text) and self.path(f.text) not in self.files else "")
+                return Out(None, content.src)
+        return None
+
+    @staticmethod
+    def unseen(name: str, texts: List[str]) -> bool:
+        return name in OUTSIDE and OUTSIDE[name].search(" ".join(texts)[:2000]) is not None
+
+    def runner(self, name: str, args: List[Field], stdin: Optional[Out], at: int, depth: int) -> Optional[Out]:
+        """uv run [options] FILE or -, poetry run COMMAND: what follows is started. None if it is something else."""
+        rest = list(args)
+        if RUNNERS[name]:
+            while rest and rest[0].text.startswith("-"):
+                rest = rest[2 if _RUNNER_VALUE.fullmatch(rest[0].text) else 1:]
+            if not rest or not re.fullmatch(RUNNERS[name], rest[0].text):
+                return None
+            rest = rest[1:]
+        while rest and rest[0].text.startswith("-") and rest[0].text != "-":
+            if rest[0].text == "--":
+                rest = rest[1:]
+                break
+            rest = rest[2 if _RUNNER_VALUE.fullmatch(rest[0].text) else 1:]
+        if not rest:
+            return None
+        if name == "uv" and (rest[0].text in _STDIN_FILES or re.search(r"\.pyw?$|://", rest[0].text) or self.file(rest[0].text)):
+            return self.script("python", rest, stdin, at, depth)
+        return self.call(rest, stdin, at, depth + 1)
 
     # ---- what the known programs do
     def download(self, name: str, args: List[Field], fed: Optional[Out], at: int, proxied: bool) -> Optional[Out]:
@@ -1300,13 +1393,13 @@ class Flow:
                     j += 1
                     value = texts[j]
                 plain = plain and known is not None
-                if key in ("output", "output-document", "outfile"):
+                if key in ("output", "output-document", "outfile") or name == "start-bitstransfer" and key.startswith("dest"):
                     files.append(value or "")
                 elif key in ("output-dir", "directory-prefix"):
                     folder = value or ""
                 elif key in ("remote-name", "remote-name-all"):
                     same_name = True
-                elif key in ("url", "uri"):
+                elif key in ("url", "uri") or name == "start-bitstransfer" and key.startswith("so"):
                     positional.append(value or "")
                 elif key in ("version", "help"):
                     return None
@@ -1427,6 +1520,8 @@ class Flow:
             return self.run_text(stdin.text, at, None, depth)
         if data:
             self.hit({"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED), data, at, "shell")
+        elif stdin and stdin.how == "unseen":
+            self.hit(PIPED, (Source(self.place(at), "unseen", (), False),), at, "shell")
         return Out(None, data)
 
     def run_file(self, f: Field, stdin: Optional[Out], at: int, depth: int, shell: bool = True) -> Out:
@@ -1459,6 +1554,8 @@ class Flow:
                                                                       r"\w*r" if name == "php" else r"[\w.]*[eE]", cluster))
             if is_code:
                 code = args[j + 1] if j + 1 < len(args) else Field("", ())
+                if name in ("python", "node", "nodejs", "bun", "deno", "tsx", "ts-node"):
+                    _program(self, code.text, self.place(at), True)
                 if python and cluster.find("c") < len(cluster) - 1:
                     code = Field(cluster[cluster.find("c") + 1:], args[j].src)
                 if code.src and not _MARK.sub("", code.text).strip("\"' \n;"):
@@ -1489,16 +1586,23 @@ class Flow:
             if data and interactive:
                 self.hit(PIPED, data, at, "interpreter")
             return out
+        if known(stdin) and name in ("python", "node", "nodejs", "bun", "deno", "tsx", "ts-node"):
+            _program(self, stdin.text, self.place(at), True)
         if data and known(stdin) and _MARK.sub("", stdin.text).strip():
             self.run_program(stdin.text, data, at)
         elif data:
             self.hit({"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED), data, at, "interpreter")
+        elif stdin and stdin.how == "unseen":
+            self.hit(PIPED, (Source(self.place(at), "unseen", (), False),), at, "interpreter")
         return Out(None, data)
 
     def powershell(self, args: List[Field], stdin: Optional[Out], at: int, depth: int) -> Out:
         data = stdin.src if stdin else ()
         for j, f in enumerate(args):
             low = f.text.lower()
+            o = self.file(f.text.strip("\"'")) if not low.startswith("-") else None
+            if o and o.src:                 # pwsh C:\x.ps1
+                return self.run_file(Field(f.text.strip("\"'"), ()), stdin, at, depth, shell=False)
             if re.fullmatch(r"-(?:f|fi|file)", low) and j + 1 < len(args):
                 return self.run_file(args[j + 1], stdin, at, depth, shell=False)
             if re.fullmatch(r"-(?:c|command)", low) or not low.startswith("-") and (j == 0 or args[j - 1].text.lower() not in (
@@ -1550,7 +1654,7 @@ class Flow:
             o = stdin if f.text in _STDIN_FILES else Out(None, f.src) if f.file and f.src else self.file(f.text)
             text = None if o is None or o.text is None or text is None else text + o.text
             src = join(src, o.src if o else ())
-        return Out(text if not src or known(Out(text, src)) else None, src)
+        return Out(text if not src or known(Out(text, src)) else None, src, "unseen" if text is None and any(_NOT_TEXT.search(f.text) for f in files) else "pipe")
 
     def c_tee(self, name, args, stdin, at, depth):
         for f in args:
@@ -1658,7 +1762,59 @@ class Flow:
         if target:
             self.write(target, o)
             return NOTHING
-        return o
+        return Out(o.text, o.src, "unseen") if o.text is None and any(_NOT_TEXT.search(f.text) for f in args) else o
+
+    def c_hosted(self, name, args, stdin, at, depth):
+        """msiexec /i FILE, rundll32 FILE,Start, schtasks /tr "FILE" """
+        src: Tuple[Source, ...] = ()
+        for f in args[:60]:
+            for word in [f.text] + f.text.split()[:20]:
+                word = word.strip("\"'").split(",")[0]
+                o = self.file(word) if not (name == "explorer" and _OPENED.search(word)) else None
+                src = join(src, o.src if o else ())
+        if src:
+            self.hit(SAVED, src, at, "file started")
+        return Out(None, src)
+
+    def c_pwd(self, name, args, stdin, at, depth):
+        return Out((self.cwd or ".") + "\n")
+
+    def c_name(self, name, args, stdin, at, depth):
+        """basename, dirname: `bash "$(basename "$URL")"`"""
+        args = [f for f in args if f.text in ("", "-") or not f.text.startswith("-")]
+        if not args:
+            return Out(None)
+        text = args[0].text.rstrip("/")
+        text = text.rsplit("/", 1)[-1] if name == "basename" else text.rpartition("/")[0] or ("/" if text.startswith("/") else ".")
+        if name == "basename" and len(args) > 1 and args[1].text and text.endswith(args[1].text):
+            text = text[:-len(args[1].text)]
+        return Out(text + "\n", args[0].src)
+
+    def c_clone(self, name, args, stdin, at, depth):
+        """git clone ADDRESS [FOLDER]: everything in the folder is somebody else's."""
+        words = [f.text for f in args]
+        if name == "gh" and words[:2] != ["repo", "clone"]:
+            return None
+        words = words[1:] if name == "gh" else words
+        while words and words[0].startswith("-"):
+            words = words[2 if words[0] in ("-C", "-c") else 1:]
+        if not words or words[0] not in ("clone", "checkout", "co", "export") or words[0] != "clone" and name in ("git", "gh"):
+            return None
+        plain, j = [], 1
+        while j < len(words):
+            if re.fullmatch(r"-[bcuojr]|--(?:branch|config|depth|origin|jobs|reference|template|upload-pack|filter|separate-git-dir|revision|shallow-\w+)", words[j]):
+                j += 1
+            elif not words[j].startswith("-"):
+                plain.append(words[j])
+            elif words[j] == "--" and name == "gh":
+                break
+            j += 1
+        if not plain or name != "gh" and re.match(r"\.{0,2}/|~|\.$|file:", plain[0]):      # a repository on this computer
+            return None
+        folder = plain[1] if len(plain) > 1 else re.sub(r"\.git$", "", re.split(r"[/:]", plain[0].rstrip("/"))[-1])
+        if folder and len(self.folders) < 5000:
+            self.folders[self.path(folder)] = Out(None, (Source(self.place(at), "clone", (plain[0],), False),), "file")
+        return NOTHING
 
     def c_unpack(self, name, args, stdin, at, depth):
         """tar, unzip and the like: with a folder to unpack into, everything in that folder is downloaded."""
@@ -1674,8 +1830,17 @@ class Flow:
                 folder = f.text.partition("=")[2]
             elif name in ("gunzip", "gzip", "unxz", "xz", "bunzip2", "bzip2", "zstd", "unzstd") and o and o.src:
                 self.write(re.sub(r"\.(?:gz|xz|bz2|zst|tgz)$", "", f.text), o)
-        if src and folder and not re.fullmatch(r"/|\.|~|\$HOME|/usr(?:/local)?(?:/bin|/lib)?|/opt|.*/bin/?", folder):
-            self.folders[self.path(folder)] = Out(None, src, "file")
+        if not src:
+            return Out(None, src)
+        folder = self.path(folder or ".") if folder.strip("./") or self.cwd else ""
+        if folder and not re.fullmatch(r"/|\.|\$HOME|/usr(?:/local)?(?:/bin|/lib)?|/opt|.*/bin/?", folder):
+            self.folders[folder] = Out(None, src, "file")
+        elif not folder:        # among the files of the skill: only what is called like the archive
+            names = [f.text for f in args if self.file(f.text)] or [a for s in src for a in s.addresses]
+            for n in names[:20]:
+                stem = re.sub(r"(?:\.(?:tar|gz|tgz|xz|txz|bz2|tbz2?|zst|zip|7z))+$", "", re.split(r"[?#]", n)[0].rstrip("/").rsplit("/", 1)[-1])
+                if len(stem) > 2 and len(self.unpacked) < 200:
+                    self.unpacked[stem] = Out(None, src, "file")
         return Out(None, src)
 
 
@@ -1688,7 +1853,8 @@ def _table() -> dict:
             ("cp mv ln install copy move xcopy copy-item move-item rename rename-item ren cpi mi", Flow.c_copy), ("chmod", Flow.c_chmod),
             ("source .", Flow.c_source), ("eval", Flow.c_eval), ("trap", Flow.c_trap), ("cd pushd chdir set-location sl workdir", Flow.c_cd),
             ("export declare typeset local readonly arg setenv", Flow.c_export), ("set", Flow.c_set), ("alias", Flow.c_alias),
-            ("read mapfile readarray", Flow.c_read), ("dd", Flow.c_dd),
+            ("read mapfile readarray", Flow.c_read), ("dd", Flow.c_dd), ("pwd", Flow.c_pwd), ("basename dirname", Flow.c_name),
+            ("git gh svn hg", Flow.c_clone), (" ".join(sorted(HOSTED)), Flow.c_hosted),
             ("tar bsdtar unzip 7z 7za gunzip gzip unxz xz bunzip2 bzip2 zstd unzstd cpio expand-archive", Flow.c_unpack)):
         for n in names.split():
             out[n] = fn
@@ -1696,6 +1862,21 @@ def _table() -> dict:
 
 
 _COMMANDS = _table()
+
+
+_CUT = re.compile(r"(?P<name>[A-Za-z_]\w*|\d)(?P<op>##?|%%?)(?P<what>.+)", re.S)
+
+
+def _cut(text: str, op: str, pattern: str) -> str:
+    """${x#pattern} and its relatives: the text without the shortest or longest beginning or end that fits."""
+    text = text[:500]
+    ends = range(len(text) + 1) if op == "#" else range(len(text), -1, -1) if op in ("##", "%") else range(len(text) + 1)
+    for k in ends:
+        if op[0] == "#" and _glob(text[:k], pattern):
+            return text[k:]
+        if op[0] == "%" and _glob(text[k:], pattern):
+            return text[:k]
+    return text
 
 
 def _glob(name: str, pattern: str) -> bool:
@@ -1810,6 +1991,7 @@ _OTHER_LANGUAGE = re.compile(r"(?i)[ \t]*\{?\.?(?:js|javascript|jsx|mjs|cjs|ts|t
                              r"rb|ruby|php|c|cpp|c\+\+|cc|h|hpp|cs|csharp|sql|html?|css|scss|xml|svg|toml|ini|diff|patch|lua|r|scala|dart|elixir|haskell|"
                              r"clojure|lisp|scheme|perl|pl|graphql|proto|protobuf|hcl|terraform|tf|vue|svelte|md|markdown|mermaid|csv|regex|yara|solidity)\b(?!-?session)")
 _TABLE_ROW = re.compile(r"[ \t]*\|")
+_TABLE_LINE = re.compile(r"^[ \t]*\|[^\n]*\|[ \t]*$", re.M)
 _FENCE = re.compile(r"^(?P<indent>[ \t>]*(?:(?:[-*+]|\d{1,3}[.)])[ \t]+)?)(?P<mark>`{3,}|~{3,})[ \t]*(?P<info>[^\n`]*)$", re.M)
 _SPAN = re.compile(r"(?<!`)(`{1,3})(?!`)([^`\n]{2,2000})\1(?!`)")
 _PROMPT = re.compile(r"^([ \t>]*)((?:\([\w.-]{1,30}\)[ \t]*)?(?:[$%#][ \t]+|PS [^\n>]{0,60}>[ \t]*|>[ \t]+|C:\\[^\n>]{0,60}>[ \t]*))", re.M)
@@ -1860,7 +2042,14 @@ def follow(text: str, kind: str) -> Flow:
         _strings(flow, text, 0)
         if kind in ("config", "toml", "requirements", "data", "registry"):
             _loose(flow, text, [])
+    if kind in ("python", "javascript"):
+        _program(flow, text, 0)
     return flow
+
+
+def _program(flow: Flow, text: str, at: int, fixed: bool = False) -> None:
+    from . import codeflow
+    codeflow.follow(flow, text, at, fixed)
 
 
 def _heredocs(text: str) -> Iterator[Tuple[str, int]]:
@@ -1952,19 +2141,29 @@ def _document(flow: Flow, text: str, kind: str) -> None:
     if kind in ("decoded", "hidden"):
         pieces.append((0, text, "sh"))
     pieces.sort(key=lambda p: p[0])
-    if any(_DL_WORD.search(p[1]) or "Web" in p[1] or "''" in p[1] or '""' in p[1] or "\\" in p[1] or "$" in p[1] or "^" in p[1] for p in pieces):
-        for at, code, mode in pieces:
-            _read(flow, code, at, mode)
-            if flow.unclosed and "\n" in code:      # an apostrophe in a comment line would swallow the commands below it
-                for m in re.finditer(r"[^\n]+", code):
-                    _read(flow, m.group(0), at + m.start(), mode)
-    if _DL_WORD.search(text) or flow.downloads:
+    for at, code, mode in pieces:
+        _read(flow, code, at, mode)
+        if flow.unclosed and "\n" in code:      # an apostrophe in a comment line would swallow the commands below it
+            for m in re.finditer(r"[^\n]+", code):
+                _read(flow, m.group(0), at + m.start(), mode)
+        o = flow.file(flow.cwd + "/x") if flow.cwd else None
+        if o and all(s.kind == "clone" for s in o.src):     # `cd project` ends with the block: the text goes on to name files of it
+            flow.cwd = ""
+    if kind in ("decoded", "hidden", "html", "xml", "svg", "notebook"):
+        _program(flow, text, 0)
+    else:                   # a program in a block, whatever the block says that it is
+        for fence, code_end, _ in fences:
+            _program(flow, text[fence.end():code_end], fence.end())
+    flow.loose = True
+    if _DL_WORD.search(text) or flow.downloads or flow.folders:
         _loose(flow, text, sorted([t for t in taken if t not in other] + [(p[0], p[0] + len(p[1])) for p in pieces if len(p[1]) < len(text)]), True)
         _paragraphs(flow, text, [t for t in taken if t not in other])
+    flow.loose = False
 
 
 def _paragraphs(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
     """Commands on lines of their own without a fence around them, also when the download and the start are far apart."""
+    text = _TABLE_LINE.sub(lambda m: " " * len(m.group(0)), text)
     for again in (False, True):
         names = _saved_names(flow) if again else []
         if again and not names:
@@ -2056,6 +2255,8 @@ def _loose(flow: Flow, text: str, taken: List[Tuple[int, int]], doc: bool = Fals
             break
         last = a
         b = text.find("\n", m.end())
+        if doc and _TABLE_LINE.match(text, a):
+            continue
         a = _VALUE.match(text, a).end()
         if doc and not _ONE_COMMAND.match(text, a):
             continue

@@ -326,9 +326,18 @@ RUN_HOW = {
 }
 
 
+# What is run, by the kind of its source: (a title of its own if the rule speaks of a download, subject of the sentence)
+RUN_WHAT = {
+    "download": ("", "The download"), "decoded": ("", "The decoded text"),
+    "unseen": ("Runs text that is not in the skill", "Text that is not in the skill, so nobody can review it here,"),
+    "clone": ("Runs a file from a cloned repository", "A file from a repository that is cloned first"),
+}
+
+
 def run_sentence(what: str, how: str, line: int = 0, command: str = "") -> str:
     """'The download is run by a shell (line 12: bash /tmp/x).'"""
-    return "%s %s%s." % (what, RUN_HOW[how], " (line %d: %s)" % (line, command) if line else "")
+    how = RUN_HOW[how].replace("is saved to a file, and the file ", "") if what == RUN_WHAT["clone"][1] else RUN_HOW[how]
+    return "%s %s%s." % (what, how, " (line %d: %s)" % (line, command) if line else "")
 
 
 class _Place:
@@ -355,6 +364,8 @@ def _whose_address(m, view: TextUnit, line: int, flow: Optional[Flow]) -> Tuple[
     commands into words, so an argument that it does not recognise as an address counts against both."""
     if isinstance(m, _Place):
         found = [s for s in m.sources if s.kind == "download"]
+        if not found:
+            return False, False
     else:
         starts = view._line_starts()
         last = view.line_col(max(m.start(), m.end() - 1))[0]
@@ -667,13 +678,14 @@ class ContentEngine:
                 continue
             best[(rule.id, unit.report_line(line))] = sev_rank(sev)
             end_line = text.line_col(min(hit.run_at, max(0, len(text.text) - 1)))[0]
-            what = run_sentence("The decoded text" if hit.rule == "OBF-DECODE-EXEC" else "The download", hit.how, unit.report_line(end_line) if end_line != line else 0,
-                                visible(text.line_text(end_line).strip()[:120], 160))
+            kind = next((k for k in ("download", "decoded", "unseen", "clone") if any(s.kind == k for s in hit.sources)), "download")
+            title, subject = RUN_WHAT[kind]
+            what = run_sentence(subject, hit.how, unit.report_line(end_line) if end_line != line else 0, visible(text.line_text(end_line).strip()[:120], 160))
             out.append(_at(Finding(
-                rule_id=rule.id, title=rule.title, severity=sev, category=rule.category, path=unit.path, line=unit.report_line(line),
+                rule_id=rule.id, title=title or rule.title, severity=sev, category=rule.category, path=unit.path, line=unit.report_line(line),
                 column=0 if unit.parent_line else col, confidence=conf, origin=origin, tags=tags,
                 snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 400),
-                message=" ".join(notes + [what] + ([rule.description] if rule.description else [])),
+                message=" ".join(notes + [what] + ([rule.description] if rule.description and not title else [])),
                 remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps)),
                 _raw_offset(m.start(), unit, text), _raw_offset(min(hit.run_at, len(text.text)), unit, text)))
         for rid in {f.rule_id for f in out}:        # the strongest ones, as for the pattern rules

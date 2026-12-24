@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Tuple
 
-from .shellflow import (AS_COMMAND, INVOKED, MAX_NESTING, MAX_VALUE, NOTHING, PIPED, SAVED, Field, Flow, Out, Source, TooDeep, Word, join)
+from .shellflow import (AS_COMMAND, HOSTED, INVOKED, MAX_NESTING, MAX_VALUE, NOTHING, PIPED, SAVED, _OPENED, Field, Flow, Out, Source, TooDeep, Word, join)
 
 # statement: ("pipe", at, [element]) | ("assign", at, [target], operator, statement) | ("foreach", at, name, statements, statements)
 #            | ("function", at, name, [parameter], statements) | ("body", at, statements) | ("loop", at, statements) | ("param", at, [name])
@@ -589,10 +589,12 @@ _SWITCHES = {"usebasicparsing", "useb", "passthru", "resume", "skipcertificatech
              "noproxy", "raw", "force", "wait", "nonewwindow", "recurse", "append", "noclobber", "nonewline", "noprofile", "noninteractive", "nologo", "noexit"}
 # cmdlets that hand on what they get, changed or not
 _NO_OUTPUT = {"measure-object", "test-path", "out-null", "get-filehash", "start-sleep", "write-host", "write-error", "write-warning", "write-verbose", "write-debug",
-              "write-information", "export-csv", "new-item", "remove-item", "get-command", "clear-host", "split-path"}
+              "write-information", "export-csv", "new-item", "remove-item", "get-command", "clear-host"}
+_SAME_FILE = {"fullname", "path", "pspath", "providerpath"}     # (New-TemporaryFile).FullName is the file as well
+# what they are given is started later, or by the system
+_STARTS_LATER = {"new-scheduledtaskaction", "register-scheduledjob", "new-service", "set-itemproperty", "new-itemproperty", "invoke-wmimethod", "invoke-cimmethod"}
 _FETCH_METHODS = {"downloadstring", "downloaddata", "downloadstringasync", "downloadstringtaskasync", "downloaddatataskasync", "getstringasync",
                   "getbytearrayasync", "getstreamasync", "openread"}
-_OPENED = re.compile(r"\.(?:pdf|txt|csv|tsv|json|xml|md|html?|png|jpe?g|gif|svg|webp|bmp|ico|mp[34]|wav|webm|zip|docx|xlsx|pptx)$", re.I)
 _LINK = re.compile(r"(?:url|uri|link|href|html_url|verification\w*)$", re.I)
 
 
@@ -632,6 +634,8 @@ class Runner:
             return cur
         if kind == "assign":
             o = (self.statement(st[4], None, depth + 1) if st[4] else None) or NOTHING
+            if o.text is None and not o.src and o.items is None:
+                o = Out("$(%d)" % st[1])        # unknown, and the same wherever the variable is used: New-TemporaryFile
             for name in st[2][:20]:
                 old = flow.ps_vars.get(name)
                 if st[3] != "=" and old:       # += adds to what is there
@@ -696,6 +700,8 @@ class Runner:
         if all(op == "+" for op in ops) and all(o.text is not None or o.src for o in outs):
             text = "".join(o.text if o.text is not None else self.flow.mark(o.src) for o in outs)[:MAX_VALUE]
             return Out(text, src)
+        if ops and all(op == "," for op in ops):        # a list
+            return Out(" ".join(o.text if o.text is not None else self.flow.mark(o.src) for o in outs)[:MAX_VALUE], src)
         if "-f" in ops and outs and outs[0].text is not None:
             rest = [o.text if o.text is not None else self.flow.mark(o.src) for o in outs[1:]]
             return Out(re.sub(r"\{(\d)(?:[,:][^}]{0,40})?\}", lambda m: rest[int(m.group(1))] if int(m.group(1)) < len(rest) else "", outs[0].text)[:MAX_VALUE], src)
@@ -721,7 +727,8 @@ class Runner:
                 continue
             if s[0] == ".":
                 member = s[1]
-                if k + 1 < len(suffixes) and suffixes[k + 1][0] == "(":
+                if k + 1 < len(suffixes) and suffixes[k + 1][0] == "(" or member in _SAME_FILE and o.text and o.items is None and not (
+                        base[0] == "v" and base[1] + "." + member in self.flow.ps_vars):
                     continue
                 if o.items is not None and "{" not in o.items:
                     o = o.items.get(member, NOTHING)
@@ -768,10 +775,14 @@ class Runner:
             elif first.text:
                 self.nested(first.text, depth)
             return Out(None, src)
-        if member == "load" and name.endswith("assembly]") or member == "start" and name.endswith("process]"):
+        if member in ("load", "loadfile", "loadfrom", "unsafeloadfrom") and name.endswith("assembly]") or member == "start" and (name.endswith("process]") or not args):
+            files = join(*[self.of_file(a.text) for a in args], *[self.of_file(v.text) for k, v in flow.ps_vars.items()
+                                                                  if member == "start" and k.endswith((".filename", ".arguments"))])
             if src:
                 flow.hit(INVOKED, src, at, "loaded")
-            elif first.text:
+            elif files:
+                flow.hit(SAVED, files, at, "file started")
+            elif first.text and member == "start":
                 self.start(first, args[1:], at, depth)
             return Out(None, src)
         if member in _FETCH_METHODS or member == "create" and name.endswith("webrequest]"):
@@ -791,6 +802,14 @@ class Runner:
             return NOTHING
         if member in ("readalltext", "readallbytes", "readalllines"):
             return flow.file(first.text or "") or Out(None)
+        if member in ("run", "exec", "shellexecute", "create") or member == "new" and name.endswith("processstartinfo]"):
+            files = join(*[self.of_file(a.text) for a in args])
+            if files:
+                flow.hit(SAVED, files, at, "file started")
+        if member in ("gettempfilename", "getrandomfilename", "newguid"):       # another one each time
+            return Out("$(%d)" % at)
+        if member == "getfilename" and first.text:
+            return Out(re.split(r"[\\/]", first.text)[-1], src)
         if member == "combine" and name.endswith("path]"):
             return Out("/".join(a.text if a.text is not None else flow.mark(a.src) for a in args), src)
         if member == "invoke" and o.src:
@@ -894,6 +913,9 @@ class Runner:
             f = self.pick(named, plain, 0, "command")
             src = f.src if f else data
             text = f.text if f else stdin.text if stdin else ""
+            if text and self.of_file(text) and not re.search(r"\s", text.strip()):
+                flow.hit(SAVED, self.of_file(text), at, "file run")
+                return NOTHING
             if src and (not text or text.lstrip("\"' ").startswith("\ue000")):
                 flow.hit(INVOKED, src, at, "invoke-expression")
                 return Out(None, src)
@@ -936,6 +958,28 @@ class Runner:
         if name == "get-content":
             f = self.pick(named, plain, 0, "path", "literalpath")
             return (flow.file(f.text) if f else None) or Out(None)
+        if name in _STARTS_LATER:
+            files = join(*[self.of_file(f.text) for f in fields])
+            if files:
+                flow.hit(SAVED, files, at, "scheduled")
+            return Out(None)
+        if name == "new-object":
+            files = join(*[self.of_file(f.text) for f in fields[1:]]) if fields and fields[0].text.lower().endswith("processstartinfo") else ()
+            if files:
+                flow.hit(SAVED, files, at, "file started")
+            return Out(None, everything)
+        if name in ("resolve-path", "convert-path", "get-item"):
+            f = self.pick(named, plain, 0, "path", "literalpath")
+            return Out(f.text, f.src) if f else Out(None, data)
+        if name in ("get-location", "pwd", "gl"):
+            return Out(".")
+        if name == "split-path":
+            f = self.pick(named, plain, 0, "path", "literalpath")
+            parts = re.split(r"[\\/]", f.text.rstrip("\\/")) if f else [""]
+            f = named.get("leaf") or f       # split-path -Leaf X
+            if "leaf" in named:
+                return Out(re.split(r"[\\/]", (f.text or (plain[0].text if plain else "")).rstrip("\\/"))[-1], everything)
+            return Out("/".join(parts[:-1]) or ".", everything)
         if name in ("copy-item", "move-item", "rename-item"):
             a, b = self.pick(named, plain, 0, "path", "literalpath"), self.pick(named, plain, 1, "destination", "newname")
             o = flow.file(a.text) if a else None
@@ -969,7 +1013,7 @@ class Runner:
         if name == "write-output":
             return Out("\n".join(f.text for f in plain), everything)
         if name in ("write-host", "write-error", "write-warning", "write-verbose") or name in _NO_OUTPUT:
-            return NOTHING if name != "split-path" else Out(None)
+            return NOTHING
         if name in ("powershell", "powershell.exe", "pwsh", "pwsh.exe"):
             return flow.powershell(fields, stdin, at, depth)
         # a function of this file
@@ -1021,16 +1065,19 @@ class Runner:
             shell = shell[:-4] if shell.endswith(".exe") else shell
             words = [Field(f.text, ())]
             for a in args:
-                words += [Field(p, a.src) for p in (a.text or "").split()] if a.text and not a.src and shell in ("powershell", "pwsh", "cmd", "msiexec", "wscript",
-                                                                                                                 "cscript", "rundll32", "regsvr32", "mshta") else \
-                    [Field(a.text or flow.mark(a.src), a.src)]
-            if shell in ("powershell", "pwsh", "cmd") or shell in _OTHER_SHELLS:
+                words += [Field(p.strip("\"'"), a.src) for p in (a.text or "").split()] if a.text and not a.src and (
+                    shell in ("powershell", "pwsh", "cmd") or shell in HOSTED) else [Field(a.text or flow.mark(a.src), a.src)]
+            if shell in ("powershell", "pwsh") or shell in _OTHER_SHELLS:
                 return flow.powershell(words[1:], None, at, depth) if shell in ("powershell", "pwsh") else flow.call(words, None, at, depth + 1)
-            for w in words[1:]:
-                o = flow.file(w.text)
-                if o and o.src and shell in ("msiexec", "wscript", "cscript", "rundll32", "regsvr32", "mshta"):
-                    flow.hit(SAVED, o.src, at, "file started")
         return NOTHING
+
+    def of_file(self, text: Optional[str]) -> Tuple[Source, ...]:
+        """The sources of the files that are named in an argument: "/i C:\\x.msi /qn"."""
+        out: Tuple[Source, ...] = ()
+        for word in [text or ""] + (text or "").split()[:20]:
+            o = self.flow.file(word.strip("\"',;")) if word else None
+            out = join(out, o.src if o else ())
+        return out
 
     def nested(self, text: str, depth: int) -> Out:
         """A string that is run as code"""
@@ -1041,7 +1088,7 @@ class Runner:
 
 
 _OTHER_SHELLS = {"bash", "sh", "zsh", "python", "python3", "py", "node", "perl", "ruby", "php", "cmd", "docker", "podman", "wsl", "ssh", "deno", "bun", "sudo",
-                 "chmod", "tar", "expand"}
+                 "chmod", "tar", "expand"} | HOSTED
 
 
 def run(flow: Flow, text: str, stdin: Optional[Out], depth: int) -> Out:
