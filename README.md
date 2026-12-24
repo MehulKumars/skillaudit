@@ -112,7 +112,7 @@ credential-stealing script (SkillJect):<br><br><img src="docs/images/skillject-c
 
 ## What it checks
 
-225 pattern rules and 264 built-in analyzer checks, grouped by what an attacker is trying to do. The full
+225 pattern rules and 265 built-in analyzer checks, grouped by what an attacker is trying to do. The full
 list is in [docs/RULES.md](docs/RULES.md). Every finding is mapped to MITRE ATT&CK, MITRE ATLAS, OWASP LLM Top 10
 2025, the OWASP Agentic Top 10 2026 and the OWASP Agentic Skills Top 10.
 

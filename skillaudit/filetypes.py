@@ -114,6 +114,8 @@ def sniff_magic(head: bytes, tail: bytes = b"") -> str:
         return "chm"
     if h.startswith(b"\x00\x00\x00\x01Bud1"):
         return "ds_store"
+    if h[:4] in (b"\xde\x12\x04\x95", b"\x95\x04\x12\xde"):  # translations, compiled by gettext
+        return "mo"
     if h[:1] == b"\x80" and len(h) > 2 and h[1:2] in (b"\x02", b"\x03", b"\x04", b"\x05"):
         return "pickle"
     if tail and len(tail) >= 512 and tail[-512:-508] == b"koly":

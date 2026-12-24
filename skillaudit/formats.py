@@ -602,12 +602,16 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
                           "Could contain harvested data (browser stores are SQLite). Inspect its tables."))
     elif magic == "chm":
         findings.append(F("BIN-CHM", "Compiled HTML help file", "high", "binary", path, "CHM files can run scripts."))
-    elif magic not in MEDIA_MAGICS | {"lnk", "pyc", "ds_store"} and not lname.endswith((".pyc", ".pyo")):
+    elif magic not in MEDIA_MAGICS | {"lnk", "pyc", "ds_store", "mo"} and not lname.endswith((".pyc", ".pyo")):
         ent = entropy(data[:1_000_000])
-        if ent > 7.6 and len(data) > 4096:
+        if ent > 7.6 and len(data) >= 1000:
             findings.append(F("BIN-HIGH-ENTROPY-UNKNOWN", "Unidentified high-entropy binary (encrypted / packed?)",
-                              "medium", "binary", path, "Entropy %.2f bits/byte and no known file signature." % ent,
+                              "medium", "binary", path, "Entropy %.2f bits/byte and no known file signature. Only readable text in it was searched." % ent,
                               caps=("obfuscation",)))
+        elif not magic and data:
+            findings.append(F("BIN-UNIDENTIFIED", "Binary file of an unknown format", "low", "binary", path,
+                              "%d bytes, entropy %.2f bits/byte. Only readable text in it was searched. A script can decode such a "
+                              "file, so look at what reads it." % (len(data), ent)))
 
     if magic in ("png", "jpeg", "gif", "webp", "bmp", "ico", "mp4", "mp3", "wav", "ttf", "woff", "woff2", "pdf"):
         poly = _polyglot(data)

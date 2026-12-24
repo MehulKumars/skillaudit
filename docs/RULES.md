@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-225 regex rules, by category. The 264 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+225 regex rules, by category. The 265 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -490,6 +490,7 @@ Several severities mean that it depends on what was found.
 | `BIN-SVG-HTML-EVENT-HANDLER` | medium | Inline event handlers in an SVG image |
 | `BIN-SVG-HTML-JS-URL` | high | javascript: URL |
 | `BIN-SVG-HTML-SCRIPT` | high / low / info | Embedded <script> in ... |
+| `BIN-UNIDENTIFIED` | low | Binary file of an unknown format |
 | `BIN-WINDOWS-SHORTCUT` | high | Windows shortcut / shell link file |
 | `CAPABILITY-UNDECLARED-CREDENTIAL-ACCESS` | medium | Accesses credentials, but the description does not say so |
 | `CAPABILITY-UNDECLARED-NETWORK-SEND` | medium | Sends data out, but the description does not say so |
