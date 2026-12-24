@@ -25,10 +25,11 @@ from .rules import RULES
 
 # ------------------------------------------------------------------ what a secret looks like
 
-# The formats of the SECRET-* rules, so that a new rule is redacted without a change here. Rules that match a whole
+# The formats of the rules for secrets, so that a new rule is redacted without a change here. Rules that match a whole
 # `name = value` are used for their value; the two that only know the context are replaced by the wider ones below.
-FORMATS = [(r.regex, re.sub(r"\s*\(.*", "", r.title)) for r in RULES if r.id.startswith("SECRET-") and r.redact
-           and r.id not in ("SECRET-GENERIC-ASSIGNMENT", "SECRET-CONNECTION-STRING")]
+SECRET_RULES = {r.id: r for r in RULES if r.category == "secrets" and r.redact}
+FORMATS = [(r.regex, re.sub(r"\s*\(.*", "", r.title)) for i, r in SECRET_RULES.items()
+           if i not in ("SECRET-GENERIC-ASSIGNMENT", "SECRET-CONNECTION-STRING")]
 NAMED = re.compile(r"[\w.-]{1,60}[\"']?\s{0,20}(?:=>|[=:])\s{0,20}[\"']?")
 
 KEY = (r"(?:passw(?:or)?d|passphrase|passcode|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|"
@@ -380,7 +381,7 @@ def _merge(spans: List[Span]) -> List[Tuple[int, int, str]]:
 def stable_snippet(rule_id: str, snippet: str) -> str:
     """The part of a redacted snippet that a fingerprint is made of. 1.0.0 masked the match of a SECRET-* rule as
     abcdef********wxyz; both spellings give the same text, so that findings of an older baseline are recognised."""
-    if not rule_id.startswith("SECRET-"):
+    if rule_id not in SECRET_RULES:
         return snippet
     if rule_id == "SECRET-CONNECTION-STRING":
         snippet = re.sub(r"\b\w{1,20}(?:\+\w{1,20})?://\S{0,200}?\[SECRET [^\]]*\]@", "#", snippet)

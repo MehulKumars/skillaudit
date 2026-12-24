@@ -508,6 +508,10 @@ class Archives(HostileCase):
                     if f.rule_id == "EXEC-PIPE-TO-SHELL" and f.path == "install.sh"}
             self.assertIn(("file", 2, "high"), hits)
 
+    def test_data_after_the_end_is_reported(self):
+        for name, data in (("a.zip", zip_of(("ok.txt", b"fine")) + b"\n" + RAW), ("a.tar", tar_of(("ok.txt", b"fine")) + RAW * 10)):
+            self.assertIn("ARC-TRAILING-DATA", self.ids(self.scan_file(name, data), "medium"))
+
     def test_signature_bytes_alone_are_not_an_archive(self):
         res = self.scan_file("data.dat", b"\1\2\3\4" * 100 + b"\x1f\x8b\x08\0\0\0\0\0\0\3garbage" + b"ustar\x0000" + b"\7\0" * 300)
         self.assertNotIn("ARC-EMBEDDED", self.ids(res))
@@ -570,6 +574,12 @@ class Disguises(HostileCase):
     def test_text_in_media_tags_and_behind_media(self):
         for name, data in (("a.mp3", b"ID3\4\0\0\0\0\1\0COMM\0" + RAW + b"\0" * 200000), ("b.mp3", b"\xff\xfb" + b"\0" * 200000 + RAW)):
             self.assertPayloadFound(self.scan_file(name, data), name)
+
+    def test_large_binary_is_searched_in_part_and_says_so(self):
+        with mock.patch.object(formats, "STRINGS_CAP", 1000):
+            res = self.scan_file("a.bin", b"\1\2\3\4" * 500 + RAW)
+            self.assertIn("BIN-STRINGS-TRUNCATED", self.ids(res))
+            self.assertPayloadFound(self.scan_file("a.sh", b"\1\2\3\4" * 500 + b"\n" + RAW), "a.sh")  # a script is searched whole
 
     def test_damaged_image(self):
         broken = fixtures.png()[:33] + b"\xff\xff\xff\xffjunK\n" + RAW
@@ -795,6 +805,8 @@ class Fuzzer:
         self.samples = self.seeds(os.path.join(folder, "seeds"))
         self.json_samples = [s for s in self.samples if s[:1] in b"{["]
         self.scanner = Scanner(ScanOptions(embed="all"))
+        self.secrets = "gh" + "p_" + "kQ7Zr2Lm9XvB" * 3, "sk-" + "ant-api03-" + "Wd4Ty8Pn1Hs6" * 8
+        self.samples += [b"import os\nK = '%s'\nos.system('%s')\n" % (s.encode(), RAW.strip()) for s in self.secrets]
 
     @staticmethod
     def seeds(folder):
@@ -904,6 +916,8 @@ class Fuzzer:
         for render in (report_md.render, report_html.render, report_data.to_json, report_data.to_sarif):
             text = render(res)
             text.encode("utf-8")
+            if any(s in text for s in self.secrets):
+                raise AssertionError("a secret is in %s" % render.__module__)
             if render in (report_data.to_json, report_data.to_sarif):
                 json.loads(text)
             elif RAW_CONTROL.search(text):

@@ -372,6 +372,12 @@ class HostileNames(CliCase):
             self.assertNotRegex(outside, r"(?m)^# heading", path)
             self.assertFalse(re.findall(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e]", text), path)
 
+    def test_a_name_that_is_not_utf_8_is_reported(self):
+        if not any("latin-" in n for n in self.names):
+            self.skipTest("this filesystem only takes UTF-8 names")
+        found = [f for _, text in self.files("report.json") for f in json.loads(text)["findings"] if f["rule_id"] == "FS-NAME-NOT-TEXT"]
+        self.assertEqual([f["path"] for f in found], ["latin-[2x surrogate U+DCE9..].md"])
+
     def test_json_keeps_the_exact_names(self):
         docs = [json.loads(text) for _, text in self.files("report.json")]
         paths = {f["path"] for d in docs for f in d["files"]}

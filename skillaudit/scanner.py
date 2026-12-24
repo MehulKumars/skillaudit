@@ -812,7 +812,7 @@ class Scanner:
         def fingerprint(f: dict) -> str:
             """1.0.0 hashed snippets that still held secrets; the redacted snippet is in the report as well."""
             path, snippet, rule = (str(f.get(k) or "") for k in ("path", "snippet", "rule_id"))
-            if not rule.startswith("SECRET-") and clean(snippet) == snippet and clean(path) == path:
+            if rule not in redaction.SECRET_RULES and clean(snippet) == snippet and clean(path) == path:
                 return str(f.get("fingerprint"))
             return Finding(rule, "", "", "", clean(path), snippet=clean(snippet), origin=str(f.get("origin", "")))\
                 .compute_fingerprint()

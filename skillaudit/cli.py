@@ -180,7 +180,7 @@ def builtin_checks() -> Dict[str, Tuple[str, str]]:
         if sev != "info":
             found.setdefault("IOC-" + tag.upper(), (sev, title))
     for key, (sev, _) in skillmd.RISKY_VENDOR_KEYS.items():
-        found.setdefault("META-RISKY-FIELD-" + key.upper().replace("_", "-"), (sev, "Frontmatter field '%s'" % key))
+        found.setdefault("META-RISKY-FIELD-%s" % key.upper().replace("_", "-"), (sev, "Frontmatter field '%s'" % key))
     return dict(sorted(found.items()))
 
 
