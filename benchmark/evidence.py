@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""How telling is a finding? Counts in how many ordinary and in how many malicious skills each rule fires.
+"""How telling is a finding? Counts in how many ordinary and in how many malicious skills each rule fires, for each
+severity it can have: a download from an official installer is not the same finding as one from an unknown address.
 
     python benchmark/evidence.py scan ORDINARY OUT.jsonl            every folder with a SKILL.md is one sample
     python benchmark/evidence.py scan-list LIST.txt OUT.jsonl       one path per line
@@ -7,10 +8,16 @@
 
 A rule that fires on as many ordinary skills as malicious ones says little, whatever its severity. The website shows
 these numbers beside each finding. Use samples the rules were not tuned on. Nothing scanned is run.
+
+A collection of malware names its folders by number and can leave files out. That says nothing about malware, so each
+sample is scanned under the name it gives itself, and the rules in PACKAGING are not counted.
 """
 import json
 import os
+import re
+import shutil
 import sys
+import tempfile
 from collections import Counter
 from multiprocessing import Pool
 
@@ -19,12 +26,31 @@ from skillaudit import __version__  # noqa: E402
 from skillaudit.scanner import Scanner, ScanOptions  # noqa: E402
 
 
+PACKAGING = {"META-NAME-DIR-MISMATCH", "META-MISSING-REFERENCE", "META-MISSING-INVOKED-SCRIPT"}
+
+
+def own_name(path):
+    """The name in the frontmatter of SKILL.md, when it can be the name of a folder."""
+    for name in os.listdir(path) if os.path.isdir(path) else ():
+        if name.lower() == "skill.md":
+            with open(os.path.join(path, name), encoding="utf-8", errors="replace") as fh:
+                found = re.search(r"^name:[ \t]*[\"']?([A-Za-z0-9][A-Za-z0-9 ._-]{0,80}?)[\"']?[ \t]*$", fh.read(4000), re.M)
+                return found.group(1) if found else ""
+    return ""
+
+
 def one(path):
+    name = own_name(path) or os.path.basename(path)
     try:
-        res = Scanner(ScanOptions(embed="none")).scan_unit(os.path.basename(path), path, [])
+        with tempfile.TemporaryDirectory() as tmp:
+            target = path
+            if os.path.isdir(path) and name != os.path.basename(path):
+                target = os.path.join(tmp, name)
+                shutil.copytree(path, target, symlinks=True)
+            res = Scanner(ScanOptions(embed="none")).scan_unit(name, target, [])
     except Exception as exc:  # shown in the table's "failed": a crash is a result
         return {"path": path, "error": "%s: %s" % (type(exc).__name__, exc)}
-    return {"path": path, "version": __version__, "verdict": res.verdict, "rules": sorted({f.rule_id for f in res.findings})}
+    return {"path": path, "version": __version__, "verdict": res.verdict, "rules": sorted({"%s %s" % (f.rule_id, f.severity) for f in res.findings if f.rule_id not in PACKAGING})}
 
 
 def skills(root):

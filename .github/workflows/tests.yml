@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.9", "3.13", "3.14"]
         exclude:
           - os: ubuntu-latest   # Ubuntu 26.04 images no longer provide Python 3.9
@@ -24,6 +24,8 @@ jobs:
         include:
           - os: ubuntu-24.04
             python: "3.9"
+          - os: macos-latest   # once: what differs on a Mac is the file system, and GitHub is often short of Macs
+            python: "3.13"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
