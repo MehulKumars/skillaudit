@@ -452,9 +452,11 @@ def office_text(member_name: str, data: bytes) -> Optional[str]:
             or n.endswith("sharedstrings.xml") or re.search(r"(header|footer|comments|footnotes)\d*\.xml$", n)):
         return None
     txt = _xml_text(data)
-    parts = re.findall(r"<(?:\w{1,20}:)?t(?:\s[^<>]*)?>([^<]*)</", txt)
     hidden = re.findall(r"<w:vanish\s*/>", txt)
-    out = " ".join(parts)
+    # A paragraph is cut into runs at every change of format and spelling mark, so runs belong together as they are.
+    pieces = re.findall(r"<(?:\w{1,20}:)?t(?:\s[^<>]*)?>([^<]*)</|<(?:/(?:\w{1,20}:)?(p|si)|(?:\w{1,20}:)?(br|cr|tab))\b", txt)
+    out = "".join(html.unescape(text) if text else "\n" if end or mark in ("br", "cr") else " " if mark else ""
+                  for text, end, mark in pieces).strip()
     if hidden:
         out = "[document contains %d hidden-text runs (w:vanish)]\n" % len(hidden) + out
     return out or None
