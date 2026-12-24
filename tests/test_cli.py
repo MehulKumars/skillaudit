@@ -336,7 +336,8 @@ class HostileNames(CliCase):
             except (OSError, ValueError):
                 continue  # not possible on this filesystem
         self.assertGreater(len(self.names), 3)
-        self.code, self.stdout, self.stderr = self.run_cli(self.skills, "--color", "never", quiet=False)
+        self.code, self.stdout, self.stderr = self.run_cli(self.skills, "--color", "never", "--sarif", self.path("out", "all.sarif"),
+                                                           quiet=False)
 
     def files(self, end):
         for folder, _, names in os.walk(self.out):
@@ -379,7 +380,6 @@ class HostileNames(CliCase):
     def test_sarif_is_valid(self):
         for path, text in self.files(".sarif"):
             check_sarif(self, json.loads(text))
-        self.assertIn("index.sarif", os.listdir(self.out))
 
 
 def check_sarif(case, doc):
@@ -420,6 +420,10 @@ def check_sarif(case, doc):
 
 
 class Sarif(CliCase):
+    def combined(self):
+        with open(self.path("all.sarif"), encoding="utf-8") as fh:
+            return json.load(fh)
+
     def test_all_demo_skills(self):
         built = fixtures.build_all(self.path("skills"))
         self.run_cli(self.path("skills"))
@@ -431,7 +435,7 @@ class Sarif(CliCase):
                 count += 1
         self.assertEqual(count, len(built))  # the archive is in the unit for files outside skills
 
-    def test_the_index_has_paths_of_the_repository(self):
+    def test_the_combined_file_has_paths_of_the_repository(self):
         """Code scanning opens the file named in a result, so the path starts at the folder the scan was started in. The
         file of a unit keeps the paths of the unit: action/run.py builds its own upload from those."""
         skill = make_skill(self.path("repo", ".claude", "skills", "my tool"), "x", files={"run.sh": PIPE_TO_SHELL})
@@ -444,8 +448,8 @@ class Sarif(CliCase):
         for target, in_unit in ((".claude/skills", "my%20tool/run.sh"), (".claude/skills/my tool/run.sh", "run.sh"),
                                 (".claude/skills/my tool/SKILL.md", "run.sh")):
             uri = base + "run.sh"
-            self.run_cli(target)
-            results = self.report("index.sarif")["runs"][0]["results"]
+            self.run_cli(target, "--sarif", self.path("all.sarif"))
+            results = self.combined()["runs"][0]["results"]
             hit = [r["locations"][0] for r in results if r["ruleId"] == "EXEC-PIPE-TO-SHELL"]
             self.assertIn({"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": 1, "startColumn": 1}}}, hit)
             own = [r["locations"][0] for r in self.report("report.sarif")["runs"][0]["results"] if r["ruleId"] == "EXEC-PIPE-TO-SHELL"]
@@ -456,17 +460,17 @@ class Sarif(CliCase):
         self.assertIn(base + "SKILL.md", {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in results},
                       "results about the package as a whole point at its SKILL.md")
         os.chdir(self.tmp)
-        self.run_cli(self.path("repo", ".claude"))
-        self.assertIn("repo/" + base + "run.sh", json.dumps(self.report("index.sarif")))
+        self.run_cli(self.path("repo", ".claude"), "--sarif", "all.sarif")
+        self.assertIn("repo/" + base + "run.sh", json.dumps(self.combined()))
 
-    def test_the_index_is_one_run_for_all_units(self):
+    def test_the_combined_file_is_one_run_for_all_units(self):
         for name, extra in (("a", {"run.sh": PIPE_TO_SHELL}), ("b", {"run.sh": PIPE_TO_SHELL, "MEMORY.md": "x"}), ("c", {})):
             make_skill(self.path("repo", "skills", name), name, files=extra)
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
         os.chdir(self.path("repo"))
-        self.run_cli("skills")
-        doc = self.report("index.sarif")
+        self.run_cli("skills", "--sarif", self.path("all.sarif"))
+        doc = self.combined()
         check_sarif(self, doc)
         run = doc["runs"][0]
         found = sorted((r["ruleId"], r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]) for r in run["results"]
@@ -475,8 +479,11 @@ class Sarif(CliCase):
                                  ("EXEC-PIPE-TO-SHELL", "skills/b/run.sh")])
         self.assertEqual((run["properties"]["units"], run["invocations"]), (4, [{"executionSuccessful": True}]))
         with mock.patch.object(Scanner, "scan_unit", side_effect=ValueError("x")):
-            self.run_cli("skills")
-        self.assertFalse(self.report("index.sarif")["runs"][0]["invocations"][0]["executionSuccessful"])
+            self.run_cli("skills", "--sarif", self.path("all.sarif"))
+        self.assertFalse(self.combined()["runs"][0]["invocations"][0]["executionSuccessful"])
+        code, _, err = self.run_cli("skills", "--sarif", self.path("missing", "x.sarif"), "--fail-on", "none")
+        self.assertEqual(code, 2)
+        self.assertIn("error writing", err)
 
     def test_more_results_than_github_takes(self):
         res = Scanner().failed_unit("x", self.tmp, ValueError("x"))

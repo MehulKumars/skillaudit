@@ -115,8 +115,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--write-lock", metavar="FILE",
                    help="record the SHA-256 of every file of the units that pass --fail-on (commit this file)")
     p.add_argument("--check-lock", metavar="FILE",
-                   help="do not scan, but exit 1 when anything differs from the lockfile: a file added, removed or "
-                        "changed, a unit missing or not locked")
+                   help="exit 1 when anything differs from the lockfile: a file added, removed or changed, a unit missing "
+                        "or not locked. Only compares hashes; add -o to scan and write reports as well")
+    p.add_argument("--sarif", metavar="FILE",
+                   help="also write the findings of all units to one SARIF file with paths relative to the current folder, "
+                        "for code scanning (the report.sarif of a unit has paths relative to that unit)")
     p.add_argument("--embed", choices=["none", "flagged", "all"], default="flagged",
                    help="embed sanitised source in the reports: SKILL.md + flagged files (default), all, or none")
     p.add_argument("--no-split", action="store_true", help="treat a folder of many skills as one unit")
@@ -300,6 +303,10 @@ def print_summary(res: ScanResult, color: bool, quiet: bool, file=None) -> None:
         say(_c(color, "dim", "  ... %d more medium+ findings in the report" % more))
 
 
+def _worse(*codes: int) -> int:
+    return max(codes, key=(0, 2, 1).index)
+
+
 def exit_code(worst: int, incomplete: bool, fail_on: str) -> int:
     """1 = findings at or above --fail-on, 2 = something was not scanned, 0 = everything was scanned and passed.
 
@@ -341,7 +348,7 @@ def _lock_name(name: str, root: str, target: str, discovered: bool) -> str:
     return name
 
 
-def _check_lock(path: str, units: List[Tuple[str, str, List[str]]], quiet: bool) -> int:
+def _check_lock(path: str, units: List[Tuple[str, str, List[str]]], quiet: bool, file) -> int:
     try:
         locked = lock.load(path)
     except (OSError, ValueError) as exc:
@@ -356,11 +363,11 @@ def _check_lock(path: str, units: List[Tuple[str, str, List[str]]], quiet: bool)
             print("error: %s: %s" % (show(name), show(text, 300)), file=sys.stderr)
     drift = lock.compare(locked, present)
     for name, what in drift:
-        print("%s: %s" % (show(name), show(what)))
+        print("%s: %s" % (show(name), show(what)), file=file)
     if not quiet or drift:
         print("%s: %s" % (show(path), "%d difference(s) in %d unit(s)" % (len(drift), len({n for n, _ in drift})) if drift
                           else "all %d unit(s) are as they were locked" % len(locked) if not unread
-                          else "not everything could be read"))
+                          else "not everything could be read"), file=file)
     tools = {u["tool"] for u in locked.values()} - {"%s %s" % (TOOL_NAME, __version__)}
     if tools and not quiet:
         print("note: locked with %s; scan again to apply the rules of this version (%s)"
@@ -482,11 +489,13 @@ def _main(argv: Optional[List[str]]) -> int:
             return _error("two units are called %s; use one lockfile for each of the folders" % show(twice[0]))
         if os.path.isdir(locking) or not os.path.isdir(os.path.dirname(os.path.abspath(locking))):
             return _error("not a place for a lockfile: %s" % show(locking))
+    lock_code = 0
     if args.check_lock:
-        if args.write_lock or args.output or args.stdout != "none":
-            return _error("--check-lock only compares; it cannot be combined with --write-lock, --output or --stdout")
-        return max(_check_lock(args.check_lock, [(n, r, x) for n, (_, r, x) in zip(lock_names, units)], args.quiet),
-                   2 if incomplete else 0, key=(0, 2, 1).index)
+        if args.write_lock:
+            return _error("--check-lock and --write-lock cannot be combined")
+        lock_code = _check_lock(args.check_lock, [(n, r, x) for n, (_, r, x) in zip(lock_names, units)], args.quiet, log)
+        if not args.output and not args.sarif and args.stdout == "none":  # the locked content has been scanned before
+            return _worse(lock_code, 2 if incomplete else 0)
     if args.stdout != "none" and len(units) > 1:
         return _error("--stdout prints one report, but there are %d units to scan" % len(units))
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -508,7 +517,7 @@ def _main(argv: Optional[List[str]]) -> int:
     results: List[ScanResult] = []
     locked: Dict[str, dict] = {}
     worst = -1
-    used = {"index.md", "index.html", "index.sarif"}
+    used = {"index.md", "index.html"}
     for lock_name, (name, root, exclude) in zip(lock_names, units):
         unit_worst = -1
         try:
@@ -556,8 +565,12 @@ def _main(argv: Optional[List[str]]) -> int:
         if args.stdout != "none":
             print(RENDERERS[args.stdout](res))
 
-    if "sarif" in formats:
-        write_file(os.path.join(outroot, "index.sarif"), report_data.to_sarif_index(results))
+    if args.sarif:
+        try:
+            write_file(os.path.abspath(args.sarif), report_data.to_sarif_index(results))
+        except OSError as exc:
+            incomplete = True
+            print("error writing %s: %s" % (show(args.sarif), show(str(exc))), file=sys.stderr)
     if len(results) > 1:
         for f, render in (("md", report_md.render_index), ("html", report_html.render_index)):
             write_file(os.path.join(outroot, "index." + f), render(results, TOOL_NAME, __version__))
@@ -571,4 +584,4 @@ def _main(argv: Optional[List[str]]) -> int:
                 return _error("cannot write the lockfile: %s" % show(str(exc)))
         print("Locked %d of %d unit(s)%s" % (len(locked), len(units), " in " + show(_shown_path(args.write_lock)) if locked
                                              else "; the lockfile was not written"), file=log)
-    return exit_code(worst, incomplete, args.fail_on)
+    return _worse(lock_code, exit_code(worst, incomplete, args.fail_on))

@@ -65,7 +65,7 @@ def to_sarif(res: ScanResult) -> str:
 
 def to_sarif_index(results: List[ScanResult]) -> str:
     """All units as one run, with paths relative to the folder the scan was started in. This is the file for code
-    scanning, which looks for the paths in the repository and refuses several runs of one tool."""
+    scanning (--sarif), which looks for the paths in the repository and refuses several runs of one tool."""
     docs = [_sarif_doc(r, r.options.get("_base", ""), "", r.options.get("_folder", "")) for r in results]
     run = docs[0]["runs"][0]
     merged = [x for d in docs for x in d["runs"][0]["results"]]

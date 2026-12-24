@@ -284,6 +284,26 @@ class Drift(LockCase):
         self.check()
         self.assertEqual(os.listdir("."), [])
 
+    def test_check_and_scan_together(self):
+        """With -o the units are scanned as well, as the GitHub Action does. The worse result counts."""
+        def both(*args):
+            code, out, err = self.run_cli(self.skills, "--check-lock", self.file, *args)
+            self.assertEqual(self.report("report.json", "alpha")["unit_name"], "alpha")
+            shutil.rmtree(self.out)
+            return code, out
+        self.assertEqual(both()[0], 0)
+        write(self.skills, "alpha/new.txt", "harmless")
+        code, out = both("--fail-on", "none")
+        self.assertEqual(code, 1, "drift counts, whatever --fail-on says")
+        self.assertIn("alpha: added: new.txt", out)
+        os.remove(self.path("skills", "alpha", "new.txt"))
+        write(self.skills, "alpha/run.sh", PIPE_TO_SHELL)
+        self.write_lock("--fail-on", "none")
+        self.assertEqual(both()[0], 1, "findings count, also when nothing has drifted")
+        self.assertEqual(both("--fail-on", "none")[0], 0)
+        code, out, _ = self.run_cli(self.path("skills", "beta"), "--check-lock", self.file, "--stdout", "json")
+        self.assertEqual((code, json.loads(out)["verdict"]), (1, "CLEAN"), "stdout holds the report alone")
+
     def test_locked_with_another_version(self):
         doc = self.doc()
         doc["units"]["beta"]["tool"] = "skillaudit 0.9" + chr(27)
@@ -336,8 +356,7 @@ class LockfileItself(LockCase):
     def test_places_and_combinations_that_make_no_sense(self):
         self.locked()
         for args in (["--write-lock", self.skills], ["--write-lock", self.path("missing", "x.lock")], ["--check-lock", self.skills],
-                     ["--check-lock", self.file, "--write-lock", self.file], ["--check-lock", self.file, "-o", self.out],
-                     ["--check-lock", self.file, "--stdout", "json"]):
+                     ["--check-lock", self.file, "--write-lock", self.file]):
             code, _, err = self.run_cli(self.skills, *args, out=False)
             self.assertEqual(code, 2, args)
             self.assertRegex(err, r"\Aerror: ")

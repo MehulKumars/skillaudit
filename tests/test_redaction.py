@@ -76,7 +76,7 @@ def base64_forms(secret):
 class OutputCase(CliCase):
     def outputs(self, skill, *args, lock=True):
         """{name: text} of everything a run writes, with every report format, the lockfile and the console."""
-        code, out, err = self.run_cli(skill, "--embed", "all", "--fail-on", "none", *args, quiet=False,
+        code, out, err = self.run_cli(skill, "--embed", "all", "--fail-on", "none", "--sarif", self.path("all.sarif"), *args, quiet=False,
                                       *(["--write-lock", self.path("x.lock")] if lock else []))
         self.assertEqual(code, 0, err)
         texts = {"stdout": out, "stderr": err}
@@ -84,6 +84,8 @@ class OutputCase(CliCase):
             for n in names:
                 with open(os.path.join(folder, n), encoding="utf-8") as fh:
                     texts[os.path.relpath(os.path.join(folder, n), self.out)] = fh.read()
+        with open(self.path("all.sarif"), encoding="utf-8") as fh:
+            texts["all.sarif"] = fh.read()
         if lock:
             with open(self.path("x.lock"), encoding="utf-8") as fh:
                 texts["lockfile"] = fh.read()
