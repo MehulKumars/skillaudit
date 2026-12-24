@@ -268,7 +268,8 @@ def reading_view(unit: TextUnit) -> Optional[ReadingView]:
     text = unit.text
     if len(text) > 3_000_000:
         return None
-    if unit.kind in READ_AS_TEXT or unit.is_skill_md:
+    # a large schema or data file is no text to read; only its lines with markup in a string are looked at
+    if unit.kind in READ_AS_TEXT and (len(text) < 100_000 or unit.kind not in ("xml", "json", "data", "config")) or unit.is_skill_md:
         areas = [(0, len(text))]
     else:       # code: its comments, and strings with markup in them
         areas = []

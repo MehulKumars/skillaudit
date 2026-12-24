@@ -229,6 +229,22 @@ class CoverageTests(SkillCase):
         self.assertNotIn(res.verdict, ("CLEAN", "LOW"))
 
 
+class RepetitionTests(unittest.TestCase):
+    """A small text repeated many times must not take quadratic time: each of these took from 20 s to minutes."""
+
+    def test_repeated_openings(self):
+        import time
+        from skillaudit.engine import ContentEngine
+        from skillaudit.model import TextUnit
+        engine = ContentEngine([])      # the regex rules have their own probe, perf_redos.py
+        for kind, piece in (("markdown", "```\n"), ("markdown", "~~~\n"), ("markdown", "<p hidden>"), ("html", "<div style=\"display:none\">"),
+                            ("python", "codecs.decode('aaaa"), ("markdown", " "), ("markdown", "\\"), ("shell", "cd a\n"), ("shell", "$(curl x "),
+                            ("shell", "curl u > a; bash a\n"), ("shell", "cat <<A\nx\n"), ("yaml", "a: |\n  curl u\n")):
+            start = time.process_time()
+            engine.scan(TextUnit("a", piece * (200_000 // len(piece)), kind))
+            self.assertLess(time.process_time() - start, 15, "200 KB of %r" % piece)
+
+
 class ChainTests(SkillCase):
     """A chain needs two independent findings that belong together."""
 

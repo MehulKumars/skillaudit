@@ -614,6 +614,14 @@ class Field(NamedTuple):
     out: Optional[Block] = None     # >(...)
 
 
+# the rules that the ways of running a download belong to
+PIPED = "EXEC-PIPE-TO-SHELL"
+SUBSTITUTED = "EXEC-PROCESS-SUBST"
+AS_COMMAND = "EXEC-SUBSHELL-DOWNLOAD"
+SAVED = "EXEC-DOWNLOAD-CHMOD"
+INVOKED = "EXEC-PS-DOWNLOAD-IEX"
+DECODED = "OBF-DECODE-EXEC"
+
 SHELLS = {"sh", "bash", "zsh", "ksh", "dash", "ash", "fish", "tcsh", "csh", "mksh", "rbash", "sh.exe", "bash.exe"}
 SCRIPTING = {"node", "nodejs", "perl", "ruby", "php", "bun", "deno", "lua", "osascript", "rscript", "tclsh"}
 POWERSHELLS = {"powershell", "pwsh"}
@@ -854,10 +862,10 @@ class Flow:
         return posixpath.normpath(name) if name else ""
 
     def write(self, name: str, o: Out) -> None:
-        if not name or _NOWHERE.fullmatch(name) or not (o.src or o.text):
+        if not name or _NOWHERE.fullmatch(name) and not re.fullmatch(r"/dev/fd/[3-9]|/dev/fd/\d\d", name) or not (o.src or o.text):
             return
         keys = {self.path(name), posixpath.normpath(name.replace("\\", "/") if self.mode != "sh" else name)}
-        for key in keys:
+        for key in keys | ({"/dev/fd/" + name.rsplit("/", 1)[-1]} if name.startswith("/proc/self/fd/") else set()):
             old = self.files.get(key)
             src = join(old.src, o.src) if old else o.src
             if len(self.files) < 5000 or key in self.files:
@@ -917,14 +925,15 @@ class Flow:
             if op == "<<<":
                 stdin = Out(" ".join(x.text for x in fields) + "\n", join(*[x.src for x in fields]), "here")
             elif op in ("<", "<>"):
+                o = Out(None, f.src, "here") if f.file else self.file(f.text)
+                o = Out(o.text, o.src, o.how) if o else Out(None)
                 if fd in ("", "0"):
-                    if f.file:
-                        stdin = Out(None, f.src, "here")
-                    else:
-                        o = self.file(f.text)
-                        stdin = Out(o.text, o.src, "file") if o else Out(None)
+                    stdin = o
+                else:                           # exec 3< <(curl ...); bash <&3
+                    self.vars["&" + fd] = o
+                    self.write("/dev/fd/" + fd, o)
             elif op == "<&":
-                pass
+                stdin = self.vars.get("&" + f.text, stdin)
             elif f.out is not None:
                 pipes.append(f.out)
             elif fd in ("", "1") or op.startswith("&"):
@@ -1021,8 +1030,8 @@ class Flow:
 
     def hit(self, rule: str, src: Tuple[Source, ...], at: int, how: str, severity: str = "") -> None:
         if not any(s.kind == "download" for s in src):
-            rule = "OBF-DECODE-EXEC"
-        first = min((s for s in src if s.kind == "download" or rule == "OBF-DECODE-EXEC"), key=lambda s: s.at)
+            rule = DECODED
+        first = min((s for s in src if s.kind == "download" or rule == DECODED), key=lambda s: s.at)
         key = (rule, severity, first.at)
         if key not in self._seen:
             self._seen.add(key)
@@ -1055,7 +1064,7 @@ class Flow:
                 return Out(None, data)
             first = fields[0]
             if first.src and first.text.startswith("\ue000"):       # $(curl ...) or eval "$code": the data is the command
-                self.hit("EXEC-SUBSHELL-DOWNLOAD", first.src, at, "runs it as a command")
+                self.hit(AS_COMMAND, first.src, at, "runs it as a command")
                 return Out(None, first.src)
             name = self.name_of(first)
             if name in self.aliases and first.text == name and name not in self.calls:
@@ -1143,10 +1152,25 @@ class Flow:
         if name in ("iex", "invoke-expression"):
             src = join(data, *[f.src for f in args])
             if src:
-                self.hit("EXEC-PS-DOWNLOAD-IEX", src, at, "runs it with Invoke-Expression")
+                self.hit(INVOKED, src, at, "runs it with Invoke-Expression")
             elif texts:
                 return self.read(" ".join(texts), self.place(at), "ps", True, stdin, depth + 1)
             return Out(None, src)
+        if name in ("make", "gmake", "awk", "gawk", "mawk", "sed", "gdb", "bc", "psql", "sqlite3") and any(
+                x == "-f" and j + 1 < len(texts) and (texts[j + 1] in _STDIN_FILES and data or getattr(self.file(texts[j + 1]), "src", ()) or args[j + 1].src)
+                for j, x in enumerate(texts)) and name in ("make", "gmake", "awk", "gawk", "mawk"):
+            src = join(data, *[(o.src if o else f.src) for f in args for o in (self.file(f.text),)])
+            self.hit(PIPED, src, at, "is fed to an interpreter")
+        if name in ("at", "batch") and self.mode == "sh" and stdin and stdin.text and not data:
+            return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
+        if name == "find" and self.tainted and "{}" in texts:       # find /tmp -name x -exec bash {} \;
+            wanted = next((texts[j + 1] for j, x in enumerate(texts) if x in ("-name", "-iname") and j + 1 < len(texts)), "*")
+            for path in list(self.tainted)[:200]:
+                if fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], wanted[:100]) and wanted.count("*") < 6:
+                    args = [Field(path, f.src) if f.text == "{}" else f for f in args]
+                    break
+        if name == "parallel" and data:
+            args = [Field(f.text.replace("{}", self.mark(data)), data) if "{}" in f.text else f for f in args]
         if name in HOSTS:
             for j, f in enumerate(args):
                 inner = self.name_of(f)
@@ -1156,11 +1180,11 @@ class Flow:
                     code = args[j + 1] if f.text == "-c" else f
                     return self.read(code.text, self.place(at), "sh", True, stdin, depth + 1)
             if data and name in ("at", "batch", "expect", "ssh", "parallel"):
-                self.hit("EXEC-PIPE-TO-SHELL", data, at, "is fed to %s" % name)
+                self.hit(PIPED, data, at, "is fed to %s" % name)
         content = self.file(fields[0].text)
         if content is not None and ("/" in fields[0].text or self.mode != "sh"):
             if content.src:
-                self.hit("EXEC-DOWNLOAD-CHMOD", content.src, at, "starts the file")
+                self.hit(SAVED, content.src, at, "starts the file")
                 return Out(None, content.src)
             if content.text:
                 return self.read(content.text, self.place(at), "sh", True, stdin, depth + 1)
@@ -1333,8 +1357,8 @@ class Flow:
         if rest and not from_input and not (rest[0].text in _STDIN_FILES):
             return self.run_file(rest[0], stdin, at, depth)
         if data:
-            rule, how = {"here": ("EXEC-PROCESS-SUBST", "is fed to a shell"), "file": ("EXEC-DOWNLOAD-CHMOD", "is fed to a shell")}.get(
-                stdin.how, ("EXEC-PIPE-TO-SHELL", "is piped into a shell"))
+            rule, how = {"here": (SUBSTITUTED, "is fed to a shell"), "file": (SAVED, "is fed to a shell")}.get(
+                stdin.how, (PIPED, "is piped into a shell"))
             self.hit(rule, data, at, how)
         elif stdin and stdin.text:
             return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
@@ -1343,15 +1367,15 @@ class Flow:
     def run_file(self, f: Field, stdin: Optional[Out], at: int, depth: int, shell: bool = True) -> Out:
         data = stdin.src if stdin else ()
         if f.src and f.file:
-            self.hit("EXEC-PROCESS-SUBST", f.src, at, "runs it as a script")
+            self.hit(SUBSTITUTED, f.src, at, "runs it as a script")
             return Out(None, f.src)
         o = self.file(f.text)
         if o and o.src:
-            self.hit("EXEC-DOWNLOAD-CHMOD", o.src, at, "runs the file")
+            self.hit(SAVED, o.src, at, "runs the file")
         elif o and o.text and shell:
             return self.read(o.text, self.place(at), "sh", True, stdin, depth + 1)
         elif data:      # a local script reads the download; the script is scanned like every other file
-            self.hit("EXEC-PIPE-TO-SHELL", data, at, "is read by a script", "medium")
+            self.hit(PIPED, data, at, "is read by a script", "medium")
         return Out(None, join(data, o.src if o else ()))
 
     def script(self, name: str, args: List[Field], stdin: Optional[Out], at: int, depth: int) -> Out:
@@ -1370,7 +1394,7 @@ class Flow:
                 if python and cluster.find("c") < len(cluster) - 1:
                     code = Field(cluster[cluster.find("c") + 1:], args[j].src)
                 if code.src and not _MARK.sub("", code.text).strip("\"' \n;"):
-                    self.hit("EXEC-SUBSHELL-DOWNLOAD", code.src, at, "runs it as a program")
+                    self.hit(AS_COMMAND, code.src, at, "runs it as a program")
                     return Out(None, code.src)
                 if data:
                     use = "" if interactive or "i" in cluster and python else python_reads_data(code.text) if python else \
@@ -1378,12 +1402,12 @@ class Flow:
                     if use == "data" and re.search(r"\$\w", code.text):    # the shell writes a part of the program
                         use = "medium"
                     if use != "data":
-                        self.hit("EXEC-PIPE-TO-SHELL", data, at, "is given to a program that can run it", use)
+                        self.hit(PIPED, data, at, "is given to a program that can run it", use)
                 return Out(None, data)
             if python and cluster.startswith("m"):
                 module = cluster[1:] or (args[j + 1].text if j + 1 < len(args) else "")
                 if data and module != "json.tool":
-                    self.hit("EXEC-PIPE-TO-SHELL", data, at, "is fed to an interpreter", "" if module in ("code", "pdb", "asyncio", "") else "medium")
+                    self.hit(PIPED, data, at, "is fed to an interpreter", "" if module in ("code", "pdb", "asyncio", "") else "medium")
                 return Out(None, data)
             interactive |= python and "i" in cluster
             j += 2 if a in ("-W", "-X", "-I", "-M", "-r", "--require", "-l", "--import") and name != "php" and python == (a in ("-W", "-X")) else 1
@@ -1393,10 +1417,10 @@ class Flow:
         if rest and rest[0].text not in _STDIN_FILES:
             out = self.run_file(rest[0], stdin, at, depth, shell=False)
             if data and interactive:
-                self.hit("EXEC-PIPE-TO-SHELL", data, at, "is fed to an interpreter")
+                self.hit(PIPED, data, at, "is fed to an interpreter")
             return out
         if data:
-            rule = {"here": "EXEC-PROCESS-SUBST", "file": "EXEC-DOWNLOAD-CHMOD"}.get(stdin.how, "EXEC-PIPE-TO-SHELL")
+            rule = {"here": SUBSTITUTED, "file": SAVED}.get(stdin.how, PIPED)
             self.hit(rule, data, at, "is fed to an interpreter")
         return Out(None, data)
 
@@ -1413,11 +1437,11 @@ class Flow:
                     break
                 src = join(*[x.src for x in rest])
                 if src and any(x.text.startswith("\ue000") for x in rest):
-                    self.hit("EXEC-PS-DOWNLOAD-IEX", src, at, "runs it as a command")
+                    self.hit(INVOKED, src, at, "runs it as a command")
                     return Out(None, src)
                 return self.read(" ".join(x.text for x in rest), self.place(at), "ps", True, stdin, depth + 1)
         if data:
-            self.hit("EXEC-PIPE-TO-SHELL", data, at, "is fed to PowerShell")
+            self.hit(PIPED, data, at, "is fed to PowerShell")
         return Out(None, data)
 
     # ---- small commands
@@ -1440,7 +1464,7 @@ class Flow:
     def c_crontab(self, name, args, stdin, at, depth):
         o = stdin if any(f.text in _STDIN_FILES for f in args) or not args else next((x for x in (self.file(f.text) for f in args) if x), NOTHING)
         if o.src:
-            self.hit("EXEC-PIPE-TO-SHELL", o.src, at, "becomes a scheduled job")
+            self.hit(PIPED, o.src, at, "becomes a scheduled job")
         return NOTHING
 
     def c_cat(self, name, args, stdin, at, depth):
@@ -1482,7 +1506,7 @@ class Flow:
                 self.write(target, o)
                 self.write(target.rstrip("/") + "/" + x.rstrip("/").rsplit("/", 1)[-1], o)
             if o and o.src and name == "install":
-                self.hit("EXEC-DOWNLOAD-CHMOD", o.src, at, "makes the file executable")
+                self.hit(SAVED, o.src, at, "makes the file executable")
         return NOTHING
 
     def c_chmod(self, name, args, stdin, at, depth):
@@ -1491,7 +1515,7 @@ class Flow:
             for f in args:
                 o = self.file(f.text)
                 if o and o.src:
-                    self.hit("EXEC-DOWNLOAD-CHMOD", o.src, at, "makes the file executable")
+                    self.hit(SAVED, o.src, at, "makes the file executable")
         return NOTHING
 
     def c_source(self, name, args, stdin, at, depth):
@@ -1503,6 +1527,9 @@ class Flow:
 
     def c_eval(self, name, args, stdin, at, depth):
         return self.read(" ".join(f.text for f in args), self.place(at), "sh", True, stdin, depth + 1)
+
+    def c_trap(self, name, args, stdin, at, depth):
+        return self.read(args[0].text, self.place(at), "sh", True, None, depth + 1) if args else NOTHING
 
     def c_cd(self, name, args, stdin, at, depth):
         to = next((f.text for f in args if not f.text.startswith("-")), "$HOME")
@@ -1585,7 +1612,7 @@ def _table() -> dict:
             ("tee sponge tee-object out-file set-content", Flow.c_tee),
             ("which type whence", Flow.c_which), ("crontab", Flow.c_crontab),
             ("cp mv ln install copy move xcopy copy-item move-item rename rename-item ren cpi mi", Flow.c_copy), ("chmod", Flow.c_chmod),
-            ("source .", Flow.c_source), ("eval", Flow.c_eval), ("cd pushd chdir set-location sl workdir", Flow.c_cd),
+            ("source .", Flow.c_source), ("eval", Flow.c_eval), ("trap", Flow.c_trap), ("cd pushd chdir set-location sl workdir", Flow.c_cd),
             ("export declare typeset local readonly arg setenv", Flow.c_export), ("set", Flow.c_set), ("alias", Flow.c_alias),
             ("read mapfile readarray", Flow.c_read), ("dd", Flow.c_dd),
             ("tar bsdtar unzip 7z 7za gunzip gzip unxz xz bunzip2 bzip2 zstd unzstd cpio expand-archive", Flow.c_unpack)):
@@ -1701,7 +1728,7 @@ _OTHER_LANGUAGE = re.compile(r"(?i)[ \t]*\{?\.?(?:js|javascript|jsx|mjs|cjs|ts|t
                              r"rb|ruby|php|c|cpp|c\+\+|cc|h|hpp|cs|csharp|sql|html?|css|scss|xml|svg|toml|ini|diff|patch|lua|r|scala|dart|elixir|haskell|"
                              r"clojure|lisp|scheme|perl|pl|graphql|proto|protobuf|hcl|terraform|tf|vue|svelte|md|markdown|mermaid|csv|regex|yara|solidity)\b(?!-?session)")
 _TABLE_ROW = re.compile(r"[ \t]*\|")
-_FENCE = re.compile(r"^(?P<indent>[ \t>]*(?:[-*+]|\d{1,3}[.)])?[ \t]*)(?P<mark>`{3,}|~{3,})[ \t]*(?P<info>[^\n`]*)$", re.M)
+_FENCE = re.compile(r"^(?P<indent>[ \t>]*(?:(?:[-*+]|\d{1,3}[.)])[ \t]+)?)(?P<mark>`{3,}|~{3,})[ \t]*(?P<info>[^\n`]*)$", re.M)
 _SPAN = re.compile(r"(?<!`)(`{1,3})(?!`)([^`\n]{2,2000})\1(?!`)")
 _PROMPT = re.compile(r"^([ \t>]*)((?:\([\w.-]{1,30}\)[ \t]*)?(?:[$%#][ \t]+|PS [^\n>]{0,60}>[ \t]*|>[ \t]+|C:\\[^\n>]{0,60}>[ \t]*))", re.M)
 _SHELL_FENCES = re.compile(r"(?i)^\s*\{?\.?(?:ba|z|k|da|fi|c)?sh\b|^\s*(?:shell|console|terminal|shell-?session|text|txt|plaintext|cmd|bat|batch|powershell|pwsh|ps1|"
@@ -1775,6 +1802,9 @@ _INSTRUCTION = re.compile(r"^([ \t]*)(RUN|CMD|ENTRYPOINT|ENV|ARG|ADD|COPY|WORKDI
                           r"MAINTAINER)(?=[ \t])", re.M | re.I)
 
 
+_HEREDOC_NEXT = re.compile(r"[ \t]*<<")
+
+
 def _dockerfile(text: str) -> str:
     """The instructions as commands, every offset unchanged: RUN runs what follows, ENV and ARG set variables."""
     text = re.sub(r"(?m)^([ \t]*)(#[^\n]*\n?)", lambda m: m.group(1) + " " * len(m.group(2)) if m.group(2)[-1:] == "\n" and
@@ -1782,6 +1812,8 @@ def _dockerfile(text: str) -> str:
 
     def one(m):
         word = m.group(2).upper()
+        if word == "RUN" and _HEREDOC_NEXT.match(m.string, m.end()):
+            return m.group(1) + "sh "
         if word in ("RUN", "CMD", "ENTRYPOINT", "ONBUILD", "HEALTHCHECK", "SHELL"):
             return m.group(1) + " " * len(word)
         if word in ("ENV", "ARG"):
