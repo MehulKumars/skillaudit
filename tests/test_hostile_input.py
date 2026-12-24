@@ -452,6 +452,30 @@ class Archives(HostileCase):
         res = self.scan_file("a.tar", tar_of(("dev", b"", tarfile.CHRTYPE), ("pipe", b"", tarfile.FIFOTYPE)))
         self.assertIn("FS-SPECIAL-FILE", self.ids(res, "high"))
 
+    def test_the_packaging_does_not_change_the_verdict(self):
+        """The same clean skill as a folder and as an archive, with and without a folder inside. The top of an archive was
+        taken for a folder called "demo.zip!", which does not match the name of the skill."""
+        self.write("run.py", "print('hello')\n")
+        files = (("SKILL.md", MANIFEST), ("run.py", "print('hello')\n"))
+        nested = [("demo/" + n, d) for n, d in files]
+        raw, raw_nested = ([(n, d.encode()) for n, d in x] for x in (files, nested))
+        packages = {"demo.zip": zip_of(*files), "nested.zip": zip_of(*nested), "demo.skill": zip_of(*files), "main (1).zip": zip_of(*files),
+                    "demo.tar.gz": gzip.compress(tar_of(*raw)), "demo.tgz": gzip.compress(tar_of(*raw_nested)), "demo.tar": tar_of(*raw)}
+        folder = self.scan()
+        self.assertEqual((folder.verdict, self.ids(folder)), ("CLEAN", set()))
+        for name, data in packages.items():
+            path = os.path.join(self.tmp, name)
+            with open(path, "wb") as fh:
+                fh.write(data)
+            res = Scanner().scan_unit(name, path)
+            self.assertEqual((res.verdict, self.ids(res), res.skill["manifests"][0]["name"]), ("CLEAN", set(), "demo"), name)
+        self.write("SKILL.md", MANIFEST.replace("name: demo", "name: other"))
+        self.assertIn("META-NAME-DIR-MISMATCH", self.ids(self.scan()), "a real folder is still compared")
+        path = os.path.join(self.tmp, "x.zip")
+        with open(path, "wb") as fh:
+            fh.write(zip_of(("folder/SKILL.md", MANIFEST)))
+        self.assertIn("META-NAME-DIR-MISMATCH", self.ids(Scanner().scan_unit("x.zip", path)), "and so is one inside an archive")
+
     def test_nested_too_deep(self):
         data = zip_of(("x.sh", RAW))
         for i in range(6):
@@ -511,6 +535,19 @@ class Archives(HostileCase):
     def test_data_after_the_end_is_reported(self):
         for name, data in (("a.zip", zip_of(("ok.txt", b"fine")) + b"\n" + RAW), ("a.tar", tar_of(("ok.txt", b"fine")) + RAW * 10)):
             self.assertIn("ARC-TRAILING-DATA", self.ids(self.scan_file(name, data), "medium"))
+
+    def test_a_binary_file_with_a_script_extension_is_not_a_script(self):
+        noise = random.Random(4).getrandbits(8 * 3000).to_bytes(3000, "big")
+        self.assertNotIn("BIN-SCRIPT-BINARY-PAYLOAD", self.ids(self.scan_file("clip.ts", b"G\x40\0\x10" + noise)))
+
+    def test_a_member_that_is_unpacked_in_part_has_no_hash(self):
+        limits = formats.Limits(member_cap=100)
+        with mock.patch.object(scanner_module, "Limits", lambda: limits):
+            res = self.scan_file("a.zip", zip_of(("big.txt", b"word " * 100), ("small.txt", b"word")))
+        member = {r.path: r for r in res.files}
+        self.assertEqual((member["a.zip!/big.txt"].sha256, member["a.zip!/big.txt"].size), ("", 500))
+        self.assertEqual(member["a.zip!/small.txt"].sha256, hashlib.sha256(b"word").hexdigest())
+        self.assertIn("COVERAGE-PARTIAL", self.ids(res, "high"))
 
     def test_signature_bytes_alone_are_not_an_archive(self):
         res = self.scan_file("data.dat", b"\1\2\3\4" * 100 + b"\x1f\x8b\x08\0\0\0\0\0\0\3garbage" + b"ustar\x0000" + b"\7\0" * 300)

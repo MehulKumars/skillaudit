@@ -297,10 +297,13 @@ class Scanner:
         # ---- SKILL.md analysis
         all_paths = {e.relpath for e in all_entries if not e.is_dir}
         skills = []
+        containers = {r.path: r.container for r in records}
         for u in sorted(skill_units, key=lambda x: x.path.count("/")):
             skill_dir = ctx.manifest_links.get(u.path, posixpath.dirname(u.path))
             dir_name = posixpath.basename(skill_dir.replace("!/", "/")) if skill_dir else os.path.basename(
                 root if os.path.isdir(root) else os.path.dirname(root))
+            if containers.get(u.path) and skill_dir == containers[u.path] + "!":
+                dir_name = ""  # at the top of an archive: "main.zip" or "x (1).zip" says nothing about the skill's name
             if len(u.text) > MANIFEST_CAP:  # no agent loads such a manifest, and the checks are not built for its size
                 findings.append(Finding(
                     rule_id="META-OVERSIZED", title="SKILL.md is far too long", severity="high", category="manifest",
@@ -467,6 +470,8 @@ class Scanner:
         flags = self._flags(e)
         cov["bytes_read"] += len(data)
         partial = len(data) < e.size or bool(e.meta.get("partial"))
+        if e.meta.get("partial"):
+            sha = ""  # only the beginning was unpacked, and its hash is not that of the file
         if not sha:
             flags.append("too-large-to-hash")
         if "/.git/objects/" in "/" + e.relpath and GIT_OBJECT.search(e.relpath):
@@ -504,7 +509,7 @@ class Scanner:
                 # what the interpreter runs is the text in front of the first binary byte
                 text = decode_text(data[:at] if inner else _text_part(data))[0] or None
                 enc = DAMAGED_TEXT if text else "binary"
-                if not inner:
+                if text and not inner:  # without any text it is just another format, such as a .ts video
                     findings.append(Finding(
                         rule_id="BIN-SCRIPT-BINARY-PAYLOAD", title="Script followed by unidentified binary data",
                         severity="high", category="binary", path=e.relpath, confidence="high", origin="format",
