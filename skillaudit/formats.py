@@ -145,6 +145,17 @@ def _inflate(data, magic: str, cap: int) -> Tuple[bytes, int, str]:
     return b"".join(out), pos, ""
 
 
+def _member_name(name: str, flags: int) -> str:
+    """macOS writes UTF-8 names without the flag that says so, and Python then reads them as cp437: gibberish that looks
+    like a mix of scripts, and that hides an invisible character the user's own tools do honour."""
+    if flags & 0x800 or name.isascii():
+        return name
+    try:
+        return name.encode("cp437").decode("utf-8")
+    except UnicodeError:
+        return name
+
+
 def _read_member(data: bytes, zf: zipfile.ZipFile, info: zipfile.ZipInfo, cap: int) -> Tuple[bytes, bool, str]:
     """(content, cut off, problem) of a zip member. Read from the raw bytes where possible: zipfile refuses members
     whose checksum, size or local name is wrong, while common extractors only warn and write the file."""
@@ -177,7 +188,7 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
         return findings, entries
     zf = zipfile.ZipFile(io.BytesIO(data))
     infos = zf.infolist()
-    names = [i.filename for i in infos]
+    names = [_member_name(i.filename, i.flag_bits) for i in infos]
     dups = sorted(n for n, k in Counter(names).items() if k > 1)
     if dups:
         findings.append(F("ARC-DUPLICATE-MEMBERS", "Duplicate member names in archive", "high", "archive", path,
@@ -195,7 +206,7 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
             findings.append(_too_many(path, limits, len(infos) - idx))
             break
         limits.members += 1
-        name = info.filename
+        name = names[idx]
         why = _bad_member_path(name)
         if why:
             findings.append(F("ARC-PATH-TRAVERSAL", "Archive member path escapes the extraction folder (zip-slip)",
@@ -209,6 +220,7 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
                 local_name = local.decode("utf-8" if info.flag_bits & 0x800 else "cp437")
             except UnicodeDecodeError:
                 local_name = local.decode("latin-1")
+            local_name = _member_name(local_name, info.flag_bits)
             if local_name != name and local_name.replace("\\", "/") != name:
                 findings.append(F("ARC-HEADER-MISMATCH", "Local header name differs from central directory", "high",
                                   "archive", path, "central '%s' vs local '%s' - a scanner/extractor confusion trick."

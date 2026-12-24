@@ -408,6 +408,17 @@ class Archives(HostileCase):
         for name in ("same.sh", "up.sh", "abs.sh", "nnn.sh", "folder", "x.sh"):
             self.assertPayloadFound(res, name)
 
+    def test_utf_8_names_without_the_flag(self):
+        """As written by the archiver of macOS."""
+        def without_flag(name):
+            data = zip_of((name, RAW))
+            return patched(data, (7, b"\0"), (data.index(b"PK\x01\x02") + 9, b"\0"))
+        res = self.scan_file("a.zip", without_flag("Hello " + text_of(0x4E16, 0x754C) + ".sh"))
+        self.assertPayloadFound(res, "a.zip!/Hello " + text_of(0x4E16, 0x754C) + ".sh")
+        self.assertFalse(self.ids(res) & {"FS-NAME-HOMOGLYPH", "ARC-HEADER-MISMATCH"})
+        res = self.scan_file("a.zip", without_flag("a" + RLO + "dm.sh"))
+        self.assertIn("FS-NAME-HIDDEN-CHARS", self.ids(res, "critical"))
+
     def test_members_after_the_end(self):
         for name, data in (("a.tar", tar_of(("ok.txt", b"fine")) + tar_of(("x.sh", RAW))),
                            ("a.zip", zip_of(("ok.txt", b"fine")) + b"\n" + RAW),
