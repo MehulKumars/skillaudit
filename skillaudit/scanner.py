@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from . import TOOL_NAME, __version__, correlate, iocs, skillmd, structure
+from . import TOOL_NAME, __version__, correlate, iocs, redaction, skillmd, structure
 from .engine import ContentEngine, IOCSink
 from .filetypes import (ARCHIVE_MAGICS, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
                         OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, sniff_magic, surface_for)
@@ -23,6 +23,7 @@ from .formats import Limits, analyze_binary, embedded_archive, office_text, open
 from .formats import _pickle as pickle_findings
 from .model import CONFIDENCES, SEVERITIES, FileRecord, Finding, ScanResult, TextUnit, max_sev, sev_rank
 from .rules import CATEGORY_INFO, Rule, all_rules
+from .redaction import Redactor
 from .sanitize import redact_home, visible
 from .walker import Entry, find_skill_dirs, read_ads, walk
 
@@ -159,7 +160,7 @@ def describe_error(exc: BaseException) -> str:
     """'ValueError: text (engine.py:12)' with the text made safe to print: it can quote the scanned content."""
     frames = traceback.extract_tb(exc.__traceback__)
     where = " (%s:%d)" % (os.path.basename(frames[-1].filename), frames[-1].lineno) if frames else ""
-    text = visible(str(exc), 200)
+    text = visible(redaction.clean(str(exc)), 200)
     return type(exc).__name__ + (": " + text if text else "") + where
 
 
@@ -181,6 +182,7 @@ class _Unit:
         self.over_budget: List[str] = []
         self.manifest_links: Dict[str, str] = {}   # {file that a SKILL.md link leads to: folder of that link}
         self.failed: List[str] = []      # analyzers that raised
+        self.redactor = Redactor()       # remembers the secrets in the texts it is shown
 
 
 class Scanner:
@@ -329,12 +331,13 @@ class Scanner:
             res.error = "%d analyzer(s) failed: %s" % (len(ctx.failed), "; ".join(ctx.failed[:3]))
             errors.extend(ctx.failed)
         findings = self._dedupe(findings)
+        clean = ctx.redactor.clean  # every file has been read, so all of its secrets are known
         for f in findings:
             if not f.references:
                 f.references = list(CATEGORY_INFO.get(f.category, ("", []))[1])
-            f.compute_fingerprint()
             # Every analyzer cleans what it quotes, but one that forgets must not get raw text into a report.
-            f.title, f.message, f.snippet = visible(f.title), visible(f.message), visible(f.snippet)
+            f.title, f.message, f.snippet = visible(f.title), visible(f.message), clean(visible(f.snippet))
+            f.compute_fingerprint(clean(f.path))
             f.evidence = [visible(e) for e in f.evidence]
         kept, suppressed = self._apply_allowlist(findings, records)
         kept.sort(key=lambda f: (-sev_rank(f.severity), f.path, f.line, f.rule_id))
@@ -364,7 +367,10 @@ class Scanner:
                        "custom_rules": len(self.opts.extra_rules), "rules": len(self.rules),
                        "allowlist": bool(self.opts.allowlist), "baseline": bool(self.opts.baseline)}
         if self.opts.baseline:
-            res.baseline = self._baseline_diff(self.opts.baseline, records, kept)
+            res.baseline = self._baseline_diff(self.opts.baseline, records, kept, clean)
+        res._hashes = {r.path: r.sha256 for r in records}  # for the lockfile, and in no report: names before redaction
+        res._clean = clean
+        ctx.redactor.clean_all(res)
         if self.opts.redact_home:
             self._redact_home(res)
         res.finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -415,6 +421,7 @@ class Scanner:
                          verdict_detail="The scan did not complete. Treat this unit as NOT scanned.",
                          coverage={"files": 0, "errors": [why], "limitations": LIMITATIONS},
                          options={"rules": len(self.rules)})
+        Redactor().clean_all(res)
         if self.opts.redact_home:
             self._redact_home(res)
         return res
@@ -580,6 +587,7 @@ class Scanner:
 
     def _scan_text(self, ctx: _Unit, unit: TextUnit) -> None:
         """Run the content engine on one text, within the text budget of the unit."""
+        self._guard(ctx, unit.path, "the search for secrets", ctx.redactor.learn, unit.text, unit.kind)
         cost = len(unit.text)
         if cost > 1_000_000:  # padding is cheap to scan, and using up the budget with it must not hide what follows
             cost = len(PADDING.sub(" ", unit.text))
@@ -800,10 +808,17 @@ class Scanner:
         return out
 
     @staticmethod
-    def _baseline_diff(base: dict, records: List[FileRecord], findings: List[Finding]) -> dict:
-        old_files = {f["path"]: f.get("sha256", "") for f in base.get("files", [])}
-        new_files = {r.path: r.sha256 for r in records}
-        old_fp = {f.get("fingerprint"): f for f in base.get("findings", [])}
+    def _baseline_diff(base: dict, records: List[FileRecord], findings: List[Finding], clean) -> dict:
+        def fingerprint(f: dict) -> str:
+            """1.0.0 hashed snippets that still held secrets; the redacted snippet is in the report as well."""
+            path, snippet, rule = (str(f.get(k) or "") for k in ("path", "snippet", "rule_id"))
+            if not rule.startswith("SECRET-") and clean(snippet) == snippet and clean(path) == path:
+                return str(f.get("fingerprint"))
+            return Finding(rule, "", "", "", clean(path), snippet=clean(snippet), origin=str(f.get("origin", "")))\
+                .compute_fingerprint()
+        old_files = {clean(f["path"]): f.get("sha256", "") for f in base.get("files", [])}
+        new_files = {clean(r.path): r.sha256 for r in records}
+        old_fp = {fingerprint(f): f for f in base.get("findings", [])}
         new_fp = {f.fingerprint: f for f in findings}
         return {
             "baseline_scan": base.get("started", ""),

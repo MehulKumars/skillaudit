@@ -379,6 +379,7 @@ class HostileNames(CliCase):
     def test_sarif_is_valid(self):
         for path, text in self.files(".sarif"):
             check_sarif(self, json.loads(text))
+        self.assertIn("index.sarif", os.listdir(self.out))
 
 
 def check_sarif(case, doc):
@@ -388,7 +389,7 @@ def check_sarif(case, doc):
     driver = run["tool"]["driver"]
     case.assertTrue(driver["name"] and driver["version"])
     case.assertRegex(driver["informationUri"], r"\Ahttps://github\.com/")
-    case.assertRegex(run["automationDetails"]["id"], r"\Askillaudit/.+/\Z")
+    case.assertRegex(run["automationDetails"]["id"], r"\Askillaudit/(?:.+/)?\Z")
     case.assertIsInstance(run["invocations"][0]["executionSuccessful"], bool)
     ids = [r["id"] for r in driver["rules"]]
     case.assertEqual(len(ids), len(set(ids)))
@@ -430,8 +431,9 @@ class Sarif(CliCase):
                 count += 1
         self.assertEqual(count, len(built))  # the archive is in the unit for files outside skills
 
-    def test_locations_are_relative_to_the_repository(self):
-        """Code scanning opens the file named in a result, so the path starts at the folder the scan was started in."""
+    def test_the_index_has_paths_of_the_repository(self):
+        """Code scanning opens the file named in a result, so the path starts at the folder the scan was started in. The
+        file of a unit keeps the paths of the unit: action/run.py builds its own upload from those."""
         skill = make_skill(self.path("repo", ".claude", "skills", "my tool"), "x", files={"run.sh": PIPE_TO_SHELL})
         with zipfile.ZipFile(os.path.join(skill, "a#1.zip"), "w") as z:
             z.writestr("../up.sh", "\n" + PIPE_TO_SHELL)
@@ -439,13 +441,15 @@ class Sarif(CliCase):
         self.addCleanup(os.chdir, cwd)
         os.chdir(self.path("repo"))
         base = ".claude/skills/my%20tool/"
-        for target, uri in ((".claude/skills", base + "run.sh"), (".claude/skills/my tool/run.sh", base + "run.sh"),
-                            (".claude/skills/my tool/SKILL.md", base + "run.sh")):
+        for target, in_unit in ((".claude/skills", "my%20tool/run.sh"), (".claude/skills/my tool/run.sh", "run.sh"),
+                                (".claude/skills/my tool/SKILL.md", "run.sh")):
+            uri = base + "run.sh"
             self.run_cli(target)
-            results = self.report("report.sarif")["runs"][0]["results"]
+            results = self.report("index.sarif")["runs"][0]["results"]
             hit = [r["locations"][0] for r in results if r["ruleId"] == "EXEC-PIPE-TO-SHELL"]
-            self.assertIn({"physicalLocation": {"artifactLocation": {"uri": uri, "uriBaseId": "%SRCROOT%"},
-                                                "region": {"startLine": 1, "startColumn": 1}}}, hit)
+            self.assertIn({"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": 1, "startColumn": 1}}}, hit)
+            own = [r["locations"][0] for r in self.report("report.sarif")["runs"][0]["results"] if r["ruleId"] == "EXEC-PIPE-TO-SHELL"]
+            self.assertIn({"physicalLocation": {"artifactLocation": {"uri": in_unit}, "region": {"startLine": 1, "startColumn": 1}}}, own)
         member = [x for x in hit if "logicalLocations" in x][0]
         self.assertEqual(member["physicalLocation"]["artifactLocation"]["uri"], base + "a%231.zip")
         self.assertEqual(member["logicalLocations"], [{"fullyQualifiedName": "a#1.zip!/../up.sh"}])
@@ -453,7 +457,26 @@ class Sarif(CliCase):
                       "results about the package as a whole point at its SKILL.md")
         os.chdir(self.tmp)
         self.run_cli(self.path("repo", ".claude"))
-        self.assertIn("repo/" + base + "run.sh", json.dumps(self.report("report.sarif")))
+        self.assertIn("repo/" + base + "run.sh", json.dumps(self.report("index.sarif")))
+
+    def test_the_index_is_one_run_for_all_units(self):
+        for name, extra in (("a", {"run.sh": PIPE_TO_SHELL}), ("b", {"run.sh": PIPE_TO_SHELL, "MEMORY.md": "x"}), ("c", {})):
+            make_skill(self.path("repo", "skills", name), name, files=extra)
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(self.path("repo"))
+        self.run_cli("skills")
+        doc = self.report("index.sarif")
+        check_sarif(self, doc)
+        run = doc["runs"][0]
+        found = sorted((r["ruleId"], r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]) for r in run["results"]
+                       if r["level"] == "error")
+        self.assertEqual(found, [("AGENT-BUNDLED-MEMORY-FILE", "skills/b/MEMORY.md"), ("EXEC-PIPE-TO-SHELL", "skills/a/run.sh"),
+                                 ("EXEC-PIPE-TO-SHELL", "skills/b/run.sh")])
+        self.assertEqual((run["properties"]["units"], run["invocations"]), (4, [{"executionSuccessful": True}]))
+        with mock.patch.object(Scanner, "scan_unit", side_effect=ValueError("x")):
+            self.run_cli("skills")
+        self.assertFalse(self.report("index.sarif")["runs"][0]["invocations"][0]["executionSuccessful"])
 
     def test_more_results_than_github_takes(self):
         res = Scanner().failed_unit("x", self.tmp, ValueError("x"))

@@ -123,6 +123,7 @@ def redact_home(text: str) -> str:
 
 
 def redact(secret: str) -> str:
-    if len(secret) <= 12:
-        return secret[:2] + "*" * max(0, len(secret) - 2)
-    return secret[:6] + "*" * 8 + secret[-4:]
+    """Mask the match of a rule for secrets (see redaction.py, which does the same for everything else)."""
+    from .redaction import clean  # needs the rules, which need this module
+    out = clean(secret)
+    return out if out != secret else "[SECRET %s.. %d chars]" % (secret[:2], len(secret))

@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from . import TOOL_NAME, __version__, iocs, lock, report_data, report_html, report_md, skillmd
 from .model import SEVERITIES, ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO, all_rules, load_custom_rules
+from .redaction import clean
 from .sanitize import redact_home, visible
 from .scanner import OUTSIDE, ScanOptions, Scanner, describe_error, discover_units
 from .structure import WIN_RESERVED
@@ -51,6 +52,11 @@ def _enable_ansi() -> bool:
 
 def _c(enabled: bool, key: str, text: str) -> str:
     return "%s%s%s" % (COLORS.get(key, ""), text, COLORS["reset"]) if enabled else text
+
+
+def show(text: str, limit: int = 0) -> str:
+    """Text that can quote a scanned file, made safe for the console: no control characters and no secrets."""
+    return visible(clean(text), limit)
 
 
 def _shown_path(p: str) -> str:
@@ -267,13 +273,13 @@ def hide_below(res: ScanResult, min_severity: str) -> None:
 
 
 def print_summary(res: ScanResult, color: bool, quiet: bool, file=None) -> None:
-    """Names and titles can quote the scanned files, so nothing is printed without visible(): a terminal would obey
+    """Names and titles can quote the scanned files, so nothing is printed without show(): a terminal would obey
     the escape sequences in it."""
     def say(text: str) -> None:
         print(text, file=file)
     s = res.stats.get("by_severity", {})
     say("")
-    say(_c(color, "bold", "%s  " % visible(res.unit_name, 200)) + _c(color, res.verdict, " %s " % res.verdict) +
+    say(_c(color, "bold", "%s  " % show(res.unit_name, 200)) + _c(color, res.verdict, " %s " % res.verdict) +
         "  risk %d/100  |  critical %d  high %d  medium %d  low %d  info %d  |  %d files, %.1fs" % (
             res.risk_score, s.get("critical", 0), s.get("high", 0), s.get("medium", 0), s.get("low", 0),
             s.get("info", 0), res.coverage.get("files", 0), res.duration_s))
@@ -285,10 +291,10 @@ def print_summary(res: ScanResult, color: bool, quiet: bool, file=None) -> None:
         say("  " + note)
     shown = [f for f in res.findings if sev_rank(f.severity) >= sev_rank("medium")][:15]
     for f in shown:
-        loc = visible(f.path or "(package)", 300) + (":%d" % f.line if f.line else "")
-        say("  %s %s  %s" % (_c(color, f.severity, "%-8s" % f.severity.upper()), visible(f.title, 200),
+        loc = show(f.path or "(package)", 300) + (":%d" % f.line if f.line else "")
+        say("  %s %s  %s" % (_c(color, f.severity, "%-8s" % f.severity.upper()), show(f.title, 200),
                              _c(color, "dim", "%s  [%s]" % (loc.encode("ascii", "backslashreplace").decode(),
-                                                            visible(f.rule_id, 80)))))
+                                                            show(f.rule_id, 80)))))
     more = len([f for f in res.findings if sev_rank(f.severity) >= sev_rank("medium")]) - len(shown)
     if more > 0:
         say(_c(color, "dim", "  ... %d more medium+ findings in the report" % more))
@@ -339,25 +345,26 @@ def _check_lock(path: str, units: List[Tuple[str, str, List[str]]], quiet: bool)
     try:
         locked = lock.load(path)
     except (OSError, ValueError) as exc:
-        return _error("cannot use the lockfile %s: %s" % (visible(path), visible(str(exc), 300)))
+        return _error("cannot use the lockfile %s: %s" % (show(path), show(str(exc), 300)))
     present: Dict[str, Dict[str, str]] = {}
     unread = 0
     for name, root, exclude in units:
-        present[name], problems = lock.snapshot(root, list(exclude) + _both_paths(path))
+        files, problems = lock.snapshot(root, list(exclude) + _both_paths(path))
+        present[name] = lock.without_secrets(files)
         unread += len(problems)
         for text in problems:
-            print("error: %s: %s" % (visible(name), visible(text, 300)), file=sys.stderr)
+            print("error: %s: %s" % (show(name), show(text, 300)), file=sys.stderr)
     drift = lock.compare(locked, present)
     for name, what in drift:
-        print("%s: %s" % (visible(name), visible(what)))
+        print("%s: %s" % (show(name), show(what)))
     if not quiet or drift:
-        print("%s: %s" % (visible(path), "%d difference(s) in %d unit(s)" % (len(drift), len({n for n, _ in drift})) if drift
+        print("%s: %s" % (show(path), "%d difference(s) in %d unit(s)" % (len(drift), len({n for n, _ in drift})) if drift
                           else "all %d unit(s) are as they were locked" % len(locked) if not unread
                           else "not everything could be read"))
     tools = {u["tool"] for u in locked.values()} - {"%s %s" % (TOOL_NAME, __version__)}
     if tools and not quiet:
         print("note: locked with %s; scan again to apply the rules of this version (%s)"
-              % (", ".join(sorted(visible(t, 60) for t in tools)), __version__), file=sys.stderr)
+              % (", ".join(sorted(show(t, 60) for t in tools)), __version__), file=sys.stderr)
     return exit_code(sev_rank("critical") if drift else -1, unread > 0, "critical")
 
 
@@ -377,7 +384,7 @@ def _prepare_output(outroot: str, targets: List[str]) -> Tuple[List[str], bool]:
             part = outroot
             while part != base:
                 if os.path.islink(part):
-                    raise OSError("the output folder leads through a link inside the scanned folder: %s" % visible(part))
+                    raise OSError("the output folder leads through a link inside the scanned folder: %s" % show(part))
                 part = os.path.dirname(part)
     fresh = not os.path.lexists(outroot)
     os.makedirs(outroot, exist_ok=True)
@@ -430,9 +437,9 @@ def _main(argv: Optional[List[str]]) -> int:
         if not args.quiet:
             print("Discovered %d installed skill folder(s):" % len(found), file=log)
             for d in found:
-                print("  " + visible(_shown_path(d)), file=log)
+                print("  " + show(_shown_path(d)), file=log)
         for n in notes:
-            print("note: " + visible(redact_home(n)), file=sys.stderr)
+            print("note: " + show(redact_home(n)), file=sys.stderr)
         incomplete = any(n.startswith("could not") for n in notes)
         if args.dry_run:
             return 0
@@ -462,19 +469,19 @@ def _main(argv: Optional[List[str]]) -> int:
     for i, t in enumerate(targets):
         try:
             # In a lockfile a skill keeps its name when a second one is added next to it.
-            new = discover_units(t, split=not args.no_split, min_skills=1 if locking else 2)
+            new = discover_units(t, split=not args.no_split, **({"min_skills": 1} if locking else {}))
         except FileNotFoundError:
-            return _error("not found: %s" % visible(t))
+            return _error("not found: %s" % show(t))
         units += new
-        lock_names += [_lock_name(name, root, t, i >= len(args.paths)) for name, root, _ in new]
+        lock_names += [clean(_lock_name(name, root, t, i >= len(args.paths))) for name, root, _ in new]
         if os.path.islink(t):
-            print("note: %s is a link; scanning %s" % (visible(t), visible(_shown_path(os.path.realpath(t)))), file=sys.stderr)
+            print("note: %s is a link; scanning %s" % (show(t), show(_shown_path(os.path.realpath(t)))), file=sys.stderr)
     if locking:
         twice = sorted({n for n in lock_names if lock_names.count(n) > 1})
         if twice:
-            return _error("two units are called %s; use one lockfile for each of the folders" % visible(twice[0]))
+            return _error("two units are called %s; use one lockfile for each of the folders" % show(twice[0]))
         if os.path.isdir(locking) or not os.path.isdir(os.path.dirname(os.path.abspath(locking))):
-            return _error("not a place for a lockfile: %s" % visible(locking))
+            return _error("not a place for a lockfile: %s" % show(locking))
     if args.check_lock:
         if args.write_lock or args.output or args.stdout != "none":
             return _error("--check-lock only compares; it cannot be combined with --write-lock, --output or --stdout")
@@ -488,7 +495,7 @@ def _main(argv: Optional[List[str]]) -> int:
     try:
         own, inside = _prepare_output(outroot, targets)
     except OSError as exc:
-        return _error("cannot write to the output folder: %s" % visible(str(exc)))
+        return _error("cannot write to the output folder: %s" % show(str(exc)))
     if inside and args.write_lock:
         return _error("the reports would be written inside the locked folder and count as a change of it; use -o")
     if inside:
@@ -501,7 +508,7 @@ def _main(argv: Optional[List[str]]) -> int:
     results: List[ScanResult] = []
     locked: Dict[str, dict] = {}
     worst = -1
-    used = {"index.md", "index.html"}
+    used = {"index.md", "index.html", "index.sarif"}
     for lock_name, (name, root, exclude) in zip(lock_names, units):
         unit_worst = -1
         try:
@@ -514,7 +521,7 @@ def _main(argv: Optional[List[str]]) -> int:
             res = scanner.failed_unit(name, root, exc)
         if res.error:
             incomplete = True
-            print("error scanning %s: %s" % (visible(name), res.error), file=sys.stderr)
+            print("error scanning %s: %s" % (show(name), res.error), file=sys.stderr)
         if args.write_lock:
             try:
                 if args.fail_on != "none" and unit_worst >= sev_rank(args.fail_on):
@@ -524,13 +531,14 @@ def _main(argv: Optional[List[str]]) -> int:
                 locked[lock_name] = lock.lock_unit(res, root, list(exclude) + own + _both_paths(args.write_lock))
             except ValueError as exc:
                 incomplete = True  # exit 1 when its findings are the reason, else 2
-                print("not locked: %s: %s" % (visible(lock_name), visible(str(exc), 500)), file=sys.stderr)
+                print("not locked: %s: %s" % (show(lock_name), show(str(exc), 500)), file=sys.stderr)
         hide_below(res, args.min_severity)
-        folder = _safe(name)
+        folder = _safe(res.unit_name)  # without a secret that is part of the name
         while folder.lower() in used:  # Windows and macOS do not tell "A" from "a"
             folder += "_"
         used.add(folder.lower())
-        res.options.update(_folder=folder, _formats=formats, _base=_below_cwd(root))
+        res.options.update(_folder=folder, _formats=formats, 
+                           _base=clean(_below_cwd(root) or (name if len(units) > 1 and not name.endswith(OUTSIDE) else "")))
         outdir = outroot if len(units) == 1 else os.path.join(outroot, folder)
         written: List[str] = []
         for f in formats:
@@ -538,16 +546,18 @@ def _main(argv: Optional[List[str]]) -> int:
                 written += write_reports(res, outdir, [f])
             except Exception as exc:
                 incomplete = True
-                print("error writing report.%s for %s: %s" % (f, visible(name), describe_error(exc)), file=sys.stderr)
+                print("error writing report.%s for %s: %s" % (f, show(name), describe_error(exc)), file=sys.stderr)
         own += written
         results.append(res)
         print_summary(res, color, args.quiet, log)
         if not args.quiet:
             for w in written:
-                print(_c(color, "dim", "    -> " + _shown_path(w)), file=log)
+                print(_c(color, "dim", "    -> " + show(_shown_path(w))), file=log)
         if args.stdout != "none":
             print(RENDERERS[args.stdout](res))
 
+    if "sarif" in formats:
+        write_file(os.path.join(outroot, "index.sarif"), report_data.to_sarif_index(results))
     if len(results) > 1:
         for f, render in (("md", report_md.render_index), ("html", report_html.render_index)):
             write_file(os.path.join(outroot, "index." + f), render(results, TOOL_NAME, __version__))
@@ -558,7 +568,7 @@ def _main(argv: Optional[List[str]]) -> int:
             try:
                 write_file(os.path.abspath(args.write_lock), lock.dump(locked))
             except OSError as exc:
-                return _error("cannot write the lockfile: %s" % visible(str(exc)))
-        print("Locked %d of %d unit(s)%s" % (len(locked), len(units), " in " + visible(_shown_path(args.write_lock)) if locked
+                return _error("cannot write the lockfile: %s" % show(str(exc)))
+        print("Locked %d of %d unit(s)%s" % (len(locked), len(units), " in " + show(_shown_path(args.write_lock)) if locked
                                              else "; the lockfile was not written"), file=log)
     return exit_code(worst, incomplete, args.fail_on)

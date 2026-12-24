@@ -57,10 +57,12 @@ class Finding:
     suppressed: bool = False
     suppression_reason: str = ""
 
-    def compute_fingerprint(self) -> str:
-        """Stable id that survives line shifts (used for baseline diffs)."""
-        snippet = _WS.sub(" ", self.snippet or "")[:160]
-        raw = "|".join([self.rule_id, self.path, self.origin.split(":")[0], snippet])
+    def compute_fingerprint(self, path: Optional[str] = None) -> str:
+        """Stable id that survives line shifts (used for baseline diffs). The snippet has to be redacted before: the hash
+        of a line with a password in it could be used to guess the password."""
+        from .redaction import stable_snippet  # needs the rules, which need this module
+        snippet = _WS.sub(" ", stable_snippet(self.rule_id, self.snippet or ""))[:160]
+        raw = "|".join([self.rule_id, self.path if path is None else path, self.origin.split(":")[0], snippet])
         self.fingerprint = hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
         return self.fingerprint
 

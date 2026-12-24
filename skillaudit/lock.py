@@ -20,6 +20,7 @@ from typing import Dict, Iterable, List, Tuple
 
 from . import TOOL_NAME, __version__
 from .model import ScanResult
+from .redaction import clean
 from .walker import HASH_CAP, read_ads, walk
 
 SCHEMA = "skillaudit-lock/1"
@@ -62,11 +63,26 @@ def lock_unit(res: ScanResult, root: str, exclude: Iterable[str] = ()) -> dict:
     files, problems = snapshot(root, exclude)
     if problems:
         raise ValueError("; ".join(problems[:3]))
-    scanned = {r.path: r.sha256 for r in res.files if VALUE.fullmatch(r.sha256) and r.path in files}
+    scanned = getattr(res, "_hashes", {})
     changed = [p for p, value in files.items() if not value.startswith(("link:", "special:")) and scanned.get(p) != value]
     if changed:
         raise ValueError("%s changed while it was scanned, or could not be scanned" % ", ".join(sorted(changed)[:3]))
-    return {"verdict": res.verdict, "tool": "%s %s" % (TOOL_NAME, __version__), "files": files}
+    in_reports = getattr(res, "_clean", clean)
+    named = [p for p in sorted(files) if in_reports(p) != clean(p)]
+    if named:  # only the scan of the contents can tell that the name is a secret, so a check would not find the file
+        raise ValueError("the file name %s holds a password that the skill also contains; rename it" % in_reports(named[0]))
+    return {"verdict": res.verdict, "tool": "%s %s" % (TOOL_NAME, __version__), "files": without_secrets(files)}
+
+
+def without_secrets(files: Dict[str, str]) -> Dict[str, str]:
+    """The names as they are written to a lockfile, which is meant to be shared: a name can hold a key as well."""
+    out: Dict[str, str] = {}
+    for p, value in sorted(files.items()):
+        name = clean(p)
+        while name in out:
+            name += "+"
+        out[name] = clean(value) if value.startswith("link:") else value
+    return out
 
 
 def dump(units: Dict[str, dict]) -> str:

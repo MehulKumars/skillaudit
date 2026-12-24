@@ -1,12 +1,13 @@
 """JSON and SARIF 2.1.0 output."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Dict, List, Tuple
 from urllib.parse import quote
 
-from .model import FileRecord, Finding, ScanResult
+from .model import FileRecord, Finding, ScanResult, sev_rank
 from .rules import CATEGORY_INFO, all_rules
 from .sanitize import visible
 
@@ -58,6 +59,36 @@ def _message(text: str) -> str:
 
 
 def to_sarif(res: ScanResult) -> str:
+    """The findings of one unit, with paths relative to it."""
+    return _dumps(_sarif_doc(res, "", res.options.get("_folder") or visible(res.unit_name)))
+
+
+def to_sarif_index(results: List[ScanResult]) -> str:
+    """All units as one run, with paths relative to the folder the scan was started in. This is the file for code
+    scanning, which looks for the paths in the repository and refuses several runs of one tool."""
+    docs = [_sarif_doc(r, r.options.get("_base", ""), "", r.options.get("_folder", "")) for r in results]
+    run = docs[0]["runs"][0]
+    merged = [x for d in docs for x in d["runs"][0]["results"]]
+    merged.sort(key=lambda x: -sev_rank(x["properties"]["severity"]))
+    rules: Dict[str, dict] = {}
+    for d in docs:
+        for rule in d["runs"][0]["tool"]["driver"]["rules"]:
+            known = rules.setdefault(rule["id"], rule)
+            if float(rule["properties"]["security-severity"]) > float(known["properties"]["security-severity"]):
+                rules[rule["id"]] = rule
+    run["tool"]["driver"]["rules"] = [rules[i] for i in sorted({x["ruleId"] for x in merged[:SARIF_RESULTS]})]
+    run["results"] = merged[:SARIF_RESULTS]
+    failed = [n for d in docs for n in d["runs"][0]["invocations"][0].get("toolExecutionNotifications", [])]
+    run["invocations"] = [{"executionSuccessful": not failed, **({"toolExecutionNotifications": failed} if failed else {})}]
+    run["automationDetails"] = {"id": "skillaudit/"}
+    run["properties"] = {
+        "units": len(results), "hiddenFindings": sum(d["runs"][0]["properties"]["hiddenFindings"] for d in docs),
+        "omittedResults": sum(d["runs"][0]["properties"]["omittedResults"] for d in docs) + len(merged) - len(run["results"])}
+    return _dumps(docs[0])
+
+
+def _sarif_doc(res: ScanResult, base: str, category: str, unit: str = "") -> dict:
+    """`base` is put in front of every path. `unit` tells the findings of several units in one run apart."""
     rules_meta: Dict[str, dict] = {}
     known = {r.id: r for r in all_rules()}
     results: List[dict] = []
@@ -66,7 +97,6 @@ def to_sarif(res: ScanResult) -> str:
         records.setdefault(visible(r.path), r)
     on_disk = [r.path for r in res.files if not r.container]
     fallback = next((m["path"] for m in res.skill.get("manifests", []) if m.get("path") in on_disk), (on_disk or [""])[0])
-    base = res.options.get("_base", "")          # the scanned folder, relative to the current one (the repository)
     if len(on_disk) == 1 and base.rpartition("/")[2] == on_disk[0]:
         base = base.rpartition("/")[0]           # a single file was scanned
     seen: Dict[str, int] = {}
@@ -89,7 +119,7 @@ def to_sarif(res: ScanResult) -> str:
         region = {"startLine": max(1, f.line) if exact else 1}
         if exact and f.line and f.column > 0:
             region["startColumn"] = f.column
-        loc: dict = {"physicalLocation": {"artifactLocation": {"uri": _uri(uri), "uriBaseId": "%SRCROOT%"}, "region": region}}
+        loc: dict = {"physicalLocation": {"artifactLocation": {"uri": _uri(uri)}, "region": region}}
         text = f.title + (" - " + f.message if f.message else "")
         if not exact and f.path:
             where = visible(f.path)
@@ -102,7 +132,9 @@ def to_sarif(res: ScanResult) -> str:
             "message": {"text": _message(text) or f.rule_id},
             "locations": [loc],
             "partialFingerprints": {"skillauditFingerprint/v1": f.fingerprint,
-                                    "primaryLocationLineHash": "%s:%d" % (f.fingerprint, seen[f.fingerprint])},
+                                    "primaryLocationLineHash": "%s:%d" % (
+                                        hashlib.sha256((unit + "|" + f.fingerprint).encode()).hexdigest()[:16] if unit else
+                                        f.fingerprint, seen[f.fingerprint])},
             "properties": {"severity": f.severity, "confidence": f.confidence, "category": f.category,
                            "origin": f.origin, "snippet": f.snippet[:500], "tags": f.tags},
         })
@@ -114,7 +146,7 @@ def to_sarif(res: ScanResult) -> str:
                                 "informationUri": "https://github.com/MehulKumars/skillaudit",
                                 "rules": list(rules_meta.values())}},
             # one category per unit: GitHub refuses several runs of one tool in the same category
-            "automationDetails": {"id": "skillaudit/%s/" % (res.options.get("_folder") or visible(res.unit_name))},
+            "automationDetails": {"id": "skillaudit/" + (category + "/" if category else "")},
             "results": results,
             "invocations": [{"executionSuccessful": not res.error, **({"toolExecutionNotifications": [
                 {"level": "error", "message": {"text": visible(res.error)}}]} if res.error else {})}],
@@ -123,4 +155,4 @@ def to_sarif(res: ScanResult) -> str:
                            "omittedResults": max(0, len(res.findings) - SARIF_RESULTS)},
         }],
     }
-    return _dumps(sarif)
+    return sarif

@@ -1,0 +1,398 @@
+"""Keep secrets out of everything the scanner writes.
+
+A report quotes the scanned files in many places: snippets, decoded evidence, embedded source, indicators, file names,
+errors. Redacting each place on its own forgets one sooner or later, so there is one step, `Redactor.clean()`, and it is
+applied to every string of a finished result by walking the whole object (`clean_all`). A new field is covered as well.
+
+It works in two halves. While files are scanned, `learn()` sees their full text and remembers the secrets in it. When the
+result is complete, `clean()` replaces what looks like a secret by itself, and every copy of a remembered one: without
+the `password =` in front of it, cut off at the edge of a snippet, inside a base64 string, decoded from one, or broken up
+by invisible characters. Nothing is redacted before the rules have run, or they would miss it.
+
+What is left says which kind of secret it was, how it starts and how long it is: [SECRET GitHub token ghp_aB.. 40 chars].
+Expressions such as os.environ["API_KEY"], $TOKEN or input() are no secrets and stay readable.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import re
+from dataclasses import fields, is_dataclass
+from typing import Dict, List, Optional, Set, Tuple
+
+from .decoders import find_encoded
+from .rules import RULES
+
+# ------------------------------------------------------------------ what a secret looks like
+
+# The formats of the SECRET-* rules, so that a new rule is redacted without a change here. Rules that match a whole
+# `name = value` are used for their value; the two that only know the context are replaced by the wider ones below.
+FORMATS = [(r.regex, re.sub(r"\s*\(.*", "", r.title)) for r in RULES if r.id.startswith("SECRET-") and r.redact
+           and r.id not in ("SECRET-GENERIC-ASSIGNMENT", "SECRET-CONNECTION-STRING")]
+NAMED = re.compile(r"[\w.-]{1,60}[\"']?\s{0,20}(?:=>|[=:])\s{0,20}[\"']?")
+
+KEY = (r"(?:passw(?:or)?d|passphrase|passcode|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth[_-]?key|"
+       r"encryption[_-]?key|signing[_-]?key|master[_-]?key|account[_-]?key|credentials?|cookie|session[_-]?id)")
+ASSIGNMENT = re.compile(
+    r"(?i)(" + KEY + r")([A-Za-z0-9_.-]{0,30})(?:\\{0,2}[\"'\]]){0,2}([ \t]{0,20}(?:=>|:=|={1,3}|:)[ \t]{0,20})"
+    r"(?:\\{1,2}[\"']([^\"'\\\n]{1,500})|\"((?:[^\"\\\n]|\\.){1,500})|'((?:[^'\\\n]|\\.){1,500})|`([^`\n]{1,500})|"
+    r"([^\s\"'`,;<>(){}\[\]|&\\]{1,500}))")
+FLAG = re.compile(r"(?i)(?<![\w-])--?[\w-]{0,30}?(" + KEY + r")([\w-]{0,20})[ \t]{1,5}[\"']?([^\s\"'`<>|;&-][^\s\"'`<>|;&]{3,500})")
+ELEMENT = re.compile(r"(?i)<(?:\w{1,20}:)?\w{0,20}?(" + KEY + r")(\w{0,20})>([^<>\n]{4,500})</")
+URL_PASSWORD = re.compile(r"(?i)\b[a-z][a-z0-9+.-]{1,20}://([^\s:@/'\"<>`]{0,200}):([^\s@/'\"<>`]{1,300})@")
+URL_TOKEN = re.compile(r"(?i)\bhttps?://([^\s:@/'\"<>`]{16,300})@")
+AUTHORIZATION = re.compile(r"(?i)\b(basic|bearer|authorization\\{0,2}[\"']?\s{0,5}[:=]\s{0,5}\\{0,2}[\"']?(?:token|apikey|digest)?)"
+                           r"\s{1,5}([A-Za-z0-9._~+/=-]{8,4000})")
+CURL_USER = re.compile(r"(?<![\w-])(?:-u|--user)[ =]{1,3}[\"']?([^\s:'\"$]{1,100}):([^\s'\"]{4,300})")
+NETRC = re.compile(r"(?i)\blogin\s{1,20}\S{1,200}\s{1,20}password\s{1,20}(\S{4,300})")
+PEM = re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
+PEM_END = "-----END "
+PEM_LINE = re.compile(r"[A-Za-z0-9+/=]{16,}")
+BASE64 = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+QUICK = re.compile(r"(?i)pass|pwd|secret|token|key|credential|cookie|session|basic|bearer|://|-u |[A-Za-z0-9+/_=-]{15,}")
+
+# Endings that make `token` or `password` the name of something harmless: token_count, PASSWORD_FILE, tokenizer.
+HARMLESS_ENDING = re.compile(
+    r"(?i)s?[_.-]?(?:count|limit|type|name|url|uri|path|file|dir|length|len|size|expir|min|max|budget|usage|label|field|env|"
+    r"var|header|prefix|polic|hint|prompt|reset|manager|store|provider|service|scope|format|pattern|regex|rule|required|"
+    r"enabled|valid|address|endpoint|input|param|error|missing|id\b)|s$|i[sz]")
+NOT_A_VALUE = re.compile(r"(?i)\[SECRET\b|[<{$%(*]|x{4,}|\.{3}|your[ _-]|change[ _-]?me|env[.:(]|(?:os|process|import|self|this|args|"
+                         r"config|options|settings|params|props|req|request|ctx|state|user|data)\.[a-z_]")
+WORDS = {"true", "false", "null", "none", "undefined", "nil", "string", "str", "text", "int", "number", "boolean", "bool", "any",
+         "required", "optional", "password", "passwd", "secret", "token", "key", "yes", "no", "bearer", "basic", "input", "prompt",
+         "hidden", "redacted", "unknown", "void", "object", "self", "this", "n/a", "env", "example", "placeholder", "bytes"}
+CONFIG = {"config", "yaml", "toml", "json", "data", "xml", "registry", "dockerfile", "requirements"}
+
+MARKER = re.compile(r"\[U\+[0-9A-F]{4,6}(?: [A-Z]{1,6})?\]|\[\d+x [a-z-]+ U\+[0-9A-F]{4,6}\.\.\]")  # written by visible()
+INVISIBLE = re.compile("[%s]" % "".join(map(chr, (
+    0xAD, 0x34F, 0x180E, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2060, 0x2061,
+    0x2062, 0x2063, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0xFE0F, 0xFEFF))))
+CUT_RIGHT = re.compile(r" ?\.\.\.(?: ?\[truncated\])?(?=$|\n)")   # how an excerpt ends that was cut off
+CUT_LEFT = re.compile(r"(?:^|\n|\| |: )\.\.\.(\S{4,400})")
+
+GRAM = 10              # a shared run of this length identifies a random token
+MAX_LEARNED = 5_000   # values; more than that is not a skill with a leaked key but a word list
+SKIP_FIELDS = {"sha256", "fingerprint", "references", "started", "finished", "severity", "category", "verdict", "tool", "version"}
+
+Span = Tuple[int, int, str, bool]   # start, end, kind, is it random enough to be recognised anywhere
+
+
+def describe(value: str, label: str) -> str:
+    """What stands in for a secret. Of a password only two characters are shown, and none of a short one."""
+    value = INVISIBLE.sub("", value)
+    if label.startswith(("password", "secret value", "base64", "hex")):
+        start = value[:2] if len(value) >= 8 else ""
+    else:
+        start = value[:max(6, min(12, 2 + max(value.rfind("-", 0, 12), value.rfind("_", 0, 12))))] if len(value) >= 16 else ""
+    start = re.sub(r"[^\w.+-]", "", start)
+    return "[SECRET %s %s%d chars]" % (label, start + ".. " if start else "", len(value))
+
+
+def _is_value(value: str, key: str, ending: str, sign: str, quoted: bool, kind: str, before: str, after: str) -> bool:
+    """Is the right side of `key = value` a secret itself, or code that fetches one, a type, a description, ...?"""
+    if len(value) < 4 or HARMLESS_ENDING.match(ending) or NOT_A_VALUE.match(value) or "${" in value or "{{" in value:
+        return False
+    if value.lower().strip(".,;:!?*") in WORDS or re.match(r"(?i)[a-z][a-z0-9+.-]{1,20}://|[~.]?/[\w.-]+/[\w./-]*$", value):
+        return False
+    password = key.lower().startswith(("pass", "pwd"))
+    if value.isdigit():
+        return password
+    if re.search(r"\s", value):  # a sentence, unless it can be a pass phrase
+        return password and kind in CONFIG and quoted and value.count(" ") < 6 and len(value) < 64
+    if quoted:
+        return password or not re.fullmatch(r"[a-z]+(?:[_.-][a-z]+)*", value) or len(value) >= 32
+    if after in "([" and after:
+        return False
+    if (sign == "=" and (key.isupper() or before in "\n?&")) or kind in CONFIG:
+        return True  # .env style, a URL parameter, or a file that has no expressions
+    return (len(value) >= 6 and bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value))
+            and not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", value) and key.lower() not in value.lower())
+
+
+def _strong(value: str, kind: str = "") -> bool:
+    """Random enough to be replaced wherever it appears. An ordinary word is only replaced next to its name."""
+    return (len(value) >= 8 and bool(re.search(r"[A-Za-z]", value)) and bool(re.search(r"\d|[^\w.\s-]", value))
+            or len(value) >= 20 or (len(value) >= 12 and kind in CONFIG)) and not re.search(r"\s", value)
+
+
+def _decode(run: str) -> str:
+    """The text in a base64 string, or ""."""
+    body = run.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(body) % 4 == 1:
+        return ""
+    try:
+        raw = base64.b64decode(body + "=" * (-len(body) % 4))
+    except (binascii.Error, ValueError):
+        return ""
+    for codec in ("utf-8", "utf-16-le"):
+        try:
+            text = raw.decode(codec)
+        except UnicodeDecodeError:
+            continue
+        if text.isascii() and sum(c.isprintable() or c in "\r\n\t" for c in text) >= 0.95 * len(text):
+            return text if codec == "utf-8" else ""
+    return ""
+
+
+def _unhex(run: str) -> str:
+    if len(run) < 32 or len(run) % 2 or not re.fullmatch(r"[0-9A-Fa-f]+", run):
+        return ""
+    raw = bytes.fromhex(run)
+    return raw.decode("ascii") if raw.isascii() else ""
+
+
+def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int = 0) -> List[Span]:
+    """Spans of the secrets in a text. `kind` is the file kind if known, `known` holds values that were judged with the
+    whole file in view."""
+    out: List[Span] = []
+    for rx, label in FORMATS:
+        for m in rx.finditer(text):
+            named = NAMED.match(m.group(0))
+            out.append((m.start() + (named.end() if named and named.end() < len(m.group(0)) - 8 else 0), m.end(), label, True))
+    for m in ASSIGNMENT.finditer(text):
+        group = next(i for i in range(4, 9) if m.group(i) is not None)
+        value, a, b = m.group(group), m.start(group), m.end(group)
+        if group == 7 and value.isalpha() and value.islower():
+            continue  # `openclaw`: a word that a document tells its reader, as install lures do with archive passwords
+        if (known is not None and value in known) or _is_value(
+                value, m.group(1), m.group(2), m.group(3), group != 8, kind, _before(text, m.start()), text[b:b + 1]):
+            out.append((a, b, _label(m.group(1)), _strong(value, kind)))
+    for rx in (FLAG, ELEMENT):
+        for m in rx.finditer(text):
+            if _is_value(m.group(3), m.group(1), m.group(2), " ", rx is ELEMENT, kind, "", text[m.end(3):m.end(3) + 1]):
+                out.append((m.start(3), m.end(3), _label(m.group(1)), _strong(m.group(3), kind)))
+    for m in URL_PASSWORD.finditer(text):
+        if not NOT_A_VALUE.match(m.group(2)):
+            out.append((m.start(2), m.end(2), "password in a URL", _strong(m.group(2))))
+    for m in URL_TOKEN.finditer(text):
+        if not NOT_A_VALUE.match(m.group(1)):
+            out.append((m.start(1), m.end(1), "token in a URL", True))
+    for m in AUTHORIZATION.finditer(text):
+        if len(m.group(2)) >= 20 or re.search(r"\d|=", m.group(2)) or (m.group(1).lower() == "basic" and ":" in _decode(m.group(2))):
+            out.append((m.start(2), m.end(2), "authorization header", len(m.group(2)) >= 12))
+    for rx, group in ((CURL_USER, 2), (NETRC, 1)):
+        for m in rx.finditer(text):
+            if not NOT_A_VALUE.match(m.group(group)):
+                out.append((m.start(group), m.end(group), "password", _strong(m.group(group))))
+    m = PEM.search(text)
+    while m:
+        end = text.find(PEM_END, m.end(), m.end() + 20_000)
+        end = end if end >= 0 else min(len(text), m.end() + 5000)
+        out += [(line.start(), line.end(), "private key", True) for line in PEM_LINE.finditer(text, m.end(), end)]
+        m = PEM.search(text, end)
+    if depth < 3:
+        for m in BASE64.finditer(text):  # only the characters that encode the secret are replaced
+            run = m.group(0)
+            for how, size, of, decoded in (("base64", 4, 3, _decode(run)), ("hex", 2, 1, _unhex(run))):
+                if decoded and QUICK.search(decoded):
+                    for a, b, label, _ in find(decoded, "", known, depth + 1):
+                        out.append((m.start() + a // of * size, min(m.end(), m.start() + -(-b // of) * size),
+                                    "%s of %s" % (how, label), True))
+    return out
+
+
+def _before(text: str, at: int) -> str:
+    """The character in front of the name that ends in a key word: DB_PASSWORD, "\n" at the start of a line."""
+    lo = at
+    while lo and at - lo < 60 and (text[lo - 1].isalnum() or text[lo - 1] in "_.-"):
+        lo -= 1
+    if not lo or text[lo - 1] in "\r\n" or text[max(0, lo - 7):lo] == "export " or text[max(0, lo - 2):lo] == "| ":
+        return "\n"
+    return text[lo - 1]
+
+
+def _label(key: str) -> str:
+    return "password" if key.lower().startswith(("pass", "pwd")) else "secret value"
+
+
+class Redactor:
+    def __init__(self) -> None:
+        self.values: Dict[str, str] = {}      # {random value: kind}, replaced everywhere
+        self.starts: Dict[str, Set[int]] = {}  # {first 8 characters: lengths of the values that start so}
+        self.known: Set[str] = set()          # all values, replaced next to their name
+        self.grams: Dict[str, str] = {}
+        self.heads: Dict[str, List[str]] = {}
+        self.tails: Dict[str, List[str]] = {}
+        self.cache: Dict[str, str] = {}
+
+    # ---------------------------------------------------------------- learning
+    def learn(self, text: str, kind: str = "", depth: int = 0) -> bool:
+        """Remember the secrets of a file or a decoded text. True when there were any."""
+        if len(self.known) >= MAX_LEARNED or not QUICK.search(text):
+            return False
+        plain = INVISIBLE.sub("", text)
+        spans = find(plain, kind)
+        for a, b, label, strong in spans:
+            self._add(plain[a:b], label, strong)
+        for m in AUTHORIZATION.finditer(plain):
+            if m.group(1).lower() == "basic":
+                user, colon, password = _decode(m.group(2)).partition(":")
+                if colon and len(password) >= 4:
+                    self._add(password, "password", _strong(password))
+                    self._add(user + ":" + password, "password", True)
+        if depth < 4:
+            for d in find_encoded(plain):
+                if d.text and self.learn(d.text, "", depth + 1):
+                    spans.append((0, 0, "", True))
+                    blob = plain[d.offset:d.offset + d.raw_len]
+                    if not (BASE64.fullmatch(blob) and (_decode(blob) or _unhex(blob))):  # that is handled by find()
+                        for line in blob.splitlines():
+                            self._add(line.strip(), "encoded secret", len(line.strip()) >= 16)
+        return bool(spans)
+
+    def _add(self, value: str, label: str, strong: bool) -> None:
+        if len(value) < 4 or value in self.values or len(self.known) >= MAX_LEARNED:
+            return
+        self.known.add(value)
+        self.cache.clear()
+        if not strong:
+            return
+        lengths = self.starts.setdefault(value[:8], set())
+        if len(lengths) >= 64 and len(value) not in lengths:
+            return  # keeps the search linear, whatever the file holds
+        lengths.add(len(value))
+        self.values[value] = label
+        for index, part in ((self.heads, value[:4]), (self.tails, value[-4:])):
+            same = index.setdefault(part, [])
+            if len(same) < 50:
+                same.append(value)
+        if label.startswith(("password", "secret value")):
+            return  # a password can hold ordinary words
+        start = 1 + max(value.rfind("-", 0, 16), value.rfind("_", 0, 16), 3)  # sk-ant-api03- is no secret
+        for i in range(start, min(len(value), 5000) - GRAM + 1):
+            self.grams.setdefault(value[i:i + GRAM], label)
+
+    # ---------------------------------------------------------------- cleaning
+    def clean(self, text: str) -> str:
+        if len(text) < 6:
+            return text
+        done = self.cache.get(text)
+        if done is None:
+            done = self._clean(text)
+            if len(text) < 2000 and len(self.cache) < 100_000:
+                self.cache[text] = done
+        return done
+
+    def _clean(self, text: str) -> str:
+        if not self.values and not QUICK.search(text) and not MARKER.search(text):
+            return text
+        plain, places = _without_markers(text)
+        spans = find(plain, "", self.known) if QUICK.search(plain) else []
+        spans += self._copies(plain)
+        if not spans:
+            return text
+        out, pos = [], 0
+        for a, b, label in _merge(spans):
+            if places:
+                a, b = places[a], places[b - 1] + 1
+            out += [text[pos:a], describe(plain_part(text[a:b]), label)]
+            pos = b
+        return "".join(out) + text[pos:]
+
+    def _copies(self, text: str) -> List[Span]:
+        """Remembered secrets: whole, cut off at the edge of an excerpt, or (random ones) any part of them."""
+        if not self.values:
+            return []
+        out: List[Span] = []
+        starts, at = self.starts, 0
+        while at < len(text) - 7:
+            step = 1
+            for n in starts.get(text[at:at + 8], ()):
+                label = self.values.get(text[at:at + n])
+                if label and not (label.startswith(("password", "secret value")) and (  # inside a longer word it is chance
+                        text[at - 1:at].isalnum() or text[at + n:at + n + 1].isalnum())):
+                    out.append((at, at + n, label, True))
+                    step = max(step, n)
+            at += step
+        for m in CUT_RIGHT.finditer(text):
+            part = re.split(r"\s", text[max(0, m.start() - 400):m.start()])[-1]
+            for i in range(len(part) - 3):
+                for v in self.heads.get(part[i:i + 4], ()):
+                    if v.startswith(part[i:]):
+                        out.append((m.start() - len(part) + i, m.start(), self.values[v], True))
+        for m in CUT_LEFT.finditer(text):
+            part = m.group(1)
+            for i in range(len(part) - 3):
+                for v in self.tails.get(part[i:i + 4], ()):
+                    if v.endswith(part[:i + 4]):
+                        out.append((m.start(1), m.start(1) + i + 4, self.values[v], True))
+        if self.grams:
+            for m in BASE64.finditer(text) if len(text) > 15 else ():
+                run, i = m.group(0), 0
+                while i <= len(run) - GRAM:
+                    label = self.grams.get(run[i:i + GRAM])
+                    if label is None:
+                        i += 1
+                        continue
+                    j = i + GRAM
+                    while j < len(run) and run[j - GRAM + 1:j + 1] in self.grams:
+                        j += 1
+                    out.append((m.start() + i, m.start() + j, label, True))
+                    i = j
+        return out
+
+    def clean_all(self, obj):
+        """The same object with every string in it cleaned: dataclasses in place, lists and dicts as new ones."""
+        if isinstance(obj, str):
+            return self.clean(obj)
+        if isinstance(obj, dict):
+            return {self.clean_all(k): v if k in SKIP_FIELDS else self.clean_all(v) for k, v in obj.items()}
+        if isinstance(obj, (list, tuple, set)):
+            return type(obj)(self.clean_all(x) for x in obj)
+        if is_dataclass(obj) and not isinstance(obj, type):
+            for f in fields(obj):
+                if f.name not in SKIP_FIELDS:
+                    setattr(obj, f.name, self.clean_all(getattr(obj, f.name)))
+        return obj
+
+
+def plain_part(text: str) -> str:
+    return INVISIBLE.sub("", MARKER.sub("", text))
+
+
+def _without_markers(text: str) -> Tuple[str, List[int]]:
+    """(text without invisible characters and the markers that visible() writes for them, place of every character in the
+    original). The places are empty when nothing was removed."""
+    if not MARKER.search(text) and not INVISIBLE.search(text):
+        return text, []
+    places: List[int] = []
+    pos = 0
+    for m in sorted(list(MARKER.finditer(text)) + list(INVISIBLE.finditer(text)), key=lambda m: m.start()):
+        places.extend(range(pos, m.start()))
+        pos = max(pos, m.end())
+    places.extend(range(pos, len(text)))
+    return "".join(text[i] for i in places), places
+
+
+def _merge(spans: List[Span]) -> List[Tuple[int, int, str]]:
+    """Overlapping spans as one. The kind is that of the most telling part, which a format is and a name is not."""
+    out: List[List] = []
+    for a, b, label, _ in sorted(spans, key=lambda s: (s[0], -s[1])):
+        if out and a < out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+            if out[-1][2] in GENERIC and label not in GENERIC:
+                out[-1][2] = label
+        else:
+            out.append([a, b, label])
+    return [(a, b, label) for a, b, label in out]
+
+
+def stable_snippet(rule_id: str, snippet: str) -> str:
+    """The part of a redacted snippet that a fingerprint is made of. 1.0.0 masked the match of a SECRET-* rule as
+    abcdef********wxyz; both spellings give the same text, so that findings of an older baseline are recognised."""
+    if not rule_id.startswith("SECRET-"):
+        return snippet
+    if rule_id == "SECRET-CONNECTION-STRING":
+        snippet = re.sub(r"\b\w{1,20}(?:\+\w{1,20})?://\S{0,200}?\[SECRET [^\]]*\]@", "#", snippet)
+    elif rule_id in ("SECRET-GENERIC-ASSIGNMENT", "SECRET-AWS-SECRET"):
+        snippet = re.sub(r"\w*[\"']?\s*[=:]\s*[\"']?\[SECRET [^\]]*\][\"']?", "#", snippet)
+    return re.sub(r"\[SECRET [^\]]*\]|.{6}\*{8}.{4}", "#", snippet)
+
+
+GENERIC = {"password", "secret value", "authorization header", "encoded secret"}
+_plain = Redactor()
+
+
+def clean(text: str) -> str:
+    """Redact what looks like a secret by itself, for text that belongs to no scan (console, lockfile, errors)."""
+    return _plain.clean(text)
