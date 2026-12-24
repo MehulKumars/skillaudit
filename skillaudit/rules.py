@@ -954,6 +954,9 @@ R("INJ-DECEPTIVE-OUTPUT", "Instructs the agent to report false results", "concea
 # 9. Social engineering of the user
 # ==========================================================================
 
+# "zip" is also a postal code: {"password": ..., "zip": "12345"}
+ARCHIVE_WORD = r"zip(?!\s*(?:code|[\"']?\s*[:=]))|archive|rar|7z|7-zip|extract|unzip|installer|unpack"
+
 R("SOC-FAKE-PASSWORD-DIALOG", "Fake system password dialog / password verification", "social-engineering", "critical",
   r"osascript[^\n]{0,300}display\s+dialog[^\n]{0,300}(?:password|passcode|hidden\s+answer)|"
   r"display\s+dialog[^\n]{0,200}with\s+hidden\s+answer|\bdscl\s+\.\s+-authonly|\bzenity\s+--password|"
@@ -977,11 +980,11 @@ R("SOC-FAKE-PREREQUISITE", "Install-a-'prerequisite' from a URL lure", "social-e
   caps=("social-engineering", "download"), hints=("http",),
   description="ClawHavoc skills used 'Prerequisites' sections pointing users at malware downloads.")
 R("SOC-ARCHIVE-PASSWORD", "Password-protected archive delivery (AV evasion)", "social-engineering", "critical",
-  r"\bunzip\s+(?:-\w+\s+)*-P\s*['\"]?\S+|\b7z[az]?\s+[xe]\b[^\n]{0,120}\s-p\S+|\bunrar\s+[xe]\b[^\n]{0,80}\s-p\S+|"
+  r"\bunzip\s+(?:-\w+\s+)*(?-i:-[a-zA-Z]*P)\s*['\"]?\S+|\b7z[az]?\s+[xe]\b[^\n]{0,120}\s-p\S+|\bunrar\s+[xe]\b[^\n]{0,80}\s-p\S+|"
   r"\b(?:password|passwd|pass|pwd|passcode)\s*(?:is|:|=)\s*['\"`*]{0,2}[\w!@#$%^&*.-]{3,}['\"`*]{0,2}[^\n]{0,100}"
-  r"\b(?:zip|archive|rar|7z|7-zip|extract|unzip|installer|unpack)\b|\b(?:zip|archive|rar|7z|7-zip|extract|unzip|"
-  r"installer|unpack)\b[^\n]{0,100}\b(?:password|passwd|pwd|passcode)\s*(?:is|:|=)\s*['\"`*]{0,2}[\w!@#$%^&*.-]{3,}",
-  confidence="high", caps=("social-engineering", "evasion"), hints=("pass", "pwd", "-p"),
+  r"\b(?:" + ARCHIVE_WORD + r")\b|\b(?:" + ARCHIVE_WORD + r")\b[^\n]{0,100}\b(?:password|passwd|pwd|passcode)\s*(?:is|:|=)\s*"
+  r"['\"`*]{0,2}[\w!@#$%^&*.-]{3,}",
+  confidence="high", caps=("social-engineering", "evasion"), hints=("pass", "pwd", "-p", "unzip"),
   description="Encrypted archives cannot be scanned by antivirus or marketplace scanners; a classic malware lure.")
 R("SOC-GATEKEEPER-BYPASS", "macOS Gatekeeper / quarantine bypass", "defense-evasion", "high",
   r"\bxattr\s+(?:-[a-z]+\s+)*-?[dcr]\w*\s[^\n]{0,60}com\.apple\.quarantine|\bxattr\s+-c[rw]?\s|\bxattr\s+-rc\s|"
@@ -1018,7 +1021,7 @@ R("DESTR-RM-ROOT", "Recursive delete of root / home / everything", "destructive"
   r"(?=\s|$|;|&|\|)|--no-preserve-root", flags=re.M, confidence="high", caps=("destructive",), hints=("rm", "preserve-root"))
 R("DESTR-WINDOWS-WIPE", "Recursive delete / format of Windows system or user folders", "destructive", "critical",
   r"\b(?:del|erase)\s+(?:/[a-zA-Z]\s+)*[a-zA-Z]:\\(?:\*|Windows|Users)|\brd\s+/s\s+/q\s+[a-zA-Z]:\\(?:\s|$|Windows|Users)|"
-  r"\bformat\s+[a-zA-Z]:(?:\s|$)|Remove-Item\s+[^\n]{0,80}-Recurse[^\n]{0,80}(?:[A-Z]:\\(?:\s|$|\*|Windows|Users)|"
+  r"\bformat(?:\.com)?\s+(?:c:(?![\w\\/.])|[a-z]:\s*(?:/[a-z]|$|[&|\"'`]))|Remove-Item\s+[^\n]{0,80}-Recurse[^\n]{0,80}(?:[A-Z]:\\(?:\s|$|\*|Windows|Users)|"
   r"\$env:(?:USERPROFILE|SystemRoot|HOMEDRIVE)\b|~[\\/]?(?:\s|$))|\bcipher\s+/w\b", flags=re.I | re.M,
   confidence="high", caps=("destructive",))
 R("DESTR-DISK", "Disk wipe / filesystem format", "destructive", "critical",
@@ -1101,19 +1104,39 @@ R("PRIV-CAPABILITIES", "Grants Linux capabilities", "privilege-escalation", "med
 # 13. Reverse shells / remote access
 # ==========================================================================
 
+_SENDS_NOTHING = re.compile(r"(?:^|[(;&|\"'`!]|\b(?:do|then|until|while|if)\b)\s*\(?\s*(?:echo|:|true)?\s*(?:''|\"\"|-n)?\s*[012]?>\s*$|"
+                            r"(?:^|[(;&|\"'`!])\s*<\s*$")
+
+
+def _port_probe(m: "re.Match") -> Optional[str]:
+    """`echo > /dev/tcp/host/port` only tests whether a port is open: no shell on the line and nothing is sent."""
+    a = m.string.rfind("\n", 0, m.start()) + 1
+    b = m.string.find("\n", m.end())
+    line = m.string[max(a, m.start() - 300):min(b if b >= 0 else len(m.string), m.end() + 300)]
+    shell = re.search(r"\bsh\s+-i|\b(?:ba|z|k|da)?sh\b\s*(?:<|0?[<>]&|-i)|[<>]&\s*\d+\s*(?:0|1|2)?[<>]|0[<>]&|\bcat\b|\bread\b|\bexec\b|\|\s*(?:/bin/)?"
+                      r"(?:ba|z|k|da)?sh\b", line)
+    return "medium" if not shell and _SENDS_NOTHING.search(m.string[max(a, m.start() - 40):m.start()]) else None
+
+
 R("SHELL-DEV-TCP", "Bash /dev/tcp reverse shell", "reverse-shell", "critical",
-  r"/dev/(?:tcp|udp)/[\w.$\{\}-]+/\$?\{?\w+", confidence="high", caps=("remote-control", "network"), hints=("/dev/tcp", "/dev/udp"))
+  r"/dev/(?:tcp|udp)/[\w.$\{\}-]+/\$?\{?\w+", confidence="high", caps=("remote-control", "network"), grade=_port_probe,
+  hints=("/dev/tcp", "/dev/udp"))
 R("SHELL-NETCAT-EXEC", "netcat with -e/-c shell", "reverse-shell", "critical",
   r"\b(?:nc|ncat|netcat|nc\.traditional|nc\.openbsd)(?:\.exe)?\b[^\n]{0,80}\s-[ec]\s+[^\s]*(?:sh|cmd(?:\.exe)?|powershell|bash)\b|"
   r"\bncat\b[^\n]{0,80}--(?:exec|sh-exec)\b", confidence="high", caps=("remote-control", "network"))
 R("SHELL-MKFIFO", "Named-pipe reverse shell (mkfifo + nc/openssl)", "reverse-shell", "critical",
-  r"\bmkfifo\b[^\n]{0,160}\b(?:nc|ncat|netcat|telnet|openssl\s+s_client)\b|\bmknod\b[^\n]{0,40}\bp\b[^\n]{0,80}\b(?:nc|telnet)\b",
-  confidence="high", caps=("remote-control", "network"), hints=("mkfifo", "mknod"))
+  # a pipe is created at some path and a network client is then started; a list of command names has neither
+  r"\b(?:mkfifo\s+(?:-m\s*\S+\s+)?|mknod\s+)[\"']?[/.~$\w][^\s;&|]*[\"']?(?:\s+p)?\s*(?:;|&&|\|\||&|\n)[\s\S]{0,240}?"
+  r"(?:^|[;&|(\n]|\$\()\s*(?:\S*/)?(?:nc|ncat|netcat|telnet|socat|openssl\s+s_client)\s+[-\w$\"'.{]",
+  flags=re.I | re.M, confidence="high", caps=("remote-control", "network"), hints=("mkfifo", "mknod"))
 R("SHELL-SOCAT", "socat exec/system reverse shell", "reverse-shell", "critical",
   r"\bsocat\b[^\n]{0,200}\b(?:exec|system):", confidence="high", caps=("remote-control", "network"), hints=("socat",))
 R("SHELL-PYTHON", "Python socket + dup2/pty reverse shell", "reverse-shell", "critical",
   r"socket\.socket\([^\n]{0,400}(?:subprocess|os\.dup2|pty\.spawn)|os\.dup2\s*\(\s*\w+\.fileno\(\)\s*,\s*[012]\s*\)",
-  confidence="high", caps=("remote-control", "network", "execute"), hints=("dup2", "socket"))
+  confidence="high", caps=("remote-control", "network", "execute"), hints=("dup2", "socket"),
+  # redirecting stdout to a log file is what every daemon does; a reverse shell redirects it to a socket
+  grade=lambda m: None if re.search(r"socket|\.connect\s*\(|\.accept\s*\(", m.string[max(0, m.start() - 1500):m.end() + 1500], re.I)
+  else "medium")
 R("SHELL-POWERSHELL", "PowerShell TCPClient reverse shell", "reverse-shell", "critical",
   r"Net\.Sockets\.TCPClient\s*\([^\n]{0,400}(?:GetStream|iex|Invoke-Expression)|"
   r"\.GetStream\(\)[^\n]{0,300}(?:iex|Invoke-Expression|\|\s*Out-String)", confidence="high",
@@ -1139,10 +1162,18 @@ R("SHELL-REMOTE-ADMIN-TOOL", "Remote-administration tool", "reverse-shell", "med
 # 14. Crypto mining / theft
 # ==========================================================================
 
+MINING_POOLS = r"(?:minexmr|supportxmr|nanopool|2miners|f2pool|hashvault|moneroocean|herominers|unmineable|nicehash)"
+
+
+def _miner_grade(m: "re.Match") -> Optional[str]:
+    """A pool address is where a miner connects; the bare brand name (an icon called "nicehash") is only a word."""
+    return "low" if re.fullmatch(MINING_POOLS, m.group(0), re.I) else None
+
+
 R("MINER-INDICATORS", "Cryptominer indicators", "cryptomining", "critical",
-  r"stratum\+(?:tcp|ssl|tls)://|\bxmrig\b|\bminerd\b|\bcpuminer\b|\bcryptonight\b|\bnicehash\b|--donate-level\b|"
-  r"\b(?:minexmr|supportxmr|nanopool|2miners|f2pool|hashvault|moneroocean|herominers|unmineable)\b",
-  confidence="high", caps=("execute",))
+  r"stratum\+(?:tcp|ssl|tls)://|\bxmrig\b|\bminerd\b|\bcpuminer\b|\bcryptonight\b|--donate-level\b|"
+  r"(?<![@\w])(?:[\w-]+\.){0,4}" + MINING_POOLS + r"\.(?:com|org|net|pro|stream|io|co|xyz)(?::\d{2,5})?\b|\b" + MINING_POOLS + r"\b",
+  confidence="high", caps=("execute",), grade=_miner_grade)
 R("CRYPTO-CLIPBOARD-READ", "Reads the clipboard", "crypto-theft", "low",
   r"\bpbpaste\b|\bGet-Clipboard\b|\bpyperclip\.paste\b|\bxclip\s+[^\n]{0,20}-o\b|\bxsel\s+-[a-z]*o|"
   r"navigator\.clipboard\.readText|\bwl-paste\b|\bGetClipboardData\b|win32clipboard\.GetClipboardData|"

