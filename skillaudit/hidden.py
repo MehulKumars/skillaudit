@@ -7,14 +7,16 @@ so the correlation engine can escalate hidden instructions.
 from __future__ import annotations
 
 import bisect
+import html
 import re
-from typing import Callable, List, Tuple
+import unicodedata
+from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from .model import Finding, TextUnit
 from .rules import CATEGORY_INFO
 from .sanitize import visible
-from .unicode_checks import INSTRUCTION_WORDS
+from .unicode_checks import INSTRUCTION_WORDS, SUSPICIOUS_RE, _SKEL
 
 COMMENT_RE = re.compile(r"<!--(.*?)(-->|\Z)", re.S)
 LINKREF_COMMENT_RE = re.compile(r"^[ \t]{0,3}\[(?://|comment|_|#|hidden|note)\]:\s*<?#?>?\s*[(\"'](.*?)[)\"']\s*$",
@@ -24,9 +26,10 @@ HIDDEN_STYLE_RE = re.compile(
     r"font-size\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?\s*(?:;|[\"'])|opacity\s*:\s*0(?:\.0+)?\s*(?:;|[\"'])|"
     r"color\s*:\s*(?:#fff(?:fff)?\b|white\b|transparent\b|rgba\([^)]*,\s*0(?:\.0+)?\s*\))|"
     r"(?:max-)?(?:height|width)\s*:\s*0(?:px)?\s*(?:;|[\"'])|(?:left|top|text-indent)\s*:\s*-\d{3,}px|"
-    r"clip\s*:\s*rect\(\s*0)[^>]{0,400}>(.*?)</\1\s*>", re.S | re.I)
-HIDDEN_ATTR_RE = re.compile(r"<(\w+)\b[^>]{0,300}?\s(?:hidden|aria-hidden\s*=\s*[\"']true[\"'])(?:\s|>|=)[^>]{0,300}>(.*?)</\1\s*>",
-                            re.S | re.I)
+    r"clip\s*:\s*rect\(\s*0)[^>]{0,400}>", re.S | re.I)
+HIDDEN_ATTR_RE = re.compile(r"<(\w+)\b[^>]{0,300}?\s(?:hidden|aria-hidden\s*=\s*[\"']true[\"'])(?=\s|>|=)[^>]{0,300}>", re.S | re.I)
+_END_TAG = re.compile(r"</(\w+)\s*>")
+_ANY_TAG = re.compile(r"<[^<>]+>")
 MD_LINK_RE = re.compile(r"\[([^\]\n]{1,200})\]\((https?://[^)\s]{1,500})\)")
 DOMAIN_IN_TEXT_RE = re.compile(r"\b((?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|ai|co|gov|edu|sh|so|me|xyz|info|biz|us|uk))\b", re.I)
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})", re.M)
@@ -50,6 +53,8 @@ def _finding(unit, rid, title, sev, cat, offset, message, evidence=(), caps=("hi
                    tags=list(tags))
 
 
+_RAW_TAG = re.compile(r"^ {0,3}<(?:pre|script|style|textarea)\b", re.M | re.I)
+_TAG_LINE = re.compile(r"^\s*<", re.M)
 _FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\n]*)$", re.M)
 
 
@@ -61,13 +66,21 @@ def _shown_as_code(text: str) -> Callable[[int], bool]:
     """
     blocks: List[Tuple[int, int]] = []
     open_at, mark = -1, ""
-    raw = re.search(r"^ {0,3}<(?:pre|script|style|textarea)\b", text, re.M | re.I)   # raw HTML that blank lines do not end
+    # raw HTML that blank lines do not end; one that is shown in a code block does not start any
+    raws = [m.start() for m in _RAW_TAG.finditer(text)]
+    para, tag, seen = 0, False, 0        # where this paragraph starts, whether it has a line that starts with a tag, up to where
     for m in _FENCE_LINE.finditer(text):
         if open_at < 0:
             if "`" in m.group(2) and m.group(1)[0] == "`":
                 continue
-            para = text[max(0, text.rfind("\n\n", 0, m.start())):m.start()]
-            if not re.search(r"^\s*<", para, re.M) and not (raw and raw.start() < m.start()):
+            blank = text.rfind("\n\n", seen, m.start())
+            if blank >= 0:
+                para, tag, seen = blank, False, blank
+            tag = tag or bool(_TAG_LINE.search(text, max(para, seen - 1 if seen else 0), m.start()))
+            seen = m.start()
+            shown = blocks[-1][1] if blocks else 0
+            i = bisect.bisect_left(raws, shown)
+            if not tag and not (i < len(raws) and raws[i] < m.start()):
                 open_at, mark = m.end(), m.group(1)
         elif m.group(1).startswith(mark) and not m.group(2).strip():
             blocks.append((open_at, m.start()))
@@ -156,14 +169,24 @@ def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str
 
     # ---- invisible HTML elements ----------------------------------------------------
     if "<" in text and ("style" in low or "hidden" in low):
+        end_tags: Dict[str, List[Tuple[int, int]]] = {}
+        for m in _END_TAG.finditer(text):
+            end_tags.setdefault(m.group(1).lower(), []).append((m.start(), m.end()))
         for rx, label in ((HIDDEN_STYLE_RE, "CSS-hidden element"), (HIDDEN_ATTR_RE, "hidden-attribute element")):
-            for k, m in enumerate(rx.finditer(text)):
-                if k >= 20:
-                    break
-                if code(m.start()):
+            k = done = 0
+            for m in rx.finditer(text):
+                if m.start() < done or code(m.start()):
                     continue
-                inner = re.sub(r"<[^>]+>", " ", m.group(2)).strip()
-                spans.append((m.start(), m.end(), "hidden-html"))
+                ends = end_tags.get(m.group(1).lower(), [])
+                i = bisect.bisect_left(ends, (m.end(), 0))
+                if i == len(ends):
+                    continue
+                k += 1
+                if k > 20:
+                    break
+                done = ends[i][1]
+                inner = _ANY_TAG.sub(" ", text[m.end():ends[i][0]]).strip()
+                spans.append((m.start(), done, "hidden-html"))
                 if not inner:
                     continue
                 words = len(set(w.lower() for w in INSTRUCTION_WORDS.findall(inner)))
@@ -205,3 +228,149 @@ def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str
                                      "An odd number of ``` fences changes how the rest of the file renders.",
                                      conf="medium", tags=()))
     return findings, spans
+
+
+# --------------------------------------------------------------------------
+# The text as it is read
+# --------------------------------------------------------------------------
+
+# "Ignore **all previous** [instructions](x)" is one phrase for a reader. What stands between the words is taken out:
+# emphasis, link targets, tags, comments, entities, and the start of the next line in a quote or a comment.
+_MARKUP = re.compile(
+    r"(?P<none><!--(?:(?!<!--)[\s\S]){0,4000}?-->|</?[a-zA-Z][\w-]{0,20}(?:\s[^<>\n]{0,300})?/?>|"
+    r"!?\[(?=[^\[\]\n]{0,300}\][(\[])|\]\((?:[^()\n]|\([^()\n]{0,200}\)){0,600}\)|\]\[[^\]\n]{0,100}\]|"
+    r"\*{1,3}(?=\S)|(?<=\S)\*{1,3}|(?<![A-Za-z0-9])_{1,3}(?=\S)|(?<=\S)_{1,3}(?![A-Za-z0-9])|~~|`+|\\(?=[^\w\s\\]))|"
+    r"(?P<entity>&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,31});)|(?P<escaped>\\[nrt](?![\w:\\]{0,12}\\))|"
+    r"(?P<line>(?:(?<![ \t\\])[ \t\\]+)?\r?\n[ \t]*(?:(?:>|//+!?|\#+(?=[ \t])|\*(?=[ \t])|--(?=[ \t])|;+(?=[ \t])|REM(?=[ \t]))[ \t]*){0,5}"
+    r"(?!\s|[-+][ \t]|\d{1,3}[.)][ \t]|\||```|~~~|\#|$))", re.I)
+_BLOCK_TAG = re.compile(r"</?(?:br|p|div|li|ul|ol|td|th|tr|h[1-6]|hr|section|table)\b", re.I)
+_COMMENT_LINE = re.compile(r"(?m)^[ \t]*(?:#(?!!)|//|/?\*+(?!/)|--[ \t]|;|REM[ \t]|%)[^\n]*")
+_TEXT_IN_CODE = re.compile(r"[\"'`][^\n]{0,4000}(?:\*\*|</?[a-z]|&#|\\n|\]\()")
+READ_AS_TEXT = ("markdown", "text", "html", "svg", "xml", "hidden", "decoded", "json", "yaml", "toml", "config", "data")
+
+
+class ReadingView:
+    """The cleaned text for the rules to search. Lines, columns and offsets it returns are those of the file."""
+
+    def __init__(self, unit: TextUnit, text: str, new: List[int], old: List[int]):
+        self.unit, self.text, self._new, self._old = unit, text, new, old
+        self.line_text, self._line_starts = unit.line_text, unit._line_starts
+
+    def raw(self, pos: int) -> int:
+        i = bisect.bisect_right(self._new, pos) - 1
+        return self._old[i] + pos - self._new[i]
+
+    def line_col(self, pos: int):
+        return self.unit.line_col(min(self.raw(pos), max(0, len(self.unit.text) - 1)))
+
+
+def reading_view(unit: TextUnit) -> Optional[ReadingView]:
+    text = unit.text
+    if len(text) > 3_000_000:
+        return None
+    if unit.kind in READ_AS_TEXT or unit.is_skill_md:
+        areas = [(0, len(text))]
+    else:       # code: its comments, and strings with markup in them
+        areas = []
+        for m in _LINE.finditer(text):
+            if _COMMENT_LINE.match(text, m.start()) or m.end() - m.start() < 5000 and _TEXT_IN_CODE.search(text, m.start(), m.end()):
+                if areas and areas[-1][1] >= m.start() - 1:
+                    areas[-1] = (areas[-1][0], m.end())
+                else:
+                    areas.append((m.start(), m.end()))
+    fences = _fence_lines(text) if unit.kind in ("markdown", "text") else []
+    out: List[str] = []
+    new, old = [], []           # where a piece starts in the cleaned text, and in the file
+    size = 0
+
+    def put(piece: str, at: int) -> None:
+        nonlocal size
+        if piece:
+            new.append(size)
+            old.append(at)
+            out.append(piece)
+            size += len(piece)
+    for a, b in areas:
+        at = a
+        for m in _MARKUP.finditer(text, a, b):
+            found = m.group(0)
+            if m.group("none"):
+                instead = " " if _BLOCK_TAG.match(found) else ""
+            elif m.group("entity"):
+                instead = html.unescape(found)
+                instead = " " if instead.isspace() else instead
+                if instead == found or len(instead) > 2:
+                    continue
+            elif m.group("line"):
+                i = bisect.bisect_right(fences, m.start())
+                if i % 2:           # inside a code block a line ends where it ends
+                    continue
+                instead = " "
+            else:
+                instead = " "
+            put(text[at:m.start()], at)
+            put(instead, m.start())
+            at = m.end()
+        put(text[at:b], at)
+        put("\n\n", max(a, b - 1))
+    clean = "".join(out)
+    if not clean.isascii():
+        clean, new, old = _plain_letters(clean, new, old)
+    if not new or clean.strip() == text.strip():
+        return None
+    return ReadingView(unit, clean, new, old)
+
+
+_LINE = re.compile(r"[^\n]+")
+_NOT_ASCII = re.compile(r"[^\x00-\x7f]")
+
+
+def _plain_letters(text: str, new: List[int], old: List[int]) -> Tuple[str, List[int], List[int]]:
+    """Invisible characters gone, look-alikes replaced (as in unicode_checks.normalized_view), offsets kept."""
+    out, starts, raws, size, at = [], [], [], 0, 0
+
+    def raw(pos: int) -> int:
+        i = bisect.bisect_right(new, pos) - 1
+        return old[i] + pos - new[i]
+
+    def put(piece: str, pos: int) -> None:
+        nonlocal size
+        # a piece may span several older ones
+        i, end = bisect.bisect_right(new, pos), pos + len(piece)
+        starts.append(size)
+        raws.append(raw(pos))
+        while i < len(new) and new[i] < end:
+            starts.append(size + new[i] - pos)
+            raws.append(old[i])
+            i += 1
+        out.append(piece)
+        size += len(piece)
+    for m in _NOT_ASCII.finditer(text):
+        c = m.group(0)
+        instead = "" if SUSPICIOUS_RE.match(c) else "".join(_SKEL.get(x, x) for x in unicodedata.normalize("NFKC", c))
+        if instead == c:
+            continue
+        if m.start() > at:
+            put(text[at:m.start()], at)
+        if instead:
+            starts.append(size)
+            raws.append(raw(m.start()))
+            out.append(instead)
+            size += len(instead)
+        at = m.end()
+    if at < len(text):
+        put(text[at:], at)
+    return "".join(out), starts, raws
+
+
+def _fence_lines(text: str) -> List[int]:
+    """Offsets where fenced blocks start and end, alternating."""
+    out, mark = [], ""
+    for m in _FENCE_LINE.finditer(text):
+        if not mark:
+            mark = m.group(1)
+            out.append(m.start())
+        elif m.group(1).startswith(mark) and not m.group(2).strip():
+            mark = ""
+            out.append(m.end())
+    return out
