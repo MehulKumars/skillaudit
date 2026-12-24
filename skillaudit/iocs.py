@@ -118,7 +118,7 @@ KNOWN_INSTALLERS = (
     "dl.dagger.io/dagger/install", "taskfile.dev/install.sh", "just.systems/install.sh", "direnv.net/install.sh",
     "code-server.dev/install.sh", "wasmtime.dev/install.sh", "get.wasmer.io", "rustwasm.github.io/wasm-pack/installer/",
     "raw.githubusercontent.com/cargo-bins/cargo-binstall/", "get.nexte.st", "release.anza.xyz", "install.duckdb.org",
-    "get-ghcup.haskell.org", "get.haskellstack.org", "install.julialang.org", "raw.githubusercontent.com/leanprover/elan/",
+    "apt.llvm.org/llvm.sh", "get-ghcup.haskell.org", "get.haskellstack.org", "install.julialang.org", "raw.githubusercontent.com/leanprover/elan/",
     "raw.githubusercontent.com/golangci/golangci-lint/", "golangci-lint.run/install.sh",
     "raw.githubusercontent.com/aquasecurity/trivy/", "raw.githubusercontent.com/anchore/", "get.anchore.io",
     "raw.githubusercontent.com/rbenv/rbenv-installer/", "get.rvm.io", "moonrepo.dev/install/", "get.jetify.com/devbox",
@@ -146,9 +146,10 @@ def is_placeholder(text: str) -> bool:
 
 def _all_targets(text: str, ok) -> bool:
     found, schemes = 0, 0
+    saved = {u.rsplit("/", 1)[-1].lower() for u in re.findall(r"https?://[^\s\"'`|;)<>]+/[^\s\"'`|;)<>]+", text)}
     for m in _TARGET_RE.finditer(text):
-        if m.group("out") and not _SCHEME_RE.search(m.group(0)):
-            continue  # curl -o install.sh: the name of the file that is written
+        if not _SCHEME_RE.search(m.group(0)) and (m.group("out") or m.group(0).strip().lower() in saved):
+            continue  # curl -o install.sh, wget https://x/install.sh; sh install.sh: the file that was written
         rest = m.group("rest") or ""
         if rest[:1] in ("@", ":") or not ok(m.group("host").lower(), rest.lower()):
             return False
@@ -228,8 +229,17 @@ WELL_KNOWN = {
     "huggingface.co", "kaggle.com", "arxiv.org", "doi.org", "x.com", "twitter.com", "linkedin.com",
 }
 
+# Well-known hosts where anyone can publish; finding something there says nothing about who made it.
+USER_CONTENT = {"github.com", "githubusercontent.com", "npmjs.com", "npmjs.org", "pypi.org", "pythonhosted.org", "docker.com", "docker.io",
+                "googleapis.com", "google.com", "amazonaws.com", "azure.com", "cloudflare.com", "jsdelivr.net", "unpkg.com", "huggingface.co",
+                "kaggle.com", "readthedocs.io", "youtube.com", "x.com", "twitter.com", "linkedin.com", "stackoverflow.com", "crates.io",
+                "rubygems.org", "nuget.org", "office.com", "live.com", "microsoft.com", "wikipedia.org", "claude.ai"}
+VENDOR_SITES = {"git-scm.com", "docs.docker.com", "www.docker.com", "postgresql.org", "ffmpeg.org", "imagemagick.org", "pandoc.org", "java.com",
+                "oracle.com", "jetbrains.com", "learn.microsoft.com", "visualstudio.microsoft.com", "code.visualstudio.com", "cmake.org",
+                "llvm.org", "ruby-lang.org", "php.net", "perl.org", "r-project.org", "julialang.org", "bun.sh", "deno.com", "deno.land"}
+
 URL_RE = re.compile(r"\b(?:https?|ftp|wss?|file|smb|sftp)://[^\s<>\"'`)\]}|\\^]{2,2000}", re.I)
-IP_RE = re.compile(r"(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?::\d{2,5})?(?![\w.])")
+IP_RE = re.compile(r"(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?::\d{2,5})?(?!\w|\.\w)")
 EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b")
 WALLET_RES = (
     (re.compile(r"\bbc1[ac-hj-np-z02-9]{25,59}\b"), "btc-bech32"),
@@ -249,6 +259,13 @@ def _registered_suffix_match(host: str, domains) -> Optional[str]:
         if cand in domains:
             return cand
     return None
+
+
+def is_vendor_site(host: str) -> bool:
+    """The site of a well-known project or vendor, not a place where anyone can upload a file."""
+    if _registered_suffix_match(host, VENDOR_SITES):
+        return True
+    return bool(_registered_suffix_match(host, WELL_KNOWN)) and not _registered_suffix_match(host, USER_CONTENT)
 
 
 def classify_host(host: str, url: str = "") -> List[str]:
@@ -292,8 +309,11 @@ def classify_host(host: str, url: str = "") -> List[str]:
         tags.append("onion")
     if "xn--" in h:
         tags.append("punycode")
-    if any(ord(c) > 127 for c in h):
-        tags.append("non-ascii-host")
+    foreign = [c for c in h if ord(c) > 127 and c.isalpha()]  # letters: the dots in "https://….git" are a placeholder
+    if foreign:
+        # accented Latin letters and East Asian scripts do not pass for a, e, o ...; Cyrillic, Greek and the rest do
+        plain = all("\u00c0" <= c <= "\u00ff" or "\u3040" <= c <= "\u9fff" or "\uac00" <= c <= "\ud7a3" for c in foreign)
+        tags.append("idn-host" if plain else "non-ascii-host")
     tld = h.rsplit(".", 1)[-1] if "." in h else ""
     if tld in SUSPICIOUS_TLDS:
         tags.append("suspicious-tld")
@@ -321,6 +341,7 @@ TAG_SEVERITY = {
     "public-ip": ("medium", "network", "Raw public IP address instead of a domain"),
     "url-shortener": ("medium", "network", "URL shortener hides the real destination"),
     "punycode": ("medium", "network", "Punycode (possible homograph) domain"),
+    "idn-host": ("medium", "network", "Internationalised domain name (check that it is the one you expect)"),
     "non-ascii-host": ("high", "unicode", "Non-ASCII characters in a hostname (homograph)"),
     "suspicious-tld": ("low", "network", "Frequently abused top-level domain"),
     "github-release-download": ("low", "network", "Downloads a GitHub release asset (verify the publisher)"),
