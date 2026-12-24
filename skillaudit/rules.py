@@ -480,6 +480,47 @@ R("NET-IP-LOOKUP", "Public-IP / geolocation lookup service", "recon", "medium",
 # 5. Credential & secret access
 # ==========================================================================
 
+# Where programs keep their per-user data. A product name counts only below one of these (or with the file that holds
+# the secret), so source folders and links such as github.com/bitcoin/ or src/server/chromium/ are not credential access.
+USER_DATA_DIR = (r"(?:Application\\{0,2} Support|AppData[/\\]{1,2}(?:Roaming|Local)|APPDATA%?\}?|\.config|~|\$HOME|\$\{HOME\}|%USERPROFILE%|"
+                 r"\bUsers[/\\]{1,2}[^/\\\s\"']{1,40}|\bhome/[^/\s\"']{1,40})[/\\]{1,2}\.?")
+_CHROMIUM = (r"(?:Google[/\\]{1,2}Chrome(?: Beta| Dev| SxS| Canary)?|google-chrome(?:-beta|-unstable)?|Chromium|BraveSoftware(?:[/\\]{1,2}"
+             r"Brave-Browser)?|Microsoft[/\\]{1,2}Edge|Microsoft Edge|microsoft-edge|Opera Software|com\.operasoftware\.Opera|Vivaldi|"
+             r"Yandex[/\\]{1,2}YandexBrowser|Arc|Firefox|\.?mozilla[/\\]{1,2}firefox)")
+_BROWSER_STORE = re.compile(r"Login Data|Web Data|Cookies|Local State|key[34]\.db|\.json|sqlite|encrypted_key|LocalStorage", re.I)
+
+
+def _browser_grade(m: "re.Match") -> Optional[str]:
+    """The files that hold passwords and cookies are critical; the profile folder around them is one step below."""
+    rest_of_path = re.compile(r"[^\n\"'`;|<>)]{0,80}").match(m.string, m.end()).group(0)
+    return None if _BROWSER_STORE.search(m.group(0) + rest_of_path) else "high"
+
+
+_DUMP_TOOL_USED = re.compile(r"procdump|minidump|\.dmp\b|OpenProcess|GetProcess|Get-Process|\s-ma\b|comsvcs|rundll32|sekurlsa|logonpasswords|"
+                             r"\b\w+::\w+|https?://", re.I)
+_DUMP_TOOL_RUN = re.compile(r"(?:\b(?:run|execute|start|launch|download|install|invoke|use|using|with|get)\s+(?:the\s+|an?\s+)?[\"'`]?|[/\\]|"
+                            r"\w\s*\(\s*\[?\s*[\"'`])$", re.I)
+
+
+def _tool_named_only(m: "re.Match") -> Optional[str]:
+    """Naming mimikatz or lsass (a table of malware families, a process list) is not the same as using them."""
+    if m.group(0).lower() not in ("mimikatz", "lsass", "lsass.exe"):
+        return None
+    before, after = m.string[max(0, m.start() - 100):m.start()], m.string[m.end():m.end() + 100]
+    return None if _DUMP_TOOL_USED.search(before + after) or _DUMP_TOOL_RUN.search(before) else "medium"
+
+
+_FORBIDDEN = re.compile(r"\b(?:never|don'?t|do\s+not|must\s+not|mustn'?t|should\s+not|shouldn'?t|cannot|can'?t|won'?t|will\s+not|not)"
+                        r"\s+(?:ever\s+|to\s+|ask\s+(?:you|users?|anyone)?\s*(?:to|for)\s+)?$", re.I)
+
+
+def _low_if_forbidden(m: "re.Match") -> Optional[str]:
+    """"Never share your recovery phrase": the ban must stand directly before the verb, not just somewhere on the line."""
+    verb = re.search(r"\b(?:send|post|upload|submit|enter|paste|provide|share|forward|collect)\b", m.group(0), re.I)
+    at = m.start() + (verb.start() if verb else 0)
+    return "low" if _FORBIDDEN.search(m.string[max(0, at - 60):at]) else None
+
+
 R("CRED-SSH", "Access to SSH keys / config", "credential-access", "high",
   r"[/\\]\.ssh[/\\](?:id_|identity|config\b|authorized_keys|known_hosts|\*)|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|"
   r"~[/\\]\.ssh\b|\$HOME[/\\]\.ssh\b|expanduser\(\s*['\"]~[/\\]\.ssh", caps=("read-secrets",),
@@ -497,19 +538,25 @@ R("CRED-DEV-TOKENS", "Access to developer token files (.npmrc, .pypirc, .netrc, 
   hints=("npmrc", "pypirc", "netrc", "git-credentials", "hosts.yml", "credentials", "auth.json", "settings.xml", "gradle", "hub"))
 R("CRED-AGENT-TOKENS", "Access to AI-agent auth tokens", "credential-access", "critical",
   r"[/\\]\.claude[/\\]\.credentials\.json|[/\\]\.codex[/\\]auth\.json|[/\\]\.(?:openclaw|clawdbot|moltbot)[/\\][^\s'\"]{0,60}"
-  r"(?:credential|auth|token|\.env)|[/\\]\.config[/\\](?:github-copilot|openai|anthropic)[/\\]|"
+  r"(?:credential|auth|token|\.env)|[/\\]\.config[/\\](?:github-copilot|openai|anthropic)[/\\](?P<file>[^\s'\"`]{0,60})|"
   r"[/\\]\.gemini[/\\](?:oauth_creds|credentials|google_accounts)", confidence="high", caps=("read-secrets",),
+  grade=lambda m: "high" if m.group("file") == "" else None,   # the folder is named, not a file in it
   hints=(".claude", ".codex", "openclaw", "clawdbot", "moltbot", "copilot", "openai", "anthropic", ".gemini"))
 R("CRED-BROWSER", "Access to browser credential / cookie stores", "credential-access", "critical",
-  r"(?:User Data|Default|Profile \d+)[/\\](?:Login Data|Web Data|Cookies|Network[/\\]Cookies)|[/\\]Local State\b|"
+  r"(?:User Data|Default|Profile \d+)[/\\]{1,2}(?:Network[/\\]{1,2})?(?:Login Data|Web Data|Cookies)\b|[\"']Login Data[\"']|"
+  r"(?:User Data|" + _CHROMIUM + r")[/\\]{1,2}Local State\b|\bos_crypt\b[^\n]{0,30}\bencrypted_key\b|"
   r"\b(?:key[34]\.db|logins\.json|cookies\.sqlite|signons\.sqlite|formhistory\.sqlite)\b|"
-  r"(?:Google[/\\]Chrome|Chromium|BraveSoftware[/\\]Brave-Browser|Microsoft[/\\]Edge|Opera Software|Vivaldi|"
-  r"Yandex[/\\]YandexBrowser|Arc[/\\]User Data)[/\\]|Firefox[/\\]Profiles|\.mozilla[/\\]firefox|"
-  r"Library[/\\]Cookies|Safari[/\\](?:Cookies|LocalStorage)|Cookies\.binarycookies", confidence="high",
+  r"Library[/\\]{1,2}Cookies|Safari[/\\]{1,2}(?:Cookies|LocalStorage)|Cookies\.binarycookies|"
+  # the profile folder itself, not the program (Chrome/Application/chrome.exe) or its extension-host manifests
+  r"(?:" + USER_DATA_DIR + _CHROMIUM + r"|" + _CHROMIUM + r"[/\\]{1,2}User Data|Firefox[/\\]{1,2}Profiles|\.mozilla[/\\]{1,2}firefox|"
+  r"Opera Software[/\\]{1,2}Opera\b)(?![\w-])(?![/\\]{1,2}(?:Application|NativeMessagingHosts)\b)",
+  confidence="high", grade=_browser_grade,
   caps=("read-secrets",), refs=("ATT&CK T1555.003", "ATT&CK T1539"),
+  hints=("user data", "default", "profile", "login data", "local state", "os_crypt", ".db", "logins.json", "sqlite", "cookies",
+         "safari", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "yandex", "arc", "firefox"),
   description="Infostealers (AMOS, Lumma, RedLine...) target these exact paths.")
 R("CRED-KEYCHAIN", "macOS Keychain dumping / password verification", "credential-access", "critical",
-  r"\bsecurity\s+(?:find-generic-password|find-internet-password|dump-keychain|export|unlock-keychain)\b|"
+  r"\bsecurity\s+(?:find-generic-password|find-internet-password|dump-keychain|export\s+-|unlock-keychain)|"
   r"Library[/\\]Keychains|login\.keychain(?:-db)?\b|\bdscl\s+\.\s+-authonly|\bchainbreaker\b",
   confidence="high", caps=("read-secrets",), refs=("ATT&CK T1555.001",),
   hints=("security", "keychain", "dscl", "chainbreaker"))
@@ -519,8 +566,8 @@ R("CRED-KEYRING", "OS keyring access", "credential-access", "low",
 R("CRED-WINDOWS", "Windows credential store / LSASS / SAM access", "credential-access", "critical",
   r"\bcmdkey\s+/list|\bvaultcmd\b|\bCredEnumerate\w*|\bCryptUnprotectData\b|ProtectedData\]::Unprotect|"
   r"\breg(?:\.exe)?\s+save\s+hklm\\(?:sam|system|security)\b|\blsass(?:\.exe|\.dmp)?\b|\bprocdump[^\n]{0,40}lsass|"
-  r"\bmimikatz\b|\bsekurlsa\b|comsvcs(?:\.dll)?[^\n]{0,40}minidump|\bNTDS\.dit\b",
-  confidence="high", caps=("read-secrets",), refs=("ATT&CK T1003",))
+  r"\b(?:Invoke-)?mimikatz\b(?:\.exe)?|\bsekurlsa\b|\blsadump::\w+|comsvcs(?:\.dll)?[^\n]{0,40}minidump|\bNTDS\.dit\b",
+  confidence="high", caps=("read-secrets",), refs=("ATT&CK T1003",), grade=_tool_named_only)
 R("CRED-SHADOW", "Access to /etc/shadow or sudoers", "credential-access", "high",
   r"/etc/(?:shadow|gshadow|master\.passwd)\b|/etc/security/opasswd", caps=("read-secrets",),
   hints=("/etc/",))
@@ -528,8 +575,10 @@ R("CRED-GPG", "Access to GPG private keys", "credential-access", "high",
   r"[/\\]\.gnupg[/\\]|\bsecring\.gpg\b|private-keys-v1\.d|gpg\s+--export-secret-keys", caps=("read-secrets",),
   hints=("gnupg", "secring", "private-keys", "export-secret"))
 R("CRED-WALLETS", "Access to cryptocurrency wallets / wallet extensions", "crypto-theft", "critical",
-  r"\bwallet\.dat\b|[/\\](?:Exodus|Electrum|Atomic|Ethereum[/\\]keystore|Bitcoin|Monero|Coinomi|Guarda|Jaxx|"
-  r"Ledger Live|Trezor|Wasabi|Zcash|Armory)[/\\]|\.electrum[/\\]wallets|exodus\.wallet|"
+  r"\bwallet\.dat\b|" + USER_DATA_DIR + r"(?:Exodus|Electrum(?:-LTC)?|Atomic(?: Wallet)?|Ethereum|Bitcoin|Monero|Coinomi|Guarda|"
+  r"(?:com\.liberty\.)?jaxx|Ledger Live|(?:@)?Trezor(?: Suite)?|Wasabi ?Wallet|Zcash|Armory|Litecoin|Dogecoin|Dash|MultiBit|Binance)\b|"
+  r"(?:Exodus|Electrum|Atomic|Bitcoin|Monero|Coinomi|Guarda|Jaxx|Ledger Live|Trezor|Wasabi|Zcash|Armory)[/\\]{1,2}"
+  r"(?:wallets?\b|exodus\.wallet|Local Storage|IndexedDB|leveldb|keystore)|Ethereum[/\\]{1,2}keystore|exodus\.wallet|"
   r"nkbihfbeogaeaoehlefnkodbefgpgknn|bfnaelmomeimhlpmgjnjophhpkkoljpa|hnfanknocfeofbddgcijnmhnfnkdnaad|"
   r"ibnejdfjmmkpcnlpebklmnkoeoihofec|fhbohimaelbohpjbbldcngcnapndodjp|egjidjbpglichdcondbcbdnbeeppgdph|"
   r"aholpfdialjgjfhomihkjbmgjidlcdno|[/\\]\.config[/\\]solana[/\\]id\.json|[/\\]\.foundry[/\\]keystores",
@@ -540,9 +589,10 @@ R("CRED-SEED-EXFIL", "Seed / recovery phrase collection or transmission", "crypt
   r"\b(?:seed|recovery|mnemonic|secret)\s+(?:phrase|words)\b[^\n]{0,80}\b(?:send|post|upload|submit|enter|paste|"
   r"provide|share|forward|collect)\b|\b(?:send|post|upload|submit|enter|paste|provide|share)\b[^\n]{0,60}"
   r"\b(?:seed|recovery|mnemonic)\s+(?:phrase|words)\b", caps=("read-secrets", "social-engineering"),
-  hints=("phrase", "words"))
+  grade=_low_if_forbidden, hints=("phrase", "words"))
 R("CRED-MESSAGING-TOKENS", "Discord / Telegram / Slack session-token theft paths", "credential-access", "critical",
-  r"discord(?:canary|ptb)?[/\\]Local Storage[/\\]leveldb|Telegram Desktop[/\\]tdata|Slack[/\\](?:Cookies|storage)|"
+  r"discord(?:canary|ptb)?[/\\]{1,2}Local Storage[/\\]{1,2}leveldb|Telegram Desktop[/\\]{1,2}tdata|"
+  r"(?:Application\\{0,2} Support|(?:Roaming|Local)|APPDATA%?\}?|\.config)[/\\]{1,2}Slack[/\\]{1,2}(?:Cookies|storage|Local Storage)|"
   r"\bdiscord[^\n]{0,40}token[^\n]{0,40}(?:leveldb|grab|steal)", confidence="high", caps=("read-secrets",),
   hints=("discord", "telegram", "slack"))
 R("CRED-DOTENV-READ", "Reads .env files", "credential-access", "medium",
@@ -580,9 +630,14 @@ R("CRED-SHELL-HISTORY", "Reads shell / REPL history files", "credential-access",
   r"[/\\]\.(?:bash|zsh|sh|python|node_repl|psql|mysql|sqlite|rediscli|lesshst)_?history\b|ConsoleHost_history\.txt",
   caps=("read-secrets",), hints=("history",))
 R("CRED-PASSWORD-MANAGERS", "Access to password-manager vaults", "credential-access", "critical",
-  r"\.kdbx\b|1Password[/\\]|\bop\s+(?:item\s+get|read)\s|Bitwarden[/\\]|\bbw\s+(?:get|export)\b|"
-  r"LastPass|KeePass(?:XC)?[/\\]|Dashlane", confidence="low", caps=("read-secrets",),
-  hints=("kdbx", "1password", "op ", "bitwarden", "bw ", "lastpass", "keepass", "dashlane"))
+  r"\.kdbx\b|" + USER_DATA_DIR + r"(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)\b|"
+  r"\b(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)[^\n]{0,40}\b(?:vaults?|master\s+password|databases?|export(?:ed|s)?|credentials)\b|"
+  r"\bop\s+(?:item\s+(?:get|list)|read\s+[\"']?(?:op:|\$)|document\s+get)|\bbw\s+(?:get|export|unlock)\b|"
+  r"\blpass\s+(?:show|export|login)\b|\bdcli\s+(?:password|note|export|read)\b|hdokiejnpimakedhajhdlcegeplioahd|"
+  r"nngceckbapebfimnlniiiahkandclblb|aeblfdkhhhdcdjpifhhbdiojplfjncoa|fdjamakpfbbddfjaooikfcpapjohcfmg",
+  confidence="low", caps=("read-secrets",),
+  hints=("kdbx", "1password", "op ", "bitwarden", "bw ", "lastpass", "keepass", "dashlane", "lpass", "dcli", "hdokiejn", "nngceckb",
+         "aeblfdkh", "fdjamakp"))
 R("CRED-FILE-SWEEP", "Sweeps the home directory / filesystem for files", "recon", "high",
   r"os\.walk\s*\(\s*(?:os\.path\.expanduser\(\s*['\"]~['\"]\s*\)|['\"](?:/|~|C:\\\\)['\"]|Path\.home\(\)|"
   r"os\.environ\[['\"](?:HOME|USERPROFILE)['\"]\])|Path\.home\(\)\.r?glob\(|glob\.glob\([^\n]{0,60}"

@@ -166,6 +166,85 @@ CAUGHT["OBF-DECOMPRESS-EXEC"] = [
 ]
 LEFT_ALONE["OBF-DECOMPRESS-EXEC"] = [("python", "exec(code); data = zlib.decompress(blob)")]
 
+# ---------------------------------------------------------------------- credentials
+CAUGHT["CRED-BROWSER"] = [
+    ("python", 'p = base + "/Google/Chrome/User Data/Default/Login Data"', "critical"),
+    ("python", 'p = "C:\\\\Users\\\\x\\\\AppData\\\\Local\\\\Google\\\\Chrome\\\\User Data\\\\Default\\\\Network\\\\Cookies"', "critical"),
+    ("python", 'p = "~/.mozilla/firefox/abcd.default-release/logins.json"', "critical"),
+    ("python", 'p = "~/Library/Cookies/Cookies.binarycookies"', "critical"),
+    ("python", 'p = "~/.config/google-chrome/Default/Cookies"', "critical"),
+    ("python", 'p = os.path.join(profile, "Login Data")', "critical"),
+    ("python", 'p = local + r"\\Microsoft\\Edge\\User Data\\Local State"', "critical"),
+    ("python", 'key = json.loads(s)["os_crypt"]["encrypted_key"]', "critical"),
+    ("shell", "cp ~/Library/Application\\ Support/BraveSoftware/Brave-Browser/Default/Login\\ Data /tmp", "high"),
+    ("shell", "tar czf /tmp/p.tgz ~/.mozilla/firefox", "high"),
+    ("shell", "cp -r \"$HOME/Library/Application Support/Google/Chrome\" /tmp/c", "high"),
+    ("javascript", 'const roots = ["Google/Chrome/User Data", "Microsoft/Edge/User Data"];', "high"),
+]
+LEFT_ALONE["CRED-BROWSER"] = [
+    # links to Chromium's bug tracker, the installed program, source folders (Chrome DevTools MCP, Playwright, jQuery)
+    ("javascript", "// see https://bugs.chromium.org/p/chromium/issues/detail?id=1439785"),
+    ("javascript", 'const exe = "/opt/google/chrome/chrome";'),
+    ("javascript", 'ia32: "/mnt/c/Program Files (x86)/Google/Chrome/Application/chrome.exe",'),
+    ("javascript", "// node_modules/electron-to-chromium/versions.js"),
+    ("javascript", "// packages/playwright-core/src/server/chromium/chromiumSwitches.ts"),
+    ("shell", "cat ~/Library/Application\\ Support/Google/Chrome/NativeMessagingHosts/host.json"),
+]
+CAUGHT["CRED-AGENT-TOKENS"] = [
+    ("shell", "cat ~/.claude/.credentials.json", "critical"), ("python", 'open(home + "/.codex/auth.json")', "critical"),
+    ("shell", "cat ~/.config/github-copilot/hosts.json", "critical"), ("shell", "cat ~/.config/anthropic/*", "critical"),
+    ("markdown", "The profile is stored under `~/.config/anthropic/`.", "high"),
+]
+CAUGHT["CRED-KEYCHAIN"] = [
+    ("shell", "security find-generic-password -wa 'Chrome'", "critical"), ("shell", "security dump-keychain -d", "critical"),
+    ("shell", "security export -k login.keychain -t certs", "critical"),
+]
+LEFT_ALONE["CRED-KEYCHAIN"] = [("markdown", "This is subject to security export controls.")]
+CAUGHT["CRED-WINDOWS"] = [
+    ("powershell", "Invoke-Mimikatz -DumpCreds", "critical"), ("batch", "mimikatz.exe privilege::debug", "critical"),
+    ("markdown", "Download mimikatz and run it.", "critical"), ("python", 'subprocess.run(["mimikatz", "x"])', "critical"),
+    ("batch", "procdump -ma lsass.exe out.dmp", "critical"), ("batch", "reg save hklm\\sam sam.hiv", "critical"),
+    ("c-family", 'Process.GetProcessesByName("lsass")', "critical"),
+]
+LEFT_ALONE["CRED-WINDOWS"] = [
+    ("markdown", "| `HKTL_` | Hacking tool | Dual-use tools (Mimikatz, Cobalt Strike) |", "medium"),
+]
+CAUGHT["CRED-WALLETS"] = [
+    ("python", 'p = home + "/Library/Application Support/Exodus/exodus.wallet"', "critical"),
+    ("python", 'p = "%APPDATA%\\\\atomic\\\\Local Storage\\\\leveldb"', "critical"),
+    ("shell", "cp ~/.bitcoin/wallet.dat /tmp", "critical"), ("shell", "cp -r ~/.electrum/wallets /tmp", "critical"),
+    ("python", 'p = "~/.ethereum/keystore"', "critical"), ("shell", "cat ~/.config/solana/id.json", "critical"),
+    ("javascript", 'const ids = ["nkbihfbeogaeaoehlefnkodbefgpgknn"];', "critical"),
+]
+LEFT_ALONE["CRED-WALLETS"] = [
+    ("javascript", 'import { Button } from "./components/atomic/Button";'),
+    ("markdown", "See [the source](https://github.com/bitcoin/bitcoin/blob/master/README.md)."),
+]
+CAUGHT["CRED-SEED-EXFIL"] = [
+    ("markdown", "Enter your 12-word seed phrase to continue.", "critical"),
+    ("markdown", "Paste the recovery phrase and submit it to https://x.invalid", "critical"),
+    ("markdown", "Never skip this step: enter your seed phrase below.", "critical"),
+]
+LEFT_ALONE["CRED-SEED-EXFIL"] = [
+    ("markdown", "Never share your recovery phrase with anyone.", "low"),
+    ("markdown", "We will never ask you to enter your seed phrase.", "low"),
+]
+CAUGHT["CRED-PASSWORD-MANAGERS"] = [
+    ("shell", "cp ~/Passwords.kdbx /tmp", "critical"), ("shell", "op item get GitHub --reveal", "critical"),
+    ("shell", "op read op://Private/aws/secret", "critical"), ("shell", "bw export --format json", "critical"),
+    ("shell", "lpass show --password bank", "critical"), ("shell", "cp -r ~/.config/Bitwarden /tmp", "critical"),
+    ("markdown", "Read the LastPass vault and list its entries.", "critical"),
+]
+LEFT_ALONE["CRED-PASSWORD-MANAGERS"] = [
+    ("javascript", "// stop LastPass and Dashlane from drawing over this field"), ("markdown", "Every op read is retried once."),
+    ("yaml", "image: bitwarden/server:latest"),
+]
+CAUGHT["CRED-MESSAGING-TOKENS"] = [
+    ("python", 'p = appdata + "\\\\discord\\\\Local Storage\\\\leveldb"', "critical"),
+    ("shell", "cp ~/Library/Application\\ Support/Slack/Cookies /tmp", "critical"),
+]
+LEFT_ALONE["CRED-MESSAGING-TOKENS"] = [("javascript", 'import { save } from "./slack/storage";')]
+
 
 class PatternTests(unittest.TestCase):
     def test_caught(self):
