@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List
 
 from .correlate import CAP_LABELS
-from .model import Finding, ScanResult, sev_rank
+from .model import Finding, ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO
 from .sanitize import code_span, fence, md_text, visible
 
@@ -76,6 +76,9 @@ def render(res: ScanResult) -> str:
                                                          s.get("high", 0), s.get("medium", 0), s.get("low", 0),
                                                          s.get("info", 0)),
           "", "**%s**" % md_text(res.verdict_detail), ""]
+    note = hidden_note(res)
+    if note:
+        L += [note, ""]
     top = [f for f in res.findings if sev_rank(f.severity) >= sev_rank("high")][:10]
     if top:
         L.append("Top issues:")

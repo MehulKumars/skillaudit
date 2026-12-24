@@ -60,7 +60,8 @@ def to_sarif(res: ScanResult) -> str:
                                 "informationUri": "https://example.invalid/skillaudit",
                                 "rules": list(rules_meta.values())}},
             "results": results,
-            "properties": {"verdict": res.verdict, "riskScore": res.risk_score, "unit": res.unit_name},
+            "properties": {"verdict": res.verdict, "riskScore": res.risk_score, "unit": res.unit_name,
+                           "hiddenFindings": res.stats.get("hidden_findings", 0)},
         }],
     }
     return json.dumps(sarif, indent=2, ensure_ascii=False)

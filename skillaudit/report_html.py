@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List
 
 from .correlate import CAP_LABELS
-from .model import ScanResult, sev_rank
+from .model import ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO
 from .sanitize import h, visible
 
@@ -83,6 +83,9 @@ def render(res: ScanResult) -> str:
         P.append("<div class='card'><div class='n' style='color:var(--%s)'>%d</div><div class='muted'>%s</div></div>"
                  % (sev, s.get(sev, 0), sev))
     P.append("<div class='card'><div class='n'>%d</div><div class='muted'>files</div></div></div>" % res.coverage.get("files", 0))
+    note = hidden_note(res)
+    if note:
+        P.append("<p class='muted'>%s</p>" % h(note))
     P.append("<div class='panel warn'><strong>Untrusted content.</strong> Snippets and sources below are copied from the "
              "scanned skill and may contain text crafted to mislead reviewers or AI models. Invisible characters are "
              "shown as markers like <code>[U+202E RLO]</code>.</div>")

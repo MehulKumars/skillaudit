@@ -161,3 +161,12 @@ class ScanResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+def hidden_note(res: ScanResult) -> str:
+    """One sentence saying that --min-severity left findings out of this report, or ''."""
+    n = res.stats.get("hidden_findings", 0)
+    if not n:
+        return ""
+    return ("%d finding(s) below '%s' are hidden by --min-severity. The verdict, score and severity counts still "
+            "include them." % (n, res.stats.get("min_severity", "")))

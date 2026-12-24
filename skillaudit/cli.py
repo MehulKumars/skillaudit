@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from . import TOOL_NAME, __version__
-from .model import ScanResult, sev_rank
+from .model import ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO, all_rules, load_custom_rules
 from .scanner import ScanOptions, Scanner, discover_units
 
@@ -170,6 +170,16 @@ def write_reports(res: ScanResult, outdir: str, formats: List[str]) -> List[str]
     return written
 
 
+def hide_below(res: ScanResult, min_severity: str) -> None:
+    """--min-severity: drop lower findings from the report, and record how many were dropped.
+
+    Verdict, score and severity counts keep describing everything that was found."""
+    kept = [f for f in res.findings if sev_rank(f.severity) >= sev_rank(min_severity)]
+    res.stats["min_severity"] = min_severity
+    res.stats["hidden_findings"] = len(res.findings) - len(kept)
+    res.findings = kept
+
+
 def print_summary(res: ScanResult, color: bool, quiet: bool) -> None:
     s = res.stats.get("by_severity", {})
     print("")
@@ -180,6 +190,9 @@ def print_summary(res: ScanResult, color: bool, quiet: bool) -> None:
     if quiet:
         return
     print("  " + res.verdict_detail)
+    note = hidden_note(res)
+    if note:
+        print("  " + note)
     shown = [f for f in res.findings if sev_rank(f.severity) >= sev_rank("medium")][:15]
     for f in shown:
         loc = (f.path or "(package)") + (":%d" % f.line if f.line else "")
@@ -259,6 +272,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("%s %s - offline static skill audit (%d rules). Scanning %d unit(s)..." % (
             TOOL_NAME, __version__, len(scanner.rules), len(units)))
     results: List[ScanResult] = []
+    worst = -1
     used = set()
     for name, root, exclude in units:
         try:
@@ -266,8 +280,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         except Exception as exc:  # never die on one hostile unit
             print("error scanning %s: %s: %s" % (name, type(exc).__name__, exc), file=sys.stderr)
             continue
-        if args.min_severity != "info":
-            res.findings = [f for f in res.findings if sev_rank(f.severity) >= sev_rank(args.min_severity)]
+        worst = max([worst] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
+        hide_below(res, args.min_severity)
         folder = _safe(name)
         while folder in used:
             folder += "_"
@@ -297,5 +311,4 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
     if args.fail_on == "none":
         return 0
-    worst = max((sev_rank(f.severity) for r in results for f in r.findings), default=-1)
     return 1 if worst >= sev_rank(args.fail_on) else 0
