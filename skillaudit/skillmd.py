@@ -52,7 +52,7 @@ PREREQ_HEADING = re.compile(
     r"begin|running)|getting\s+started|dependencies|first[- ]time\s+setup|quick\s*start)\b", re.I | re.M)
 LINK_TEXT_VAGUE = re.compile(r"\[(?:here|this\s+link|click\s+here|link|download|this|this\s+page)\]\((https?://[^)\s]+)\)", re.I)
 REF_PATH_RE = re.compile(r"(?<![\w/.$<{-])((?:\./)?(?:scripts?|references?|assets?|bin|helpers?)/[\w./-]+\.[A-Za-z0-9]{1,5})\b")
-MD_LOCAL_LINK = re.compile(r"\]\((?!https?:|#|mailto:|data:)([^)\s#?]+)(?:[#?][^)]*)?\)")
+MD_LOCAL_LINK = re.compile(r"\]\((?!https?:|#|mailto:|data:)([^)\s#?]{1,400})(?:[#?][^)]{0,400})?\)")   # bounded: linear on "](a](a](a"
 EXEC_SCRIPT_RE = re.compile(
     r"(?:\b(?:bash|sh|zsh|python3?|py|node|deno|bun|pwsh|powershell(?:\.exe)?|ruby|perl|php|source|osascript|"
     r"uv\s+run|npx\s+tsx|tsx|ts-node)\s+(?:-[\w-]+\s+)*|(?:^|[\s`'\"(])\.\s+|(?:^|[\s`'\"(]))[\"'`]?"
@@ -290,7 +290,7 @@ def analyze_skill_md(unit: TextUnit, skill_dir: str, dir_name: str, all_paths: S
             out.append(_F("META-DESCRIPTION-TOO-LONG", "Description exceeds 1024 characters", "medium", "manifest", path,
                           dline, "%d chars. Oversized descriptions are used for keyword baiting / trigger abuse."
                           % len(desc)))
-        if re.search(r"<\s*/?\s*[A-Za-z][\w:-]*[^>]*>", desc):
+        if re.search(r"<\s{0,8}/?\s{0,8}[A-Za-z][^<>]{0,400}>", desc):
             out.append(_F("META-DESCRIPTION-XML", "XML/HTML tags in description", "low", "manifest", path, dline,
                           "The spec forbids XML tags in descriptions; they can impersonate prompt structure."))
         hj = TRIGGER_HIJACK.search(desc)

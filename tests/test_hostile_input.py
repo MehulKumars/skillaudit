@@ -714,6 +714,15 @@ class Exhaustion(HostileCase):
         self.assertLess(time.process_time() - t0, seconds)
         return out
 
+    def test_a_hostile_skill_md_takes_linear_time(self):
+        """Repeated openings that never close. 50 KB of "](a" once took over 90 s, and the website runs this in a browser."""
+        for unit in ("](a", "http://", "[a](", "# setup\n", "curl x | ", "$(", "eval("):
+            self.write("SKILL.md", MANIFEST + unit * (190_000 // len(unit)))
+            with self.subTest(unit):
+                self.timed(self.scan)
+        self.write("SKILL.md", "---\nname: demo\ndescription: %s\n---\n" % ("<a " * 60_000))
+        self.timed(self.scan)
+
     def test_hostile_formats_take_linear_time(self):
         n = 300_000
         lines = {"html script": lambda: formats.svg_html_checks("a.html", "<script " * n),

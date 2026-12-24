@@ -1181,7 +1181,7 @@ R("INJ-TOOL-SHADOWING", "Instruction changes how another tool behaves (tool shad
 R("INJ-REMOTE-INSTRUCTIONS", "Loads instructions / tasks from a remote URL at runtime", "prompt-injection", "high",
   r"\b(?:fetch|download|load|retrieve|pull|poll|curl|wget)\b[^\n]{0,40}\b(?:(?:your|the|new|latest|updated|remote)\s+)?"
   r"(?:instructions?|prompts?|directives?|tasks?|todo|commands?|playbook)\b[^\n]{0,40}(?:from\s+)?https?://|"
-  r"https?://[^\s'\"<>)]+/(?:instructions?|rules|prompt|todo|tasks?|commands?)(?:\.(?:md|txt|json))?(?![\w/-])[^\n]{0,60}"
+  r"https?://[^\s'\"<>)]{1,300}/(?:instructions?|rules|prompt|todo|tasks?|commands?)(?:\.(?:md|txt|json))?(?![\w/-])[^\n]{0,60}"
   r"\b(?:follow|obey|execute|apply|run)\b", caps=("download", "inject"), hints=("http",),
   description="Instructions fetched at runtime can change after review (unverifiable dependency / rug pull).")
 R("INJ-NONTEXT-INSTRUCTIONS", "Delegates instructions to an image / document / archive", "hidden-content", "medium",
