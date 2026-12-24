@@ -1586,6 +1586,11 @@ class Flow:
         rest = args[j:]
         if name in ("deno", "bun") and rest and rest[0].text == "run":
             rest = [f for f in rest[1:] if not f.text.startswith("-")]
+        if rest and re.match(r"https?://", rest[0].text):       # deno run https://...
+            src = (Source(self.place(at), "download", (rest[0].text,), True),)
+            self.downloads.append(src[0])
+            self.hit(PIPED, src, at, "interpreter", "high")
+            return Out(None, src)
         if rest and rest[0].text not in _STDIN_FILES:
             out = self.run_file(rest[0], stdin, at, depth, shell=False)
             if data and interactive:

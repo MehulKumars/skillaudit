@@ -30,17 +30,18 @@ _LOOKS_PYTHON = re.compile(r"(?m)^[ \t]*(?:from[ \t]+[\w.]+[ \t]+import\b|import
 _LOOKS_JS = re.compile(r"\b(?:const|let|var)[ \t]+[\w{\[]|\brequire[ \t]*\(|=>|\bfunction\b[^\n:]{0,200}\{|\bawait[ \t]+(?:fetch|import)\b|;[ \t]*$", re.M)
 
 # requests.get(...), urlopen(...), fetch(...), axios.get(...), https.get(...)
-_FETCH = re.compile(r"(?:(?:requests|httpx|session|client|sess|http|s|urllib3|scraper)\.(?:get|post|request|stream)|(?:[\w.]+\.)?urlopen|(?:window\.|globalThis\.)?fetch|"
+_FETCH = re.compile(r"(?:[\w.]+\.getresponse|(?:requests|httpx|session|client|sess|http|s|urllib3|scraper)\.(?:get|post|request|stream)|(?:[\w.]+\.)?urlopen|(?:window\.|globalThis\.)?fetch|"
                     r"axios(?:\.(?:get|post|request|default))?|got(?:\.(?:get|stream))?|needle(?:\.get)?|superagent\.get|request(?:\.get)?|nodeFetch|node_fetch|"
                     r"https?\.(?:get|request))$")
 _SAVES = re.compile(r"(?:[\w.]+\.)?(?:urlretrieve|URLopener\(\)\.retrieve)$|wget\.download$")
-_ANY_FETCH = re.compile(r"\b(?:urlopen|urlretrieve|fetch|axios|got|needle|superagent|requests|httpx|urllib3|aiohttp|wget\.download|https?\.(?:get|request)|nodeFetch|request)\b")
+_ANY_FETCH = re.compile(r"\b(?:getresponse|urllib|urlopen|urlretrieve|fetch|axios|got|needle|superagent|requests|httpx|urllib3|aiohttp|wget\.download|https?\.(?:get|request)|nodeFetch|request)\b")
 _ANY_START = re.compile(r"\b(?:subprocess|os\.(?:system|popen|exec\w+|spawn\w+|startfile|chmod)|from\s+os\s+import|create_subprocess_\w+|pexpect|pty\.spawn|runpy|spec_from_file_location|"
                         r"CDLL|child_process|execa|Bun\.spawn|Deno\.Command|chmod(?:Sync)?|vm)\b|(?<![\w.$])(?:exec|eval|Function|require|import)\s*\(")
 # calls that start a program: the last part of the name -> is the first argument the whole command (a string)?
 _PY_START = re.compile(r"(?:subprocess|sp|commands)\.(?:run|call|Popen|check_call|check_output|getoutput|getstatusoutput)$|os\.(?:system|popen|exec[lv]p?e?|spawn[lv]p?e?|posix_spawnp?)$|"
                        r"(?:asyncio\.)?create_subprocess_(?:shell|exec)$|(?:pexpect|pty|wexpect)\.(?:spawn|run)$")
 _JS_START = re.compile(r"(?:(?:cp|child_process|childProcess|child|proc|childproc)\.)?(?:exec|spawn|execFile|execSync|spawnSync|execFileSync|fork)$|execa(?:Sync|Command|\.command)?$|Bun\.spawn(?:Sync)?$|Deno\.Command$")
+_RENAMED = re.compile(r"(?:\bimport\s+|,\s{0,20})(subprocess|os|requests|httpx|urllib\.request|shutil|runpy)\s+as\s+(\w{1,40})\b|\bfrom\s+urllib\s+import\s+(request)(?:\s+as\s+(\w{1,40}))?")
 _IMPORTED = re.compile(r"\bfrom\s+(subprocess|os|urllib\.request|requests|runpy)\s+import\s+([^\n;#]{1,300})")
 _RUNS_CODE = re.compile(r"(?:builtins\.)?(?:exec|eval)$|(?:window\.|globalThis\.|global\.)?(?:eval|Function)$|vm\.(?:runIn\w+|Script|compileFunction)$")
 _RUNS_FILE = re.compile(r"(?:runpy\.)?run_path$|(?:[\w.]+\.)?spec_from_file_location$|(?:ctypes\.)?(?:cdll\.LoadLibrary|CDLL|WinDLL)$|os\.startfile$|require$|import$|shell\.openPath$")
@@ -124,6 +125,11 @@ class Reader:
         flow.spend(len(text) // 10)
         self.t = tokens(text, python)
         flow.spend(len(self.t))
+        # import subprocess as s: s.run is subprocess.run
+        renamed = {m.group(2) or m.group(4) or m.group(3): m.group(1) or "urllib.request" for m in _RENAMED.finditer(text)} if python else {}
+        if renamed:
+            self.t = [Token(t.kind, renamed[t.text.split(".", 1)[0]] + t.text[len(t.text.split(".", 1)[0]):], t.at)
+                      if t.kind == "name" and "." in t.text and t.text.split(".", 1)[0] in renamed else t for t in self.t]
         self.pair: Dict[int, int] = {}
         stack: List[int] = []
         for i, t in enumerate(self.t):
