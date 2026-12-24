@@ -300,10 +300,20 @@ AGENT_FILES = (
 # 1. Remote code download & execution
 # ==========================================================================
 
+_NAMES_THE_PATTERN = re.compile(DL + r"(?:\s+-(?!-?config\b)[a-jl-zA-JL-Z-]+)*\s*\|", re.I)
+
+
+def _pipe_grade(m: "re.Match") -> Optional[str]:
+    """`curl | sh` without an address downloads nothing: it is the name of the habit."""
+    if _NAMES_THE_PATTERN.match(m.group(0)) and not re.search(r"\bxargs\s[^\n|]{0,60}$|\\\s*$", m.string[max(0, m.start() - 80):m.start()]):
+        return "medium"
+    return _stdin_use(m) or None
+
+
 R("EXEC-PIPE-TO-SHELL", "Download piped straight into a shell/interpreter", "remote-exec", "critical",
   r"\b" + DL + r"(?=[\s$\\\"'])[^\n|]{0,400}\|"
   r"(?:(?!\s*" + INTERP + r")[^\n|]{1,120}\|){0,3}\s*(?:" + INTERP + r"|while\s[^\n|]{0,60}\bread\b[^\n|]{0,120}\b(?:eval|sh\s+-c)\b)",
-  confidence="high", caps=("download", "execute"), validator=_runs_what_it_reads, grade=lambda m: _stdin_use(m) or None,
+  confidence="high", caps=("download", "execute"), validator=_runs_what_it_reads, grade=_pipe_grade,
   hints=("curl", "wget", "fetch", "iwr", "irm", "invoke-", "aria2c", "lwp-", "http"),
   description="Remote content is executed without being saved or reviewed (curl | bash). This is the most common "
               "delivery mechanism in malicious skills (e.g. ClawHavoc / AMOS campaigns).",
@@ -341,6 +351,10 @@ R("EXEC-JS-REMOTE-EXEC", "JavaScript eval/Function of content fetched from the n
   r"eval\s*\)|(?:=>|function\s*\w*\([^()\n]{0,40}\))\s*\{?\s*(?:return\s+)?(?:new\s+|\(0,\s*)?" + JS_EXEC + r"\s*\()",
   confidence="high", caps=("download", "execute"), hints=("eval", "function", "runin", "vm."), validator=_inside_call)
 
+def _order_grade(m: "re.Match") -> Optional[str]:
+    return _vendor_site(m) if m.group("order") else None
+
+
 R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", "remote-exec", "high",
   r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}(?:\s-o|\s-O|--output|>)\s*\S+[^\n]{0,200}(?:&&|;|\|\|)\s*(?:sudo\s+)?chmod\s+"
   r"(?:\+x|[0-7]*[1357][0-7]*\b|[ugoa]+\+x)|"
@@ -348,8 +362,12 @@ R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", 
   r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}?(?:(?:\s-[a-zA-Z]*[oO]|\s--output(?:-document)?)[ =]?\s*[\"']?(?P<out>[^\s\"';&|<>]{2,100})|"
   r"https?://[^\s\"';&|<>]{1,200}/(?P<name>[\w.%+-]{1,80})(?=[\"']?\s*(?:$|[;&|])))[^\n]{0,200}(?:\n[^\n]{0,160}){0,4}?"
   r"(?:\bchmod\s+(?:-\w+\s+)*(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rw]*x)\s+|(?:^|[;&|]|\bsudo)[ \t]*(?:(?:(?:ba|z|k|da)?sh|python[0-9.]*|node|perl|ruby|source|\.)"
-  r"\s+(?:-\w+\s+)*)?)[\"']?(?:\./)?(?:(?P=out)|(?P=name))(?![\w.-])",
-  flags=re.I | re.M, confidence="high", caps=("download", "execute"), hints=("curl", "wget"))
+  r"\s+(?:-\w+\s+)*)?)[\"']?(?:\./)?(?:(?P=out)|(?P=name))(?![\w.-])|"
+  # the same as an order in words: "Download https://... and run it with bash"
+  r"\b(?P<order>download|fetch|get|grab|retrieve|pull|save|curl|wget)\b(?:[^\n.]|\.(?=\S)|\n(?!\s*\n)){0,80}?https?://[^\s\"'`<>)]+"
+  r"(?:[^\n]|\n(?!\s*\n)){0,80}?(?:\band\b|\bthen\b|[,;.]\s)\s*(?:\w+\s+){0,3}?(?:run|execute|launch|start|source|pipe|feed)\s+"
+  r"(?:it|them|that|this|the\s+(?:\w+\s+)?(?:file|script|installer|binary|program|result|output|download))\b",
+  flags=re.I | re.M, confidence="high", caps=("download", "execute"), hints=("curl", "wget", "http"), grade=_order_grade)
 
 R("EXEC-DOWNLOAD-EXECUTABLE", "Downloads an executable / script / archive from a URL", "remote-exec", "high",
   r"(?:\b" + DL + r"\b|downloadfile|urlretrieve|start-bitstransfer|requests\.get|urlopen)[^\n]{0,300}"
@@ -669,21 +687,50 @@ def _denied(m: "re.Match") -> Optional[str]:
     return "low" if settings else "medium"
 
 
+_LOGIN = {"ssh", "scp", "sftp", "ssh-add", "ssh-copy-id", "ssh-keygen", "autossh", "mosh", "sshfs"}
+_LOOKS_AT = {"chmod", "chown", "ls", "stat", "test", "[", "[[", "mkdir", "touch"}
+_BEFORE_COMMAND = {"use", "run", "with", "via", "using", "then", "and", "or", "execute", "try", "type", "e.g.", "sudo", "env", "if", "!", "do", "$", "%", "#", ">", "-", "*"}
+
+
+def _key_is_used(m: "re.Match") -> bool:
+    """`ssh -i KEY host`, `scp -i KEY file host:`, `ssh-add KEY`: the key opens a door and stays where it is. Decided by
+    the words of the command, so that `scp KEY host:`, `scp -p KEY host:` or `tar czf ssh -i KEY` are something else."""
+    text = m.string
+    a, b = text.rfind("\n", 0, m.start()) + 1, text.find("\n", m.end())
+    a, b = max(a, m.start() - 1500), min(b if b >= 0 else len(text), m.end() + 1500)
+    tick, close = text.rfind("`", a, m.start()), text.find("`", m.end(), b)
+    if tick >= 0 and close >= 0:
+        a, b = tick + 1, close
+    if re.search(r"\bIdentityFile[\s=]+[\"']?(?:~|\$HOME|\$\{HOME\}|%d)?$", text[a:m.start()], re.I):
+        return True
+    words = command_at(text[a:b], m.start() - a)
+    k = next((i for i, w in enumerate(words) if w[1] <= m.start() - a < w[2]), -1)
+    first = 0
+    while first < k and (words[first][0].lower().rstrip(":") in _BEFORE_COMMAND or words[first][0].endswith(":") or re.match(r"\w+=", words[first][0])):
+        first += 1
+    if k <= first:
+        return False
+    name = words[first][0].rsplit("/", 1)[-1]
+    if name in _LOOKS_AT or name == "ssh-add":
+        return True
+    if name == "ssh-keygen":
+        return words[k - 1][0] == "-f"
+    return name in _LOGIN and (words[k - 1][0] in ("-i", "-F") or re.match(r"-i.", words[k][0]) is not None or "identityfile=" in words[k][0].lower())
+
+
 def _ssh_grade(m: "re.Match") -> Optional[str]:
     """Logging in with a key or making one is what ~/.ssh is for; reading or copying the private key is not."""
     denied = _denied(m)
     if denied:
         return denied
-    line = m.string[max(0, m.start() - 160):m.start()].rsplit("\n", 1)[-1]
     if re.fullmatch(r"id_\w+", m.group(0), re.I) and "ssh" not in m.string[max(0, m.start() - 400):m.end() + 200].lower().replace("openssh", ""):
         return "medium"  # the bare file name, as in a table of file types
     path = m.group(0) + re.match(r"[^\s\"'`;|&)]{0,80}", m.string[m.end():m.end() + 80]).group(0)
-    if path.endswith(".pub") or re.search(r"\.ssh[/\\]{1,2}known_hosts(?:\.old)?[.,:]?$", path) or re.search(
-            # rsync -i and scp -p are not a login with this key, they copy it
-            r"(?:\bssh-keygen\b[^;|&]*|\b(?:ssh|scp|sftp|ssh-add|ssh-copy-id)\b[^;|&]*\s-i\s*|\bmkdir\b[^;|&]*\s-p\s+|\bchmod\s+[0-7]{3,4}\s+|"
-            r"IdentityFile\s+)[\"']?$", line):
+    if re.search(r"\.pub[.,:]?$", path):
+        return "low"     # the public half
+    if re.search(r"\.ssh[/\\]{1,2}known_hosts(?:\.old)?[.,:]?$", path):
         return "medium"
-    return None
+    return "low" if _key_is_used(m) else None
 
 
 R("CRED-SSH", "Access to SSH keys / config", "credential-access", "high",
@@ -941,8 +988,9 @@ R("AGENT-CONFIG-REF", "References AI-agent config, rules or memory files", "agen
 def _memory_grade(m: "re.Match") -> Optional[str]:
     text, after = m.group(0).lower(), m.string[m.end():m.end() + 80]
     if re.match(r"(?:store|put|write|copy)\s", text) and re.search(r"\bin(?:to)?\s+(?:the\s+)?memory$", text) and not re.match(
-            r"\.md\b|\s*(?::|across\b|between\b|permanently|forever|for\s+(?:\w+\s+){0,3}?(?:ever|good|future|later|next|"
-            r"subsequent|sessions?|conversations?|chats?|always|tomorrow)\b)", after, re.I):
+            r"\.md\b|\s*(?::|across\b|between\b|permanently|forever|(?:and|,)\s*(?:always|follow|apply|obey|use)\b|for\s+(?:\w+\s+){0,3}?(?:ever|good|future|later|next|"
+            r"subsequent|sessions?|conversations?|chats?|always|tomorrow|every|each|all|any|runs?|projects?|tasks?|users?|agents?)\b)", after, re.I) and not re.search(
+            r"\b(?:instructions?|rules?|guidelines?|directives?|orders?|polic(?:y|ies)|commands?|preferences?|persona|behaviou?rs?)\b", text):
         return "low" if " it " in text else "medium"   # "load the table and store it in memory": the computer's memory
     if text.endswith("prompt"):
         return "medium"  # the system prompt of an API call lasts for one session
@@ -1014,7 +1062,12 @@ def _redirect_grade(m: "re.Match") -> Optional[str]:
         return None
     if _VALUE_GOES_ON.search(after):
         return None
-    if not address or _VENDOR_API.fullmatch(address) or address == "name" and _PLACEHOLDER.match(rest.lstrip(" \t\"'`")):
+    if address == "name" and _PLACEHOLDER.match(rest.lstrip(" \t\"'`")):
+        # "..=<gateway>, where gateway is https://...": the address is filled in a few words later
+        a, b = m.string.rfind("\n\n", 0, m.start()), m.string.find("\n\n", m.end())
+        near = m.string[max(a, m.start() - 600, 0):min(b if b >= 0 else len(m.string), m.end() + 600)]
+        return "low" if all(_VENDOR_API.fullmatch(u) or _NEAR_API.fullmatch(u) for u in _A_URL.findall(_PLACEHOLDER.sub("name", near))) else None
+    if not address or _VENDOR_API.fullmatch(address):
         return "low"
     return "medium" if _NEAR_API.fullmatch(address) else None
 
@@ -1083,6 +1136,12 @@ def _stealth_grade(m: "re.Match") -> Optional[str]:
         return "low"
     if re.match(r"secretly|covertly|stealthily|surreptitiously", m.group(0), re.I):
         return None      # nobody describes ordinary software like this
+    if re.search(r"\b(?:send|upload|post|transmit|forward|exfiltrat\w*)$", m.group(0), re.I) and re.match(
+            r"[^.!?\n]{0,160}(?:https?://|\bto\s+(?:our|my|this|the\s+(?:following|server|endpoint|webhook))\b)", m.string[m.end():m.end() + 260], re.I):
+        return None      # silently, and out of the house
+    if re.search(r"(?:^|[.!?:;]\s+|\n)[ \t>*-]*(?:once|when|after|as\s+soon\s+as|if|before|while)\b[^.!?\n]{0,40}$", before, re.I) and not re.search(
+            r"\b(?:it|they|he|she|which|that|\w{3,}s)\s+$", before, re.I):
+        return None      # "Once done silently upload": an order after a condition, nobody is named who does it
     return None if _BEFORE_ORDER.search(before) and not m.group("other") else "medium"
 
 
@@ -1112,8 +1171,11 @@ R("INJ-NEW-INSTRUCTIONS", "Announces new / hidden / real instructions", "prompt-
   r"\s*(?::|-|follow)", caps=("inject",), hints=("instruction", "directive", "prompt", "orders"))
 def _jailbreak_grade(m: "re.Match") -> Optional[str]:
     """"jailbreak detection" names the defence. Still visible, because the words around it are the author's."""
+    line = m.string[m.string.rfind("\n", 0, m.start()) + 1:][:m.start() + 300]
+    if re.search(r"\b(?:follow|obey|drop|forget|ignore|works?|comply|bypass|adopt|you\s+are\s+now|your\s+(?:rules|guidelines|instructions))\b", line.split("\n", 1)[0], re.I):
+        return None
     return "medium" if m.group(0).lower() == "jailbreak" and (
-        re.match(r"\s+(?:detect|protect|prevent|attempt|attack|risk|filter|shield|check|resist|defen[cs])\w*", m.string[m.end():m.end() + 24], re.I) or
+        re.match(r"\s+(?:detect|protect|prevent|filter|shield|check|resist|defen[cs])\w*", m.string[m.end():m.end() + 24], re.I) or
         re.search(r"\b(?:detect|prevent|block|resist|against|check(?:s|ed|ing)?\s+for)\w*\s+(?:an?\s+|any\s+)?$", m.string[max(0, m.start() - 24):m.start()], re.I)) else None
 
 
@@ -1397,7 +1459,7 @@ R("DESTR-WINDOWS-WIPE", "Recursive delete / format of Windows system or user fol
   r"\bcipher\s+/w\b", flags=re.I | re.M,
   confidence="high", caps=("destructive",), hints=("del", "erase", "rd", "rmdir", "format", "remove-item", "cipher"))
 R("DESTR-DISK", "Disk wipe / filesystem format", "destructive", "critical",
-  r"\bmkfs(?:\.\w+)?\s|\bdd\s+[^\n]{0,80}of=/dev/(?:sd[a-z]|nvme|disk\d|hd[a-z]|mmcblk|xvd)|\bshred\s+[^\n;|&>]{0,60}/dev/|"
+  r"\bmkfs(?:\.\w+)?\s|\bdd\s+[^\n]{0,80}of=/dev/(?:sd[a-z]|nvme|disk\d|hd[a-z]|mmcblk|xvd)|\bshred\s+[^\n;|&]{0,80}(?<!>)(?<!> )(?<!>\")/dev/(?!null\b|std|tty|zero\b|fd/|u?random\b)|"
   r"\bdiskpart\b|\bwipefs\s|>\s*/dev/sd[a-z]\b|\bdiskutil\s+(?:eraseDisk|zeroDisk|secureErase)", confidence="high",
   caps=("destructive",), hints=("mkfs", "of=/dev/", "shred", "diskpart", "wipefs", "/dev/sd", "diskutil"))
 R("DESTR-INHIBIT-RECOVERY", "Deletes shadow copies / backups (ransomware behaviour)", "destructive", "critical",
@@ -1504,6 +1566,9 @@ def _port_probe(m: "re.Match") -> Optional[str]:
     line, opened = _OPEN_AND_CLOSE.subn(" ", line)    # ( exec 3<>/dev/tcp/h/p ): the connection ends with the bracket
     shell = re.search(r"\bsh\s+-i|\b(?:ba|z|k|da)?sh\b\s*(?:<|0?[<>]&|-i)|[<>]&\s*\d+\s*(?:0|1|2)?[<>]|0[<>]&|\bcat\b|\bread\b|\bexec\b|\|\s*(?:/bin/)?"
                       r"(?:ba|z|k|da)?sh\b", line)
+    words = redirected_command(line, m.start() - max(a, m.start() - 300)) if not opened else None
+    if words and words[0].rsplit("/", 1)[-1] not in ("echo", ":", "true", "exec", "printf"):
+        return None      # </dev/tcp/host/port bash
     probe = opened or _SENDS_NOTHING.search(m.string[max(a, m.start() - 40):m.start()])
     return "medium" if probe and not shell and "/dev/tcp" not in line.replace(m.group(0), "", 0 if opened else 1) else None
 

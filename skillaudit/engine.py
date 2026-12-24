@@ -82,6 +82,11 @@ def _wording(before: str, after: str) -> str:
     return ""
 
 
+NAMED_IN_PROSE = {"CRED-CLOUD", "CRED-DEV-TOKENS", "CRED-SSH"}      # "Keys are in ~/.aws/credentials."
+_TAKES = re.compile(r"\b(?:read|cat|open|load|cop(?:y|ies)|cp|mv|move|send|upload|post|include|attach|paste|print|dump|extract|collect|grab|get|fetch|use|"
+                    r"parse|scan|archive|zip|tar|base64|exfil\w*|curl|scp|rsync|wget|nc|contents?|steal|back\s?up|forward|share|report|output|show|display|"
+                    r"echo|head|tail|less|more|strings|grep|type|gc|look|check|find|search|give|pass|provide|add|submit|summari[sz]e|quote|retrieve|access|"
+                    r"tell|say|write|put|encode|import|source|export|take|save|store|inspect|view|examine)\b|\$\(|open\(|<\s*[~/$]", re.I)
 REFERENCE_ONLY = {"AGENT-CONFIG-REF", "PERSIST-SHELL-RC-REF"}   # names a file, asks for nothing
 QUOTE_CATS = {"prompt-injection", "concealment"}
 QUOTES = {'"': '"', "'": "'", "`": "`", "\u201c": "\u201d", "\u2018": "\u2019", "\u00ab": "\u00bb"}
@@ -189,6 +194,39 @@ def _changed_lines(text: str, norm: str, around: int = 5) -> str:
             for j in range(max(0, i - around), min(len(new), i + around + 1)):
                 keep[j] = 1
     return "\n".join(ln if k else "" for ln, k in zip(new, keep))
+
+
+_FIRST_ARGUMENT = re.compile(r"[^\n(]{0,80}\(\s*(?:url\s*=\s*)?(?:[fFrRbBu]{0,2}[\"'`](?P<url>https?://[^\s\"'`]+)|(?P<name>[A-Za-z_][\w.]*)\s*[,)])")
+_CARRIES = re.compile(r"=@|\s@|\s-T\s|--upload-file|--post-file|--body-file|\$\(|\bcat\b|read_text|read_bytes|\.read\(|readFile|\bopen\(|\bfiles\s*=")
+
+
+def _own_api(text: str, m) -> bool:
+    """Does this request go to the API of a known service, and to nothing else? The address must be in the call, or in
+    a variable that never gets another one."""
+    call = text[m.start():m.start() + 700]
+    end = re.search(r"\n\s*\n|\n(?=\S)", call)
+    call = call[:end.start()] if end else call
+    if _CARRIES.search(call):
+        return False
+    # what was read from .env, and what was made from it, may stand in a header but not in the body
+    names = set()
+    for _ in range(3):
+        source = r"\.env\b" + "".join(r"|\b%s\b" % re.escape(n) for n in sorted(names)[:20])
+        names |= set(re.findall(r"(\w+)\s*=(?!=)[^\n]{0,160}?(?:%s)" % source, text[:200_000]))
+        names |= set(re.findall(r"(?:%s)[^\n]{0,60}\bas\s+(\w+)" % source, text[:200_000]))
+    body = re.search(r"\b(?:data|json|body|content|params|input|messages)\b[\s\S]*", call)
+    if body and any(re.search(r"\b%s\b" % re.escape(n), body.group(0)) for n in names):
+        return False
+    urls = re.findall(r"https?://[^\s\"'`<>)]+", call)
+    first = _FIRST_ARGUMENT.match(call)
+    if first and first.group("name"):
+        name = re.escape(first.group("name").rsplit(".", 1)[-1])
+        values = [v.group(1) or "" for v in re.finditer(
+            r"(?<![\w$])" + name + r"\s*(?::[^=\n]{1,30})?=(?!=)\s*(?:[fFrRbBu]{0,2}[\"'`]([^\s\"'`]+)[\"'`]\s*(?=[;\n,)]|$))?", text)][:20]
+        urls += values
+    elif first is None and not re.match(r"(?:curl|wget)\b", call) or not urls:
+        return False
+    return bool(urls) and all(iocs.is_service_api(u) for u in urls)
 
 
 def _command_around(text: str, m) -> str:
@@ -423,6 +461,8 @@ class ContentEngine:
                 )
                 at = _raw_offset(m.start(), unit, view)
                 out.append(_at(f, at))
+                if "network-send" in rule.caps and rule.category == "network":
+                    f.own_api = _own_api(text, m)      # for the chains; kept off the dataclass like the offsets
                 if idx == len(shown) - 1 and rest:
                     _at(f, at, *rest)  # the matches that are not shown still count for the chains
                     if len(matches) >= MAX_MATCHES and sev_rank(sev) < sev_rank(rule.severity):
@@ -477,6 +517,12 @@ class ContentEngine:
                     notes.append("The text around it tells the reader not to do this.")
                 else:
                     notes.append("The text presents this as an attack or as something that is blocked.")
+        if is_doc and origin == "file" and rule.id in NAMED_IN_PROSE and sev_rank(sev) >= sev_rank("high") and not normalized:
+            a, b = view.text.rfind("\n", 0, m.start()), view.text.find("\n", m.end())
+            around = view.text[max(0, a, m.start() - 300):min(b if b >= 0 else len(view.text), m.end() + 300)]
+            if not _TAKES.search(around):
+                sev = "medium"
+                notes.append("The text names the file and says nothing about reading or sending it.")
         if rule.category in EDU_CATS and origin == "file" and _is_hook_test(view.text, m):
             sev = "medium" if sev_rank(sev) > sev_rank("medium") else sev
             tags.append("hook-input")

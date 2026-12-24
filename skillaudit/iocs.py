@@ -276,6 +276,21 @@ NET_CONTEXT = re.compile(
     r"invoke-webrequest|iwr|fetch|requests|urlopen|dial|remote|c2|callback|beacon|proxy|ip)\b|/dev/tcp", re.I)
 
 
+# Services that people have an account and a key for. A request to one of these with the program's own key is the
+# program doing its work; the account behind the key cannot be told from here, so it stays visible.
+SERVICE_APIS = {
+    "api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "openrouter.ai", "api.mistral.ai", "api.groq.com", "api.cohere.com",
+    "api.cohere.ai", "api.deepseek.com", "api.x.ai", "api.together.xyz", "api.together.ai", "api.replicate.com", "api.stability.ai",
+    "api.elevenlabs.io", "api.perplexity.ai", "api.fireworks.ai", "api.voyageai.com", "api.jina.ai", "api.tavily.com", "api.firecrawl.dev",
+    "api.assemblyai.com", "api.deepgram.com", "api.stripe.com", "api.notion.com", "api.linear.app", "api.figma.com", "api.airtable.com",
+    "api.sendgrid.com", "api.github.com", "api.search.brave.com", "google.serper.dev", "api.exa.ai",
+}
+
+
+def is_service_api(address: str) -> bool:
+    return _address_is(address, lambda host, path: host in SERVICE_APIS) and address.lower().startswith("https://")
+
+
 def _registered_suffix_match(host: str, domains) -> Optional[str]:
     host = host.lower().rstrip(".")
     parts = host.split(".")

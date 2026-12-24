@@ -1653,9 +1653,10 @@ def command_at(line: str, pos: int, mode: str = "sh") -> List[Tuple[str, int, in
         if inside:
             best = words
             text, a, b = inside[0]
-            if len(inside[0][0].split()) > 1 and line[a:a + 1] in "'\"":
-                inner = command_at(line[a + 1:b - 1], pos - a - 1, mode)
-                best = inner or best
+            q = re.search(r"['\"]", line[a:b])
+            if len(text.split()) > 1 and q and a + q.end() <= pos:     # also GIT_SSH_COMMAND="ssh -i KEY"
+                a += q.end()
+                best = [(t, x + a, y + a) for t, x, y in command_at(line[a:b - 1], pos - a, mode)] or best
     return best
 
 
