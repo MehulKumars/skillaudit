@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List
 
 from .correlate import CAP_LABELS
-from .model import Finding, ScanResult, hidden_note, sev_rank
+from .model import Finding, ScanResult, hidden_note, incomplete_note, sev_rank
 from .rules import CATEGORY_INFO
 from .sanitize import code_span, fence, md_text, visible
 
@@ -78,6 +78,8 @@ def render(res: ScanResult) -> str:
           "", "**%s**" % md_text(res.verdict_detail), ""]
     if res.error:
         L += ["**SCAN INCOMPLETE:** %s" % md_text(visible(res.error)), ""]
+    elif res.coverage.get("incomplete"):
+        L += ["**SCAN INCOMPLETE:** %s" % md_text(incomplete_note(res)), ""]
     note = hidden_note(res)
     if note:
         L += [note, ""]

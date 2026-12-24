@@ -166,6 +166,11 @@ class ScanResult:
         return asdict(self)
 
 
+def incomplete_note(res: ScanResult) -> str:
+    return ("Some content was not scanned, although the scanner could read it with other limits or permissions (%s). The "
+            "verdict only covers the rest." % ", ".join(res.coverage["incomplete"]))
+
+
 def hidden_note(res: ScanResult) -> str:
     """Says which findings are not in this report, or ''."""
     out = []

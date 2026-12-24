@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import List
 
 from .correlate import CAP_LABELS
-from .model import ScanResult, hidden_note, sev_rank
+from .model import ScanResult, hidden_note, incomplete_note, sev_rank
 from .rules import CATEGORY_INFO
 from .sanitize import h, visible
 
@@ -80,6 +80,8 @@ def render(res: ScanResult) -> str:
                                                                      res.risk_score, h(res.verdict_detail)))
     if res.error:
         P.append("<div class='panel warn'><strong>Scan incomplete.</strong> %s</div>" % h(visible(res.error)))
+    elif res.coverage.get("incomplete"):
+        P.append("<div class='panel warn'><strong>Scan incomplete.</strong> %s</div>" % h(incomplete_note(res)))
     P.append("<div class='cards'>")
     for sev in ("critical", "high", "medium", "low", "info"):
         P.append("<div class='card'><div class='n' style='color:var(--%s)'>%d</div><div class='muted'>%s</div></div>"

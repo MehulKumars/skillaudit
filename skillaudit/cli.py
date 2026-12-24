@@ -91,8 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
         description="Offline, LLM-free static security auditor for AI-agent skills (SKILL.md folders, archives, "
                     "plugin/marketplace repos, rules files, MCP server folders). Writes Markdown/JSON/HTML/SARIF "
                     "reports for human or LLM review. Never executes scanned content.",
-        epilog="Exit codes: 0 = everything was scanned and nothing is at/above --fail-on, 1 = findings at/above "
-               "--fail-on, 2 = error, or something could not be scanned (1 wins when both apply).")
+        epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = findings at/above --fail-on; "
+               "2 = error, or an incomplete scan: a limit, a missing permission or a fault kept the scanner from content "
+               "that it can read otherwise (all COVERAGE-* findings and archive limits). 1 wins when both apply. Formats "
+               "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity.")
     p.add_argument("paths", nargs="*", help="skill folder, SKILL.md, archive (.zip/.skill/.tar.gz), or a folder of skills")
     p.add_argument("-o", "--output", help="output directory (default: ./skillaudit-reports/<name>-<timestamp>)")
     p.add_argument("-f", "--format", default="md,json,html,sarif",
@@ -105,10 +107,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--min-severity", default="info", choices=["critical", "high", "medium", "low", "info"],
                    help="omit findings below this severity from reports (scoring still uses all)")
     p.add_argument("--max-text-size", type=_size, default=50, metavar="MB",
-                   help="text analysed per scan unit in MB (default 50, which can take minutes; what is left out is "
-                        "reported as a HIGH finding)")
+                   help="text analysed per scan unit in MB (default 50, which can take minutes; leaving something out is "
+                        "a HIGH finding and makes the scan incomplete)")
     p.add_argument("--max-file-size", type=_size, default=64, metavar="MB",
-                   help="max bytes read per file in MB (default 64; larger files are flagged as partially scanned)")
+                   help="max bytes read per file in MB (default 64; a larger file makes the scan incomplete)")
     p.add_argument("--rules", action="append", default=[], metavar="FILE", help="extra rules JSON (repeatable)")
     p.add_argument("--allowlist", metavar="FILE", help="auditor-controlled suppressions JSON")
     p.add_argument("--baseline", metavar="REPORT_JSON", help="previous report.json to diff against (rug-pull detection)")
@@ -528,15 +530,17 @@ def _main(argv: Optional[List[str]]) -> int:
             worst = max(worst, unit_worst)
         except Exception as exc:  # never die on one hostile unit, and never leave it out of the reports
             res = scanner.failed_unit(name, root, exc)
-        if res.error:
+        gaps = ", ".join(res.coverage["incomplete"])
+        if gaps:
             incomplete = True
-            print("error scanning %s: %s" % (show(name), res.error), file=sys.stderr)
+            print("error scanning %s: %s" % (show(name), res.error) if res.error else
+                  "not scanned completely: %s: %s" % (show(name), gaps), file=sys.stderr)
         if args.write_lock:
             try:
                 if args.fail_on != "none" and unit_worst >= sev_rank(args.fail_on):
                     raise ValueError("it has %s findings (--fail-on %s)" % (SEVERITIES[unit_worst].upper(), args.fail_on))
-                if res.error:
-                    raise ValueError("it was not scanned completely")
+                if gaps:
+                    raise ValueError("it was not scanned completely (%s)" % gaps)
                 locked[lock_name] = lock.lock_unit(res, root, list(exclude) + own + _both_paths(args.write_lock))
             except ValueError as exc:
                 incomplete = True  # exit 1 when its findings are the reason, else 2

@@ -57,7 +57,8 @@ report a human **or** an LLM can review safely.
   run a script that steals credentials", or "hides actions from the user while running shell commands".
 - **Reports built for review.** Markdown that is safe to paste into an LLM, an interactive HTML page, JSON for
   scripts, and SARIF for GitHub code scanning.
-- **Fails closed.** Anything that could not be read, opened or scanned is a finding, and the run does not exit 0.
+- **Fails closed.** Anything that was not read, opened or scanned is a finding. A run that skipped something because of a
+  limit or a missing permission never exits 0 ([exit codes](#usage-reference)).
 - **Pins what you reviewed.** A lockfile shows when an installed skill changes later ([below](#pin-what-you-reviewed)).
 - **Safe by construction.** Read-only. Nothing is executed, imported, unpickled or extracted to disk, and links are
   never followed.
@@ -288,7 +289,7 @@ before you publish it. (Version 1.0.0 masked only some places. Do not share its 
 |---|---|
 | `--discover` | Find and scan installed skills in well-known locations (`--dry-run` to only list them) |
 | `-o DIR` / `-f md,json,html,sarif` | Output folder and formats |
-| `--fail-on SEV` | Exit code 1 if anything is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an incomplete scan still exits 2 |
+| `--fail-on SEV` | Exit code 1 if anything is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an incomplete scan (see below) still exits 2 |
 | `--min-severity SEV` | Hide lower findings in reports. Score, verdict and exit code still use everything |
 | `--embed none\|flagged\|all` | How much sanitised source to embed (default: SKILL.md + flagged files) |
 | `--baseline old/report.json` | Show added, removed and changed files and new findings since a previous scan |
@@ -297,14 +298,20 @@ before you publish it. (Version 1.0.0 masked only some places. Do not share its 
 | `--allowlist FILE` | Auditor-controlled suppressions, optionally pinned to SHA-256 ([example](examples/allowlist.example.json)) |
 | `--rules FILE` | Add your own regex rules ([example](examples/custom-rules.example.json)) |
 | `--no-split` | Treat a folder of many skills as one unit (cross-skill correlation) |
-| `--max-file-size MB` | Per-file read cap (default 64); larger files are reported as partially scanned |
-| `--max-text-size MB` | Text analysed per skill (default 50); what is left out is a HIGH finding |
+| `--max-file-size MB` | Per-file read cap (default 64). A larger file makes the scan incomplete |
+| `--max-text-size MB` | Text analysed per skill (default 50). Leaving something out is a HIGH finding and makes the scan incomplete |
 | `--sarif FILE` | One SARIF file for all skills, with paths relative to the current folder, for code scanning |
 | `--stdout FORMAT` | Print one report to stdout; everything else goes to stderr |
 | `--list-rules` | Print the rule catalog |
 
-**Exit codes:** `0` = everything was scanned and nothing is at or above `--fail-on`; `1` = findings at or above it, or a
-difference from the lockfile; `2` = error, or something could not be scanned. When both 1 and 2 apply, it is 1.
+**Exit codes:** `0` = scanned completely, and nothing is at or above `--fail-on`; `1` = findings at or above it, or a
+difference from the lockfile; `2` = an error or an incomplete scan. When both 1 and 2 apply, it is 1.
+
+**Incomplete** means that the scanner left out content that it could read otherwise: a limit was reached, a permission
+was missing, or an analyzer failed. All `COVERAGE-*` findings say so, whatever their severity, and so do the archive
+limits. `coverage.incomplete` in `report.json` lists the reasons. Raise the limit, or accept the gap in an allowlist.
+Formats that no setting can open are different: a 7z file, an encrypted archive or compiled code is an ordinary finding
+(HIGH), so with `--fail-on none` it does not change the exit code.
 
 **Limits per skill,** each reported when reached: 50,000 files, 64 folder levels, 64 MB per file, 8 GB read, 50 MB of
 text, 50,000 archive members, 400 MB unpacked, 4 archive levels.
@@ -327,7 +334,7 @@ skills.lock: 3 difference(s) in 2 unit(s)
 
 - The lockfile holds each skill's name, verdict, scanner version and file hashes. It has no times and no absolute
   paths, so it diffs well. Sizes and dates are never trusted.
-- A skill at or above `--fail-on`, or one that was not scanned completely, is not locked, and the command fails.
+- A skill at or above `--fail-on`, or one whose scan was incomplete, is not locked, and the command fails.
 - The check exits 1 when a file was added, removed, changed, renamed or moved, or when a skill is missing or not in the
   lockfile. It exits 2 when the lockfile is malformed or a file cannot be read.
 - Permission bits and empty folders are not recorded. Files that appear while a skill is used, such as `__pycache__`,

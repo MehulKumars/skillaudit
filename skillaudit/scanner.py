@@ -38,6 +38,10 @@ PADDING = re.compile(r"\s{64,}")
 MAX_FINDINGS = 50_000   # listed per unit, the most severe first; more would make reports of hundreds of MB
 MANIFEST_CAP = 200_000  # characters of a SKILL.md that get the manifest checks
 EMBED_LINE = 20_000     # characters of a source line kept for the report, where it is shown up to 2,000 wide
+# A result is incomplete when content was left out that this scanner reads with other limits or permissions. The findings
+# that say so are all those named COVERAGE-*, and these. What no setting can open (7z, a password) is no gap of that kind.
+LIMIT_IDS = {"ARC-NESTING-LIMIT", "ARC-TOO-LARGE", "ARC-TOO-MANY-MEMBERS", "ARC-BUDGET-EXHAUSTED", "ARC-COMPRESSION-BOMB",
+             "META-OVERSIZED"}
 LIMITATIONS = [
     "Static analysis only: nothing was executed. Runtime-only behaviour (remote content fetched later, server-side "
     "rug pulls, time/condition-triggered logic) cannot be observed.",
@@ -235,6 +239,7 @@ class Scanner:
                     data = read_ads(e.abspath, stream, self.opts.max_file_bytes)
                 except OSError as exc:
                     errors.append("cannot read ADS %s:%s: %s" % (e.relpath, stream, exc))
+                    findings.append(self._unreadable("%s:%s" % (e.relpath, stream), exc))
                     continue
                 if stream.lower() == "zone.identifier":
                     txt = data.decode("utf-8", "replace")
@@ -363,6 +368,8 @@ class Scanner:
         res.capabilities = correlate.capability_summary(kept)
         res.risk_score, res.verdict, res.verdict_detail = correlate.score_and_verdict(kept)
         cov["files"] = len(records)
+        cov["incomplete"] = sorted({f.rule_id for f in kept if f.rule_id.startswith("COVERAGE-") or f.rule_id in LIMIT_IDS} |
+                                   ({"COVERAGE-ANALYZER-ERROR"} if res.error else set()))
         cov["limitations"] = LIMITATIONS
         res.coverage = cov
         res.stats = self._stats(kept, records)
@@ -426,7 +433,7 @@ class Scanner:
         res = ScanResult(tool=TOOL_NAME, version=__version__, unit_name=name, target=root, started=now, finished=now,
                          findings=[f], stats=self._stats([f], []), verdict="ERROR", error=why,
                          verdict_detail="The scan did not complete. Treat this unit as NOT scanned.",
-                         coverage={"files": 0, "errors": [why], "limitations": LIMITATIONS},
+                         coverage={"files": 0, "errors": [why], "incomplete": [f.rule_id], "limitations": LIMITATIONS},
                          options={"rules": len(self.rules)})
         Redactor().clean_all(res)
         if self.opts.redact_home:
@@ -454,6 +461,12 @@ class Scanner:
             flags.append(e.special)
         return flags
 
+    @staticmethod
+    def _unreadable(path: str, exc: OSError) -> Finding:
+        return Finding(rule_id="COVERAGE-UNREADABLE", title="File could not be read", severity="medium", category="filesystem",
+                       path=path, confidence="high", origin="coverage",
+                       message="%s - its content was NOT scanned." % visible(str(exc), 200))
+
     def _process_file(self, e: Entry, ctx: _Unit):
         findings, cov = ctx.findings, ctx.cov
         name = e.name
@@ -463,9 +476,7 @@ class Scanner:
             data, tail, e.size, sha = e.load(self.opts.max_file_bytes)
         except OSError as exc:
             cov["unreadable"].append(e.relpath)
-            findings.append(Finding(rule_id="COVERAGE-UNREADABLE", title="File could not be read", severity="medium",
-                                    category="filesystem", path=e.relpath, confidence="high", origin="coverage",
-                                    message="%s - its content was NOT scanned." % visible(str(exc), 200)))
+            findings.append(self._unreadable(e.relpath, exc))
             return FileRecord(path=e.relpath, kind="unreadable", size=e.size, flags=self._flags(e) + ["unreadable"]), [], None
         flags = self._flags(e)
         cov["bytes_read"] += len(data)
