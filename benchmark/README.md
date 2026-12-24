@@ -1,7 +1,15 @@
 # Benchmark
 
-Measures skillaudit on legitimate tools and on the malicious demo skills, so that rule changes can be judged by
-before-and-after numbers instead of by impression.
+Three tools, so that rule changes can be judged by before-and-after numbers instead of by impression:
+
+| Tool | Samples | Question |
+|---|---|---|
+| `evidence.py` | Public ordinary skills and public malicious ones | How telling is a verdict or a finding? |
+| `public.py` | Public skills, npm and Python packages | How often is a verdict a false alarm? |
+| `run.py` | What is installed on one machine, and the demo attacks | Which rules are behind the false alarms there? |
+
+The latest numbers are in [results/public-1.1.0.md](results/public-1.1.0.md). `evidence.py` and `public.py` explain
+themselves at the top of the file. The rest of this page is about `run.py`.
 
 > **Limit.** The malicious samples and the rules were written by the same author, so these numbers show that known
 > techniques are covered. They are not a real-world detection rate. The legitimate samples are what was installed on

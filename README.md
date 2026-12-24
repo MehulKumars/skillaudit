@@ -263,18 +263,21 @@ assurance you get as you add the other layers.
 
 ### Measured results
 
-| Benchmark | Result |
+| Test | Result |
 |---|---|
-| 10 defanged attack scenarios modelled on real incidents, plus 1 clean control | **10/10 flagged** (9 CRITICAL, 1 HIGH), each for the expected reasons; the control is CLEAN |
-| 108 real installed skills (official Anthropic skills, the Claude plugin marketplace, Codex system skills) | **0 CRITICAL, 1 HIGH**, 15 MEDIUM, 40 LOW, 52 CLEAN. The one HIGH pipes the official Homebrew installer into `bash`, which really is remote code execution. |
-| Speed | 108 skills in about 84 s on a laptop; a 22 MB padded file in about 1.3 s |
-| [Benchmark baseline, 1.0.0](benchmark/results/baseline-1.0.0.md): 306 legitimate skills and packages on one machine, plus the 10 attack demos | All 10 demos caught. 17 legitimate samples rated CRITICAL (7 of 166 tuning samples, 10 of 140 held back), among them Chrome DevTools MCP and Playwright. On the tuning samples every CRITICAL finding is a wrong match except one package's embedded WebAssembly. Recorded before any fix. |
+| 1,000 malicious skills, drawn at random from [MaliciousSkillBench](https://github.com/protectskills/MaliciousSkillBench) | **60% rated HIGH or CRITICAL**, another 20% MEDIUM. 10% were CLEAN. |
+| 647 ordinary skills from eleven public collections (Microsoft, OpenAI, Stripe, Sentry, Cloudflare, ...) | **6.5% rated HIGH or CRITICAL.** With 1.0.0 it was 13.0%. |
+| 46 well-known npm and Python packages, rated as if they were skills | 3 CRITICAL (10 with 1.0.0), 28 HIGH. Big programs do what the rules look for, so HIGH says little there. |
+| 10 defanged attack scenarios modelled on real incidents, plus 1 clean control | 9 CRITICAL, 1 HIGH; the control is CLEAN |
+| Speed, on one core of a small cloud machine | Half of 430 ordinary skills took under 0.15 s each, the slowest 42 s |
 
-The attack scenarios were written by the same author as the rules, so treat 10/10 as "the known techniques are
-covered", not as a real-world detection rate. The same limit applies to the benchmark: its malicious samples and the
-rules have one author, and its legitimate samples are what one developer had installed. Published research shows any
-static scanner can be evaded by a determined attacker (SkillCloak rewriting, ColluSkill split payloads, PyCache
-tricks).
+None of the first two sets was read to write a rule. [The full record](benchmark/results/public-1.1.0.md) has every verdict,
+the comparison with 1.0.0, and what weakens these numbers. The ten scenarios have the same author as the rules, so they
+only show that known techniques are covered. An older [baseline of 1.0.0](benchmark/results/baseline-1.0.0.md) covers
+what one developer had installed.
+
+So a pass is not a proof: about 4 of 10 malicious skills get no HIGH, and published research shows that any static scanner
+can be evaded by a determined attacker (SkillCloak rewriting, ColluSkill split payloads, PyCache tricks).
 
 ### The assurance ladder
 
