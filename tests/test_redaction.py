@@ -138,6 +138,8 @@ class EveryKindInEveryPlace(OutputCase):
 
     def test_named_values(self):
         for label, secret, line in (
+                ("short name", PASSWORD, "SMTP_PASS=" + PASSWORD), ("nodemailer", PASSWORD, 'auth: { user: "bot", pass: "%s" }' % PASSWORD),
+                ("sentence", PASSWORD, "The admin password is %s." % PASSWORD),
                 ("env", PASSWORD, "DB_PASSWORD=" + PASSWORD), ("quoted", PASSWORD, "password = \"%s\"" % PASSWORD),
                 ("json", PASSWORD, '{"user": "x", "password": "%s"}' % PASSWORD), ("yaml", PASSWORD, "client_secret: " + PASSWORD),
                 ("aws", AWS_SECRET, "aws_secret_access_key = " + AWS_SECRET), ("url", PASSWORD, "postgres://app:%s@db/x" % PASSWORD),
@@ -286,6 +288,27 @@ class Spellings(unittest.TestCase):
             self.assertMasked("shell", line % PASSWORD)
         self.assertMasked("shell", "sshpass -p 'four words are enough' ssh a@b", "words", "enough")
 
+    def test_names_that_only_say_pass_or_pw(self):
+        for kind, line in (("config", "SMTP_PASS=%s"), ("config", "DB_PASS=%s"), ("config", "MYSQL_PASS='%s'"), ("shell", "export DB_PASS=%s"),
+                           ("shell", "DB_PASS=\"%s\" ./run"), ("powershell", "$pw = \"%s\""), ("powershell", "$env:SMTP_PASS = '%s'"),
+                           ("javascript", 'auth: { user: "bot", pass: "%s" }'), ("json", '{"user": "bot", "pass": "%s"}'),
+                           ("yaml", "smtp:\n  user: bot\n  pass: %s"), ("python", "smtpPass = '%s'"), ("python", "connect(user='u', pw='%s')"),
+                           ("config", "DB_PASS_PROD=%s"), ("json", '{"name": "SMTP_PASS", "value": "%s"}'), ("markdown", "Login: bot, pass: %s"),
+                           ("markdown", "| pass | %s |"), ("shell", "tool --user bot --pass %s"), ("xml", "<pass>%s</pass>")):
+            self.assertMasked(kind, line % PASSWORD)
+        self.assertMasked("config", "SMTP_PASS=ab;cd,ef", "ab;cd", "cd,ef")
+        self.assertMasked("config", "SMTP_PASS=letmein", "letmein")
+        self.assertMasked("javascript", 'auth: { user: "bot", pass: "letmein" }', "letmein")
+
+    def test_places_without_a_telling_name(self):
+        for kind, line in (("markdown", "https://api.example.invalid/v1?key=%s&x=1"), ("python", "get('https://x.example.invalid/a?b=1&sig=%s')"),
+                           ("python", "requests.get(url, auth=('admin', '%s'))"), ("python", "requests.get(url, auth=(USER, \"%s\"))"),
+                           ("python", "s.auth = HTTPBasicAuth('admin', '%s')"), ("python", "smtp.login('bot@x.example', '%s')"),
+                           ("python", "server.login(sender, \"%s\")"), ("dockerfile", "ENV API_SECRET %s"), ("dockerfile", "ENV DB_PASS %s"),
+                           ("shell", "openssl enc -aes-256-cbc -salt -k %s -in a -out b"), ("batch", "net user bot %s /add"),
+                           ("markdown", "The admin password is %s."), ("markdown", "Your API key is %s, keep it."), ("markdown", "password is: %s")):
+            self.assertMasked(kind, line % PASSWORD)
+
     def test_a_name_and_a_value_next_to_each_other(self):
         for kind, line in (("xml", '<add key="Password" value="%s"/>'), ("xml", "<add name='DbPassword' connection='x' value='%s' />"),
                            ("xml", '<add value="%s" key="Password"/>'), ("json", '{"name": "DB_PASSWORD", "value": "%s"}'),
@@ -347,7 +370,14 @@ class Readable(unittest.TestCase):
                      "| password | string | The password of the account |", "| token | 4096 |", "| API key | `OPENAI_API_KEY` |",
                      "| password | --password | asks for it |", "| secret | type |\n|---|---|\n| x | y |",
                      "{\"name\": \"password\", \"value\": \"{{ password }}\"}", "<add key=\"PasswordPolicy\" value=\"strict1\"/>",
-                     "- name: API_TOKEN\n  valueFrom: x", "password: \"********\"", "password = '%s' % x", "TOKEN='$(cat x)'"):
+                     "- name: API_TOKEN\n  valueFrom: x", "password: \"********\"", "password = '%s' % x", "TOKEN='$(cat x)'",
+                     "pass: true", "pass: 12, fail: 0", "PASS: test_login2", "PASS tests/a1.test.js", "pass", "    pass  # todo2", "\"pass\": \"yes\"",
+                     "| pass | fail |", "| PASS | test_login2 |", "pass_rate = 0.95", "pass: 1024", "passes: 3", "{\"pass\": 1200, \"fail\": 3}",
+                     "\"status\": \"pass\"", "pass: process.env.SMTP_PASS", "pass: config.smtp.pass", "$pw = Read-Host -AsSecureString",
+                     "DB_PASS=$DB_PASS", "first pass: tokenize", "compass: north12", "\"pass\": \"All 12 tests passed\"", "bypass=enabled1",
+                     "auth=(user, password)", "smtp.login(user, password)", "https://x.example.invalid/?key=name&v=1", "net user bot /add",
+                     "The token is required.", "The password is stored in 1Password.", "openssl rsa -key a1.pem", "smtp.login(os.environ['U'], os.environ['P'])",
+                     "the key is sha256-based", "The secret is that v2 works."):
             self.assertEqual(clean(text), text)
             redactor = Redactor()
             redactor.learn(text, "shell")
@@ -356,7 +386,8 @@ class Readable(unittest.TestCase):
     def test_placeholders_in_a_config_file(self):
         for text in ("PASSWORD=<your password>", "PASSWORD=$DB_PASSWORD", "PASSWORD=${DB_PASSWORD:-}", "PASSWORD=$(pass show db)",
                      "PASSWORD={{ vault.password }}", "PASSWORD=%DB_PASSWORD%", "password = %(db_password)s", "PASSWORD=(none)", "PASSWORD=****",
-                     "PASSWORD=[your password]", "PASSWORD=", "PASSWORD=''", "PASSWORD=your-password", "PASSWORD_FILE=/run/x;y"):
+                     "PASSWORD=[your password]", "PASSWORD=", "PASSWORD=''", "PASSWORD=your-password", "PASSWORD_FILE=/run/x;y",
+                     "SMTP_PASS=<password>", "SMTP_PASS=", "SMTP_PASS=${SMTP_PASS}", "PASS=true", "PASS_COUNT=1200"):
             redactor = Redactor()
             redactor.learn(text, "config")
             self.assertEqual(redactor.clean(text), text)

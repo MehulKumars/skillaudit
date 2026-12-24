@@ -30,7 +30,7 @@ All inputs are optional. Paths are relative to the workspace.
 | Input | Default | What it does |
 |---|---|---|
 | `path` | `.claude/skills`, or the whole repository when its root has a `SKILL.md` | Skill folder, `SKILL.md`, archive or folder of skills to scan. One path; repeat the step for more. |
-| `fail-on` | `high` | Fail on findings at or above `critical`, `high`, `medium`, `low` or `info`. With `none`, findings never fail the step. |
+| `fail-on` | `high` | Fail on a finding or a verdict at or above `critical`, `high`, `medium`, `low` or `info`. With `none`, findings never fail the step. |
 | `formats` | `md,json,html,sarif` | Report formats |
 | `output` | a temporary folder | Where to put the reports. Must be new or empty. |
 | `allowlist` | | [Allowlist](../examples/allowlist.example.json) of reviewed findings |
@@ -46,7 +46,7 @@ exit code 2. When only `.claude/skills` was scanned and the repository has skill
 
 | Output | Value |
 |---|---|
-| `exit-code` | `0` scanned completely and nothing at or above `fail-on`, `1` findings, `2` the scan failed or is [incomplete](../README.md#usage-reference): a limit or a missing permission kept the scanner from some content. When findings reach `fail-on` in an incomplete scan it is `1`. 7z files, encrypted archives and compiled code are findings, not an incomplete scan. |
+| `exit-code` | `0` scanned completely and nothing at or above `fail-on`, `1` a finding or a verdict at or above it, `2` the scan failed or is [incomplete](../README.md#usage-reference): a limit or a missing permission kept the scanner from some content. When findings reach `fail-on` in an incomplete scan it is `1`. 7z files, encrypted archives and compiled code are findings, not an incomplete scan. |
 | `verdict` | The worst verdict of all skills: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `CLEAN`. `ERROR` with exit code 2. |
 | `report-dir` | Absolute path of the reports: one folder per skill, or the reports themselves for a single skill |
 | `sarif-file` | Absolute path of one SARIF file for all skills. Empty after an error, or without the `sarif` format. |

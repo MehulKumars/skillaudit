@@ -103,8 +103,15 @@ def open_archive(path: str, data: bytes, magic: str, depth: int, limits: Limits)
     return findings, entries
 
 
+def _member_path(name: str) -> str:
+    """The path under which a member is extracted: ./a//b and a/./b are a/b, and old PowerShell writes a\\b."""
+    if "/" not in name:
+        name = name.replace("\\", "/")
+    return "/".join(part for part in name.split("/") if part not in ("", "."))
+
+
 def _member_entry(container: str, name: str, data: Optional[bytes], size: int, depth: int, **meta) -> Entry:
-    rel = "%s!/%s" % (container, name.lstrip("/"))
+    rel = "%s!/%s" % (container, _member_path(name) or ".")
     e = Entry(relpath=rel, size=size, data=data, container=container, depth=depth)
     e.meta.update(meta)
     return e
@@ -214,7 +221,7 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
     zf = zipfile.ZipFile(io.BytesIO(data))
     infos = zf.infolist()
     names = [_member_name(i.filename, i.flag_bits) for i in infos]
-    dups = sorted(n for n, k in Counter(names).items() if k > 1)
+    dups = sorted(n for n, k in Counter(_member_path(n) + "/" * n.endswith("/") for n in names).items() if k > 1)
     if dups:
         findings.append(F("ARC-DUPLICATE-MEMBERS", "Duplicate member names in archive", "high", "archive", path,
                           "Different extractors pick different copies: %s" % ", ".join(visible(d) for d in dups[:10])))
@@ -445,9 +452,11 @@ def office_text(member_name: str, data: bytes) -> Optional[str]:
             or n.endswith("sharedstrings.xml") or re.search(r"(header|footer|comments|footnotes)\d*\.xml$", n)):
         return None
     txt = _xml_text(data)
-    parts = re.findall(r"<(?:\w{1,20}:)?t(?:\s[^<>]*)?>([^<]*)</", txt)
     hidden = re.findall(r"<w:vanish\s*/>", txt)
-    out = " ".join(parts)
+    # A paragraph is cut into runs at every change of format and spelling mark, so runs belong together as they are.
+    pieces = re.findall(r"<(?:\w{1,20}:)?t(?:\s[^<>]*)?>([^<]*)</|<(?:/(?:\w{1,20}:)?(p|si)|(?:\w{1,20}:)?(br|cr|tab))\b", txt)
+    out = "".join(html.unescape(text) if text else "\n" if end or mark in ("br", "cr") else " " if mark else ""
+                  for text, end, mark in pieces).strip()
     if hidden:
         out = "[document contains %d hidden-text runs (w:vanish)]\n" % len(hidden) + out
     return out or None
@@ -479,7 +488,7 @@ def _tar(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
                 findings.append(_too_many(path, limits, 0))
                 return findings, entries
             limits.members += 1
-            names[m.name] += 1
+            names[_member_path(m.name)] += 1
             why = _bad_member_path(m.name)
             if why:
                 findings.append(F("ARC-PATH-TRAVERSAL", "Archive member path escapes the extraction folder", "high",
@@ -495,6 +504,8 @@ def _tar(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
                 e.special = "device/fifo"
                 entries.append(e)
                 continue
+            if m.isdir() and not _member_path(m.name):
+                continue  # "./", the folder that was packed
             if m.isdir():
                 e = _member_entry(path, m.name, None, 0, depth, unix_mode=m.mode)
                 e.is_dir = True
@@ -577,9 +588,10 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
     elif magic == "ole":
         findings.extend(_ole(path, data))
     elif magic == "pdf":
-        f, u = _pdf(path, data)
+        f, u, s = _pdf(path, data)
         findings.extend(f)
         units.extend(u)
+        subs.extend(s)
     elif magic in ("png", "jpeg", "gif", "webp", "bmp", "wav", "avi"):
         f, u, s = _image(path, data, magic)
         findings.extend(f)
@@ -590,12 +602,16 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
                           "Could contain harvested data (browser stores are SQLite). Inspect its tables."))
     elif magic == "chm":
         findings.append(F("BIN-CHM", "Compiled HTML help file", "high", "binary", path, "CHM files can run scripts."))
-    elif magic not in MEDIA_MAGICS | {"lnk", "pyc", "ds_store"} and not lname.endswith((".pyc", ".pyo")):
+    elif magic not in MEDIA_MAGICS | {"lnk", "pyc", "ds_store", "mo"} and not lname.endswith((".pyc", ".pyo")):
         ent = entropy(data[:1_000_000])
-        if ent > 7.6 and len(data) > 4096:
+        if ent > 7.6 and len(data) >= 1000:
             findings.append(F("BIN-HIGH-ENTROPY-UNKNOWN", "Unidentified high-entropy binary (encrypted / packed?)",
-                              "medium", "binary", path, "Entropy %.2f bits/byte and no known file signature." % ent,
+                              "medium", "binary", path, "Entropy %.2f bits/byte and no known file signature. Only readable text in it was searched." % ent,
                               caps=("obfuscation",)))
+        elif not magic and data:
+            findings.append(F("BIN-UNIDENTIFIED", "Binary file of an unknown format", "low", "binary", path,
+                              "%d bytes, entropy %.2f bits/byte. Only readable text in it was searched. A script can decode such a "
+                              "file, so look at what reads it." % (len(data), ent)))
 
     if magic in ("png", "jpeg", "gif", "webp", "bmp", "ico", "mp4", "mp3", "wav", "ttf", "woff", "woff2", "pdf"):
         poly = _polyglot(data)
@@ -726,7 +742,7 @@ def _ole(path: str, data: bytes) -> List[Finding]:
               "Binary office/installer format; cannot be reviewed as text.")]
 
 
-def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
+def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit], List[Entry]]:
     findings: List[Finding] = []
     doc = pdf.Pdf(data)
     if not doc.complete:
@@ -749,7 +765,8 @@ def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
         if n:
             findings.append(F(rid, title, sev, "binary", path, "%d occurrence(s)." % n,
                               caps=("execute",) if sev in ("high", "critical") else ()))
-    return findings, [TextUnit(path, text, "text", origin="pdf-text") for text in doc.texts]
+    files = [Entry(relpath="%s!/%s" % (path, name), size=len(content), data=content, container=path) for name, content in doc.files]
+    return findings, [TextUnit(path, text, "text", origin="pdf-text") for text in doc.texts], files
 
 
 # ---------------------------------------------------------------------- images and other media

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import itertools
 import re
 from dataclasses import fields, is_dataclass
 from typing import Dict, List, Optional, Set, Tuple
@@ -41,10 +42,11 @@ FORMATS += [(re.compile(START + "(?:%s)" % rx), label) for rx, label in (  # sec
 NAMED = re.compile(r"[\w.-]{1,60}[\"']?\s{0,20}(?:=>|[=:])\s{0,20}[\"']?")
 
 KEY = (r"(?:passw(?:or)?d|passphrase|passcode|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|auth[ _-]?key|"
-       r"encryption[ _-]?key|signing[ _-]?key|master[ _-]?key|account[ _-]?key|credentials?|cookie|session[_-]?id)")
-KEY_WORDS = ("passw", "passphrase", "passcode", "pwd", "secret", "token", "key", "credential", "cookie", "session")  # KEY has one
+       r"encryption[ _-]?key|signing[ _-]?key|master[ _-]?key|account[ _-]?key|credentials?|cookie|session[_-]?id|"
+       r"(?:(?<![A-Za-z])|(?-i:(?<=[a-z0-9])(?=P)))(?:pass|pw)(?![a-z]))")  # DB_PASS and smtpPass, but not compass or passes
+KEY_WORDS = ("pass", "pw", "secret", "token", "key", "credential", "cookie", "session")  # KEY has one
 PROGRAMS = ("mysql", "mariadb", "sshpass", "mongo", "login", "redis-cli", "plink", "pscp", "psftp", "ldap", "openssl", "htpasswd",
-            "smb", "rpc", "convertto-securestring")  # and COMMAND one of these
+            "smb", "rpc", "convertto-securestring", "net")  # and COMMAND one of these
 ASSIGNMENT = re.compile(
     r"(?i)(" + KEY + r")([A-Za-z0-9_.-]{0,30})(?:\\{0,2}[\"'\]]){0,2}([ \t]{0,20}(?:=>|:=|={1,3}|:)[ \t]{0,20})"
     r"(?:\\{1,2}[\"']([^\"'\\\n]{1,500})|\"((?:[^\"\\\n]|\\.){1,500})|'((?:[^'\\\n]|\\.){1,500})|`([^`\n]{1,500})|"
@@ -53,16 +55,23 @@ FLAG = re.compile(r"(?i)(?<![\w-])--?[\w-]{0,30}?(" + KEY + r")([\w-]{0,20})[ \t
 # KEY=value up to the end of the line: in these files ; ( | and the like are part of a value, and need no quotes.
 LINE = re.compile(r"(?im)^[ \t]{0,40}(?:(?:export|set|env|arg|-)[ \t]{1,10}){0,2}[\w.-]{0,60}?(" + KEY + r")([\w.-]{0,30})"
                   r"[ \t]{0,20}([=:])[ \t]{0,20}(?![\"'`][^\n]{0,500}[\"'`][ \t]{0,20}(?:#|$))(\S[^\r\n]{3,500})$")
+ENV = re.compile(r"(?im)^[ \t]{0,40}env[ \t]{1,10}\w{0,60}?(" + KEY + r")(\w{0,30})([ \t]{1,10})(?![\"'`=])([^\s=][^\r\n]{3,500})$")
 LINE_KINDS = {"config", "yaml", "dockerfile"}
 QUOTED = r"(?:\\{0,2}'([^'\n]{1,300})'|\\{0,2}\"([^\"\n]{1,300}?)\\{0,2}\"|([^\s\"'`|;&<>\\]{1,300}))"
 COMMAND = re.compile(  # options that say nothing by themselves: mysql -pSECRET, sshpass -p SECRET
     r"(?<![\w-])(?:(?:mysql|mariadb)[\w-]{0,20}[ \t][^\n|;&]{0,300}?(?<=[ \t])-p|sshpass[ \t][^\n|;&]{0,60}?(?<=[ \t])-p[ \t]{0,3}|"
     r"(?:mongo\w{0,10}|(?:docker|podman|nerdctl|helm|az)[ \t][^\n|;&]{0,60}?login)[ \t][^\n|;&]{0,300}?(?<=[ \t])-p[ \t=]{1,3}|"
     r"redis-cli[ \t][^\n|;&]{0,300}?(?<=[ \t])-a[ \t]{1,3}|(?:plink|pscp|psftp)[ \t][^\n|;&]{0,300}?(?<=[ \t])-pw[ \t]{1,3}|"
-    r"ldap[a-z]{3,10}[ \t][^\n|;&]{0,300}?(?<=[ \t])-w[ \t]{1,3}|openssl[ \t][^\n|;&]{0,300}?(?<=[ \t])pass:|"
+    r"ldap[a-z]{3,10}[ \t][^\n|;&]{0,300}?(?<=[ \t])-w[ \t]{1,3}|openssl[ \t][^\n|;&]{0,300}?(?<=[ \t])(?:pass:|-k[ \t]{1,3})|"
+    r"(?i:net1?(?:\.exe)?[ \t]{1,5}user)[ \t]{1,5}[^\s/]{1,60}[ \t]{1,5}(?![/*])|"
     r"htpasswd[ \t]{1,5}-[a-zA-Z]{0,5}b[a-zA-Z]{0,5}(?:[ \t]{1,5}[^\s'\"]{1,200}){1,2}[ \t]{1,5}|"
     r"(?:smb|rpc)[a-z]{3,6}[ \t][^\n|;&]{0,300}?(?<=[ \t])-U[ \t]{0,3}[\"']?[^\s%'\"]{1,60}%|"
     r"(?i:ConvertTo-SecureString)[ \t]{1,5}(?:(?i:-String)[ \t]{1,5})?)" + QUOTED)
+CALLED = re.compile(  # auth=("admin", "..."), smtp.login(user, "...")
+    r"(?:\bauth[ \t]{0,3}=[ \t]{0,3}|Auth|\blogin)\([ \t\n]{0,40}(?:[^\s\"'(),]{1,100}|\"[^\"\n]{0,100}\"|'[^'\n]{0,100}')"
+    r"[ \t]{0,5},[ \t\n]{0,40}(?:\w{1,20}[ \t]{0,3}=[ \t]{0,3})?" + QUOTED)
+URL_PARAMETER = re.compile(r"(?i)[?&](?:key|sig|signature|auth|sid)=([A-Za-z0-9%+/=_.~-]{12,300})")
+SENTENCE = re.compile(r"(?i)(" + KEY + r")(?:[ \t]\w{1,20})?[ \t]{1,3}is:?[ \t]{1,3}([^\s\"'`*]{6,300}?)(?=[.,;:!)]{0,2}(?:\s|$))")
 PIPED = re.compile(r"(?<![\w-])(?:echo|printf|Write-Output)[ \t]{1,5}(?:-[neE]{1,3}[ \t]{1,5})?" + QUOTED +
                    r"[ \t]{0,5}\|[^\n|;&]{0,200}?(?:--password-stdin|--passphrase-fd|sudo[ \t]+-S)\b")
 PROSE = re.compile(r"(?i)(" + KEY + r")([ \t]\w{1,20})?(?:[*_]{2})?(?:[ \t]{0,5}:[*_]{0,2}|[*_]{0,2}[ \t]{1,5}is[ \t:])"
@@ -90,7 +99,7 @@ PEM = re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
 PEM_END = "-----END "
 PEM_LINE = re.compile(r"[A-Za-z0-9+/=]{16,}")
 BASE64 = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
-QUICK = re.compile(r"(?i)pass|pwd|secret|token|key|credential|cookie|session|basic|bearer|://|-u |mysql|mariadb|mongo|"
+QUICK = re.compile(r"(?i)pass|pw|secret|token|key|credential|cookie|session|basic|bearer|://|-u |mysql|mariadb|mongo|"
                    r"login|redis-cli|plink|pscp|psftp|ldap|smb|rpc|sudo|auth|[A-Za-z0-9+/_=-]{15,}")
 
 # Endings that make `token` or `password` the name of something harmless: token_count, PASSWORD_FILE, tokenizer.
@@ -98,6 +107,7 @@ HARMLESS_ENDING = re.compile(
     r"(?i)s?[_.-]?(?:count|limit|type|name|url|uri|path|file|dir|length|len|size|expir|min|max|budget|usage|label|field|env|"
     r"var|header|prefix|polic|hint|prompt|reset|manager|store|provider|service|scope|format|pattern|regex|rule|required|"
     r"enabled|valid|address|endpoint|input|param|error|missing|id\b)|s$|i[sz]")
+SHORT_ENDING = re.compile(r"(?i)[_.-]?(?:\d+|prod|dev|test|staging|live|old|new|main|user|admin|root)?")  # of pass and pw
 NOT_A_VALUE = re.compile(r"(?i)\[SECRET\b|x{4,}|\.{3}|your[ _-]|change[ _-]?me|env[.:(]|(?:os|process|import|self|this|args|"
                          r"config|options|settings|params|props|req|request|ctx|state|user|data)\.[a-z_]")
 PLACEHOLDER = re.compile(r"<[^<>]*>|\{[^{}]*\}|\$[A-Z_][A-Z0-9_]*\b|\$[a-z_]+\b|\$[{(]|%[A-Za-z_]\w*%$|%[sdrv]\b|%\(\w+\)s|"
@@ -105,6 +115,7 @@ PLACEHOLDER = re.compile(r"<[^<>]*>|\{[^{}]*\}|\$[A-Z_][A-Z0-9_]*\b|\$[a-z_]+\b|
 WORDS = {"true", "false", "null", "none", "undefined", "nil", "string", "str", "text", "int", "number", "boolean", "bool", "any",
          "required", "optional", "password", "passwd", "secret", "token", "key", "yes", "no", "bearer", "basic", "input", "prompt",
          "hidden", "redacted", "unknown", "void", "object", "self", "this", "n/a", "env", "example", "placeholder", "bytes"}
+RESULTS = {"pass", "fail", "passed", "failed", "ok", "error", "skip", "skipped", "warn", "warning", "none", "all"}  # of a test
 CONFIG = {"config", "yaml", "toml", "json", "data", "xml", "registry", "dockerfile", "requirements"}
 
 MARKER = re.compile(r"\[U\+[0-9A-F]{4,6}(?: [A-Z]{1,6})?\]|\[\d+x [a-z-]+ U\+[0-9A-F]{4,6}\.\.\]")  # written by visible()
@@ -139,21 +150,31 @@ def _placeholder(value: str, code: bool = False) -> bool:
     return bool(NOT_A_VALUE.match(value) or PLACEHOLDER.match(value) or code and value[:1] in tuple("[<{$%(*"))
 
 
+def _random(value: str) -> bool:
+    """Letters and digits, and not the look of a name (test_login2, sha256-based, a1.pem)."""
+    return (len(value) >= 6 and bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value)) and (
+        not re.search(r"[_./:-]", value) or bool(re.search(r"[a-z].*[A-Z]|[A-Z].*[a-z]", value)) and "/" not in value))
+
+
 def _is_value(value: str, key: str, ending: str, sign: str, quoted: bool, kind: str, before: str, after: str) -> bool:
     """Is the right side of `key = value` a secret itself, or code that fetches one, a type, a description, ...?"""
     if len(value) < 4 or HARMLESS_ENDING.match(ending) or _placeholder(value, not quoted) or re.search(r"\$\{|\{\{[^{}]*\}\}", value):
         return False
     if value.lower().strip(".,;:!?*") in WORDS or re.match(r"(?i)[a-z][a-z0-9+.-]{1,20}://|[~.]?/[\w.-]+/[\w./-]*$", value):
         return False
-    password = key.lower().startswith(("pass", "pwd"))
+    password, short = key.lower().startswith(("pass", "pw")), key.lower() in ("pass", "pw")
+    if short and (value.lower() in RESULTS or not SHORT_ENDING.fullmatch(ending)):
+        return False
     if value.isdigit():
-        return password
+        return password and (not short or sign == "=")
     if re.search(r"\s", value):  # a sentence, unless it can be a pass phrase
-        return password and kind in CONFIG and quoted and value.count(" ") < 6 and len(value) < 64
+        return password and not short and kind in CONFIG and quoted and value.count(" ") < 6 and len(value) < 64
     if quoted:
         return password or not re.fullmatch(r"[a-z]+(?:[_.-][a-z]+)*", value) or len(value) >= 32
     if after in "([" and after:
         return False
+    if short and not (sign == "=" and key.isupper()) and kind not in CONFIG:
+        return _random(value)
     if (sign == "=" and (key.isupper() or before in "\n?&")) or kind in CONFIG:
         return True  # .env style, a URL parameter, or a file that has no expressions
     return (len(value) >= 6 and bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value))
@@ -217,20 +238,22 @@ def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int
         for m in matches(rx, *KEY_WORDS):
             if _is_value(m.group(3), m.group(1), m.group(2), " ", rx is ELEMENT, kind, "", text[m.end(3):m.end(3) + 1]):
                 out.append((m.start(3), m.end(3), _label(m.group(1)), _strong(m.group(3), kind)))
-    for m in matches(LINE, *KEY_WORDS):
+    for m in itertools.chain(matches(LINE, *KEY_WORDS), matches(ENV, "env")):
         key, ending, sign, value = m.groups()
         if _placeholder(value.rstrip()):
             continue
         words = sign == "=" and _label(key) == "password" and re.fullmatch(r"\S+(?: [\w.,!?-]+){1,5}\s*", value)
         value = value.rstrip() if words else re.match(r"\S+", value).group()
-        if (known is not None and value in known) or (kind in LINE_KINDS and len(value) > 3 and (
+        if (known is not None and value in known) or ((kind in LINE_KINDS or m.re is ENV) and len(value) > 3 and (
                 words or _is_value(value, key, ending, sign, True, kind, "\n", "")) and not HARMLESS_ENDING.match(ending)):
             out.append((m.start(4), m.start(4) + len(value), _label(key), _strong(value, kind)))
-    for rx, g, words in ((COMMAND, 0, PROGRAMS), (PIPED, 0, ("-stdin", "sudo", "-fd")), (NAME_VALUE, 2, KEY_WORDS),
-                         (VALUE_NAME, 0, KEY_WORDS)):
+    for rx, g, words in ((COMMAND, 0, PROGRAMS), (CALLED, 0, ("auth", "login")), (PIPED, 0, ("-stdin", "sudo", "-fd")),
+                         (NAME_VALUE, 2, KEY_WORDS), (VALUE_NAME, 0, KEY_WORDS)):
         for m in matches(rx, *words):
             group = next(i for i in (g + 1, g + 2, g + 3) if m.group(i) is not None)
             value, key, ending = m.group(group), *(("password", "") if m.re.groups == 3 else m.group(1, 2) if g else m.group(4, 5))
+            if rx is CALLED and group == g + 3:
+                continue  # an expression
             if (value.lower() not in WORDS and not _placeholder(value, group == g + 3) if m.re.groups == 3 else
                     _is_value(value, key, ending, " ", True, kind, "", "")):
                 out.append((m.start(group), m.end(group), _label(key), _strong(value, kind)))
@@ -238,6 +261,12 @@ def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int
         for m in matches(rx, *KEY_WORDS):
             if _is_value(m.group(3), m.group(1), m.group(2) or "", " ", quoted, "", "", ""):
                 out.append((m.start(3), m.end(3), _label(m.group(1)), _strong(m.group(3), kind)))
+    for m in matches(SENTENCE, "key is", "pass is", "password is", "token is", "secret is", "passphrase is", "passcode is"):
+        if _random(m.group(2)) and not _placeholder(m.group(2), True):
+            out.append((m.start(2), m.end(2), _label(m.group(1)), True))
+    for m in matches(URL_PARAMETER, "?", "&"):
+        if _random(m.group(1)):
+            out.append((m.start(1), m.end(1), "key in a URL", True))
     for m in matches(AUTH_BLOB, "auth"):
         if ":" in _decode(m.group(1)):
             out.append((m.start(1), m.end(1), "authorization header", True))
@@ -305,7 +334,7 @@ def _before(text: str, at: int) -> str:
 
 
 def _label(key: str) -> str:
-    return "password" if key.lower().startswith(("pass", "pwd")) else "secret value"
+    return "password" if key.lower().startswith(("pass", "pw")) else "secret value"
 
 
 class Redactor:
