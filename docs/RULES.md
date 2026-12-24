@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-225 regex rules, by category. The 263 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+225 regex rules, by category. The 264 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -469,6 +469,7 @@ Several severities mean that it depends on what was found.
 | `BIN-OLE-MACROS` | high | Legacy Office/OLE file with macro indicators |
 | `BIN-PDF-AUTO-ACTION` | medium | PDF automatic action on open |
 | `BIN-PDF-EMBEDDED-FILE` | medium | PDF embeds files |
+| `BIN-PDF-ENCRYPTED` | high | Encrypted PDF |
 | `BIN-PDF-JAVASCRIPT` | high | PDF contains JavaScript |
 | `BIN-PDF-LAUNCH` | critical | PDF /Launch action (runs programs) |
 | `BIN-PDF-REMOTE-ACTION` | medium | PDF remote submit / remote go-to |

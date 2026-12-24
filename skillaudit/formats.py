@@ -16,7 +16,8 @@ import zlib
 from collections import Counter
 from typing import List, Optional, Tuple
 
-from .filetypes import MEDIA_MAGICS, decode_text, entropy, extract_strings, sniff_magic
+from . import pdf
+from .filetypes import MEDIA_MAGICS, decode_text, entropy, extract_strings, readable, sniff_magic
 from .model import Finding, TextUnit
 from .rules import CATEGORY_INFO
 from .sanitize import visible
@@ -610,28 +611,13 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
             known |= {x.partition(": ")[2] for x in known}
             s = "\n".join(x for x in s.split("\n") if x not in known)
         if magic in MEDIA_MAGICS and len(s) > MEDIA_STRINGS:
-            s = _readable(s)
+            s = readable(s)
         if s:
             units.append(TextUnit(path, s, "binary-strings", origin="strings"))
     return findings, units, subs
 
 
-MEDIA_STRINGS = 1_000_000
-READABLE = re.compile(r"(?:[A-Za-z]{2,20}[ \t/.:|=_-]{1,5}){3}|(?!(.)\1{5})[A-Za-z0-9+/=_-]{20}")
-
-
-def _readable(text: str) -> str:
-    """The pixels of a dark photo and the samples of a quiet song are printable, so uncompressed media can hold megabytes of
-    "text". Of that much, only the surroundings of three words in a row or of a long token are searched."""
-    out, pos = [], 0
-    for m in READABLE.finditer(text):
-        lo, hi = max(pos, m.start() - 200), min(len(text), m.end() + 200)
-        if lo > pos:
-            out.append("\n")
-        if hi > lo:
-            out.append(text[lo:hi])
-            pos = hi
-    return "".join(out)
+MEDIA_STRINGS = 1_000_000  # the pixels of a dark photo and the samples of a quiet song are printable: no text at all
 
 
 def _polyglot(data: bytes) -> str:
@@ -740,55 +726,16 @@ def _ole(path: str, data: bytes) -> List[Finding]:
               "Binary office/installer format; cannot be reviewed as text.")]
 
 
-PDF_TEXT = re.compile(rb"\([^\\()]*(?:\\.[^\\()]*)*\)|<[0-9A-Fa-f\s]{2,4000}>|T[Jj]|['\"](?=\s)", re.S)
-
-
-def _pdf_text(blob: bytes, texts: List[str]) -> None:
-    """Collect the strings that a page's text operators draw."""
-    pending: List[str] = []
-    for m in PDF_TEXT.finditer(blob):
-        tok = m.group(0)
-        if tok[:1] == b"(":
-            pending.append(re.sub(r"\\(.)", r"\1", tok[1:-1].decode("latin-1"), flags=re.S))
-        elif tok[:1] == b"<":
-            digits = re.sub(rb"\s", b"", tok[1:-1])
-            text = bytes.fromhex(digits[:len(digits) & ~1].decode("ascii")).decode("latin-1")
-            if text.isprintable():
-                pending.append(text)
-        else:
-            if pending:
-                texts.append("".join(pending))
-            pending = []
-        if len(pending) > 1000 or len(texts) > 200_000:
-            pending = []
-
-
 def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
     findings: List[Finding] = []
-    raw = data[:30_000_000]
-    blobs = [raw]
-    budget = 30_000_000
-    cut_off = len(data) > len(raw)
-    pos = raw.find(b"stream")
-    while pos >= 0:
-        start = pos + 6
-        start += 2 if raw[start:start + 2] == b"\r\n" else 1 if raw[start:start + 1] in (b"\n", b"\r") else 0
-        end = raw.find(b"endstream", start)
-        end = len(raw) if end < 0 else end
-        if budget <= 0:
-            cut_off = True
-            break
-        content, _, problem = _inflate(memoryview(raw)[start:end], "zlib", min(2_000_000, budget))
-        if not content and problem:  # not compressed (or not with Flate): the page text may be right there
-            content = raw[start:min(end, start + 2_000_000)]
-        budget -= len(content)
-        blobs.append(content)
-        pos = raw.find(b"stream", end + 9)
-    if cut_off:
+    doc = pdf.Pdf(data)
+    if not doc.complete:
         findings.append(F("COVERAGE-PARTIAL", "File only partially scanned", "medium", "filesystem", path,
-                          "The PDF unpacks to more than the scanner reads; the rest was NOT scanned."))
-    names = b"\n".join(blobs)  # /J#61vaScript is another spelling of /JavaScript
-    names = re.sub(rb"#([2-7][0-9A-Fa-f])", lambda m: bytes([int(m.group(1), 16)]), names)
+                          "The PDF unpacks to more than the scanner reads; the rest was NOT scanned.", origin="coverage"))
+    if doc.encrypted:
+        findings.append(F("BIN-PDF-ENCRYPTED", "Encrypted PDF", "high", "binary", path, "Its text was NOT scanned. With an empty "
+                          "password, which is common, every PDF program and agent opens it without asking.", caps=("obfuscation",)))
+    parts = b"\n".join([doc.objects] + [pdf.names(s) for s in doc.streams])
     checks = (
         (rb"/JavaScript\b|/JS\b", "BIN-PDF-JAVASCRIPT", "PDF contains JavaScript", "high"),
         (rb"/Launch\b", "BIN-PDF-LAUNCH", "PDF /Launch action (runs programs)", "critical"),
@@ -798,16 +745,11 @@ def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
         (rb"/SubmitForm\b|/GoToR\b|/ImportData\b", "BIN-PDF-REMOTE-ACTION", "PDF remote submit / remote go-to", "medium"),
     )
     for rx, rid, title, sev in checks:
-        n = sum(1 for _ in re.finditer(rx, names))
+        n = sum(1 for _ in re.finditer(rx, parts))
         if n:
             findings.append(F(rid, title, sev, "binary", path, "%d occurrence(s)." % n,
                               caps=("execute",) if sev in ("high", "critical") else ()))
-    texts: List[str] = []
-    for blob in blobs[1:]:
-        _pdf_text(blob, texts)
-    # The strings are glyph numbers: a control code among them is a glyph (or font data), never a character on the page.
-    page = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\xad]", "", " ".join(texts))
-    return findings, [TextUnit(path, page, "text", origin="pdf-text")] if page.strip() else []
+    return findings, [TextUnit(path, text, "text", origin="pdf-text") for text in doc.texts]
 
 
 # ---------------------------------------------------------------------- images and other media

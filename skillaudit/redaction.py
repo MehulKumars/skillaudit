@@ -59,8 +59,10 @@ COMMAND = re.compile(  # options that say nothing by themselves: mysql -pSECRET,
     r"(?i:ConvertTo-SecureString)[ \t]{1,5}(?:(?i:-String)[ \t]{1,5})?)" + QUOTED)
 PIPED = re.compile(r"(?<![\w-])(?:echo|printf|Write-Output)[ \t]{1,5}(?:-[neE]{1,3}[ \t]{1,5})?" + QUOTED +
                    r"[ \t]{0,5}\|[^\n|;&]{0,200}?(?:--password-stdin|--passphrase-fd|sudo[ \t]+-S)\b")
-PROSE = re.compile(r"(?i)(" + KEY + r")([ \t]\w{1,20})?(?:[*_]{2})?(?:[ \t]{0,5}:[*_]{0,2}|[*_]{0,2}[ \t]{1,5}is[ \t:])[ \t]{0,5}[*_`]{1,3}([^\s`*]{6,300})")
-BLOCK = re.compile(r"(?im)^[ \t-]{0,40}[\w.-]{0,60}?(" + KEY + r")([\w.-]{0,30}):[ \t]{0,20}[|>][+-]?[ \t]{0,20}\n[ \t]{1,40}(\S{4,500})[ \t]{0,20}$")
+PROSE = re.compile(r"(?i)(" + KEY + r")([ \t]\w{1,20})?(?:[*_]{2})?(?:[ \t]{0,5}:[*_]{0,2}|[*_]{0,2}[ \t]{1,5}is[ \t:])"
+                   r"[ \t]{0,5}[*_`]{1,3}([^\s`*]{6,300})")
+BLOCK = re.compile(r"(?im)^[ \t-]{0,40}[\w.-]{0,60}?(" + KEY + r")([\w.-]{0,30}):[ \t]{0,20}[|>][+-]?[ \t]{0,20}\n"
+                   r"[ \t]{1,40}(\S{4,500})[ \t]{0,20}$")
 AUTH_BLOB = re.compile(r"(?i)(?<![A-Za-z0-9])_?auth[\"']?[ \t]{0,5}[:=][ \t]{0,5}[\"']?([A-Za-z0-9+/]{8,2000}={0,2})")  # docker, npm
 _NAME = r"\b(?:key|name|id)\\{0,2}[\"']?\s{0,5}[:=]\s{0,5}\\{0,2}[\"']?[\w.:-]{0,40}?(" + KEY + r")([\w.-]{0,30})\\{0,2}[\"']?"
 _VALUE = r"\bvalue\\{0,2}[\"']?\s{0,5}[:=]\s{0,5}" + QUOTED

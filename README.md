@@ -112,7 +112,7 @@ credential-stealing script (SkillJect):<br><br><img src="docs/images/skillject-c
 
 ## What it checks
 
-225 pattern rules and 263 built-in analyzer checks, grouped by what an attacker is trying to do. The full
+225 pattern rules and 264 built-in analyzer checks, grouped by what an attacker is trying to do. The full
 list is in [docs/RULES.md](docs/RULES.md). Every finding is mapped to MITRE ATT&CK, MITRE ATLAS, OWASP LLM Top 10
 2025, the OWASP Agentic Top 10 2026 and the OWASP Agentic Skills Top 10.
 
@@ -371,7 +371,7 @@ release 1.1.0 on. Inputs, outputs and security notes: [docs/GITHUB-ACTION.md](do
 skillaudit/        the scanner (pure standard library)
   walker.py        filesystem traversal, Windows attributes, NTFS streams
   filetypes.py     magic bytes, text decoding, file kinds
-  formats.py       archives, binaries, Office, PDF, images, pickle
+  formats.py       archives, binaries, Office, images, pickle      pdf.py   the text of a PDF
   unicode_checks.py, hidden.py, decoders.py   hidden-content analysis
   rules.py         225 pattern rules      engine.py   applies them   iocs.py   indicators
   skillmd.py       manifest analysis      correlate.py   attack chains and scoring

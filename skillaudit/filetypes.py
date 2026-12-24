@@ -390,6 +390,29 @@ def str_entropy(s: str) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
 
 
+_FAR = r"[^\x00-\u024f\W\d_]"  # letters of other scripts than Latin, of which gibberish has few
+_WORDS = re.compile(r"(?:(?:[A-Za-z]{2,20}|%s{2,20})[ \t/.:|=_-]{1,5}){3}|%s{6}|(?!(.)\1{5})[A-Za-z0-9+/=_-]{20}" % (_FAR, _FAR))
+
+
+def word_share(text: str) -> float:
+    """How much of a text is words. Bytes read as Latin-1 are letters with accents more often than not."""
+    words = sum(len(w) for w in re.findall(r"[A-Za-z]{2,}|%s+" % _FAR, text))
+    return words / max(1, len(text) - text.count(" ") - text.count("\n"))
+
+
+def readable(text: str) -> str:
+    """The surroundings of three words in a row or of a long token, for data that is mostly gibberish."""
+    out, pos = [], 0
+    for m in _WORDS.finditer(text):
+        lo, hi = max(pos, m.start() - 200), min(len(text), m.end() + 200)
+        if lo > pos:
+            out.append("\n")
+        if hi > lo:
+            out.append(text[lo:hi])
+            pos = hi
+    return "".join(out)
+
+
 _ASCII_STR = re.compile(rb"[\x20-\x7e\t]{6,}")
 _UTF16_STR = re.compile(rb"(?:[\x20-\x7e]\x00){6,}")
 

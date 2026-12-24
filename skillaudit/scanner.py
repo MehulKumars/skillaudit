@@ -50,6 +50,8 @@ LIMITATIONS = [
     "Compiled code (.pyc, native binaries, wasm) is only inspected via printable strings.",
     "Pictures are not looked at: text drawn in an image, or hidden in its pixel values, is not found. Metadata, appended "
     "data and readable text between the pixels are searched.",
+    "The text of a PDF is read with the character maps in the file. Scanned pages, fonts without a map and encrypted PDFs "
+    "are not read.",
     "7z/rar/cab/dmg/iso archives and encrypted zip members cannot be opened offline with the standard library.",
     "Packed git history (.pack files) is not decompressed; loose git objects are.",
     "A clean result is not proof of safety. Pair this report with a sandboxed test run and author verification.",

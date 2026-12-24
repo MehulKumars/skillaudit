@@ -417,7 +417,8 @@ for _id, _sev, _objects in (("BIN-PDF-JAVASCRIPT", "high", b"/S /JavaScript"),
                             ("BIN-PDF-AUTO-ACTION", "medium", b"/OpenAction 2 0 R"),
                             ("BIN-PDF-EMBEDDED-FILE", "medium", b"/EmbeddedFiles 2 0 R"),
                             ("BIN-PDF-XFA-RICHMEDIA", "medium", b"/XFA 2 0 R"),
-                            ("BIN-PDF-REMOTE-ACTION", "medium", b"/S /SubmitForm")):
+                            ("BIN-PDF-REMOTE-ACTION", "medium", b"/S /SubmitForm"),
+                            ("BIN-PDF-ENCRYPTED", "high", b"/Encrypt 2 0 R")):
     case(_id, _sev, {"a.pdf": pdf(_objects)}, {"a.pdf": pdf(b"/Type /Catalog")})
 case("BIN-OFFICE-MACROS", "high", {"a.docx": office(("word/vbaProject.bin", "x"))}, {"a.docx": office()})
 case("BIN-OFFICE-ACTIVEX", "medium", {"a.docx": office(("word/activeX/activeX1.xml", "<x/>"))}, {"a.docx": office()})
