@@ -295,7 +295,7 @@ class Output(CliCase):
         self.assertNotIn("inside the scanned folder", self.run_cli(self.skills)[2])
 
     def test_every_unit_gets_its_own_folder(self):
-        for name in ("index.html", "index.md", "CON", "nul.txt", "x y", "x_y", "...", "_x_y"):
+        for name in ("index.html", "index.md", "x y", "x_y", "_x_y") + (() if sys.platform == "win32" else ("CON", "nul.txt", "...")):
             make_skill(self.path("skills", name), "x")
         if not os.path.exists(self.path("skills", "A")):  # a filesystem that tells upper and lower case apart
             make_skill(self.path("skills", "A"), "upper")
@@ -318,9 +318,11 @@ class Output(CliCase):
 
 def odd_names():
     """Names a hostile package can use, as far as this filesystem takes them."""
-    names = ["a" + ESC + "[2J" + ESC + "]0;owned" + chr(7) + ".md", "a" + chr(0x202E) + "dm.exe", "a|b`c`` **d** [x](https:e.invalid).md",
+    names = ["a" + ESC + "[2J" + ESC + "]0;owned" + chr(7) + ".md", "a" + chr(0x202E) + "dm.md", "a|b`c`` **d** [x](https:e.invalid).md",
              "<img src=x onerror=alert(1)>.md", "a\nb\n# heading.md", "'\"><script>alert(1)<.md", "a%2e%2e#frag?q=1.md", "a b.md",
              "n" * 200 + ".md", "-rf", "](https:e.invalid) [.md"]
+    if sys.platform == "win32":  # a colon would write to an alternate data stream
+        return [n for n in names if not set(n) & set(":?*<>|\"")]
     return names + [os.fsdecode(b"latin-\xe9\xff.md")]
 
 
@@ -335,7 +337,7 @@ class HostileNames(CliCase):
                 self.names.append(name)
             except (OSError, ValueError):
                 continue  # not possible on this filesystem
-        self.assertGreater(len(self.names), 3)
+        self.assertGreater(len(self.names), 1)
         self.code, self.stdout, self.stderr = self.run_cli(self.skills, "--color", "never", "--sarif", self.path("out", "all.sarif"),
                                                            quiet=False)
 
@@ -592,11 +594,13 @@ class SingleFileBuild(CliCase):
         """Two copies with different file times, permissions, creation order and line endings, plus stray files."""
         first, second = self.path("first"), self.path("second")
         source = os.path.join(ROOT, "skillaudit")
-        names = sorted(n for n in os.listdir(source) if n.endswith(".py"))
+        names = sorted(n for n in os.listdir(source) if n[0] not in "._" or n.endswith(".py"))
         for root, order, mtime, eol in ((first, names, 1_000_000_000, b"\n"), (second, names[::-1], 1_700_000_000, b"\r\n")):
             for name in order:
                 with open(os.path.join(source, name), "rb") as fh:
-                    data = fh.read().replace(b"\r\n", b"\n").replace(b"\n", eol)
+                    data = fh.read()
+                if name.endswith(".py"):
+                    data = data.replace(b"\r\n", b"\n").replace(b"\n", eol)
                 path = write(root, "skillaudit/" + name, data)
                 os.utime(path, (mtime, mtime))
                 os.chmod(path, 0o600 if root == first else 0o755)

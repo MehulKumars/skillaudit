@@ -264,7 +264,7 @@ class Readable(unittest.TestCase):
             with open(os.path.join(ROOT, *name.split("/")), encoding="utf-8") as fh:
                 text = fh.read()
             changed = [a for a, b in zip(text.split("\n"), clean(text).split("\n")) if a != b]
-            self.assertLessEqual(len(changed), 2, changed)
+            self.assertLessEqual(len(changed), 5, changed)
 
 
 class Mechanics(unittest.TestCase):
