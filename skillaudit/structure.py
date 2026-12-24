@@ -316,7 +316,7 @@ def special_content_checks(relpath: str, text: str) -> List[Finding]:
     if base == "package.json":
         try:
             doc = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):  # not JSON, or nested deeply on purpose
             doc = None
         if isinstance(doc, dict):
             scripts = doc.get("scripts") or {}

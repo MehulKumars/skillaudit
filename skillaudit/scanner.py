@@ -105,6 +105,18 @@ def describe_error(exc: BaseException) -> str:
     return type(exc).__name__ + (": " + text if text else "") + where
 
 
+class _Unit:
+    """What the analyzers of one scan unit share."""
+
+    def __init__(self, engine: ContentEngine, cov: dict):
+        self.engine = engine
+        self.findings: List[Finding] = []
+        self.cov = cov
+        self.limits = Limits()
+        self.texts: Dict[str, str] = {}
+        self.failed: List[str] = []      # analyzers that raised
+
+
 class Scanner:
     def __init__(self, options: Optional[ScanOptions] = None):
         self.opts = options or ScanOptions()
@@ -116,15 +128,13 @@ class Scanner:
         started = datetime.now(timezone.utc).isoformat(timespec="seconds")
         res = ScanResult(tool=TOOL_NAME, version=__version__, unit_name=name, target=root, started=started)
         sink = IOCSink()
-        engine = ContentEngine(self.rules, sink)
-        findings: List[Finding] = []
         records: List[FileRecord] = []
         errors: List[str] = []
-        texts: Dict[str, str] = {}
         skill_units: List[TextUnit] = []
         cov = {"files": 0, "text_files": 0, "binary_files": 0, "archives_opened": 0, "archive_members": 0,
                "bytes_read": 0, "partial": [], "unreadable": [], "encrypted": [], "ads_streams": 0, "errors": errors}
-        limits = Limits()
+        ctx = _Unit(ContentEngine(self.rules, sink), cov)
+        findings, texts = ctx.findings, ctx.texts
         excl = {os.path.abspath(e) for e in exclude}
 
         queue = deque()
@@ -138,7 +148,8 @@ class Scanner:
         while queue:
             e = queue.popleft()
             all_entries.append(e)
-            findings.extend(structure.check_entry(e, root_for_links))
+            findings.extend(self._guard(ctx, e.relpath, "the name and attribute checks", structure.check_entry, e,
+                                        root_for_links))
             for stream, size in e.ads:
                 cov["ads_streams"] += 1
                 try:
@@ -174,14 +185,18 @@ class Scanner:
                 records.append(FileRecord(path=e.relpath, kind="encrypted", size=e.size, container=e.container,
                                           flags=self._flags(e) + ["encrypted-unscannable"]))
                 continue
-            rec, subs, unit = self._process_file(e, engine, findings, cov, limits, texts)
+            rec, subs, unit = self._guard(ctx, e.relpath, "the file scan", self._process_file, e, ctx,
+                                          default=(None, (), None))
+            if rec is None:
+                rec = FileRecord(path=e.relpath, kind="unreadable", size=e.size, container=e.container,
+                                 flags=self._flags(e) + ["unscanned"])
             records.append(rec)
             if unit is not None and unit.is_skill_md:
                 skill_units.append(unit)
             for s in subs:
                 queue.append(s)
 
-        findings.extend(structure.check_tree(all_entries, root_for_links))
+        findings.extend(self._guard(ctx, "", "the folder-level check", structure.check_tree, all_entries, root_for_links))
 
         # ---- SKILL.md analysis
         all_paths = {e.relpath for e in all_entries if not e.is_dir}
@@ -190,7 +205,8 @@ class Scanner:
             skill_dir = posixpath.dirname(u.path)
             dir_name = posixpath.basename(skill_dir.replace("!/", "/")) if skill_dir else os.path.basename(
                 root if os.path.isdir(root) else os.path.dirname(root))
-            f, meta = skillmd.analyze_skill_md(u, skill_dir, dir_name, all_paths)
+            f, meta = self._guard(ctx, u.path, "the manifest analyzer", skillmd.analyze_skill_md, u, skill_dir, dir_name,
+                                  all_paths, default=((), {"path": u.path}))
             findings.extend(f)
             skills.append(meta)
         if not skills:
@@ -199,7 +215,7 @@ class Scanner:
                                     message="Scanned as a generic folder/file. Skill-manifest checks were skipped."))
 
         # ---- correlation
-        findings.extend(correlate.chains(findings, skills))
+        findings.extend(self._guard(ctx, "", "the correlation step", correlate.chains, findings, skills))
 
         # ---- known-bad file hashes
         for r in records:
@@ -209,6 +225,9 @@ class Scanner:
                                         message="SHA-256 %s - %s" % (r.sha256, iocs.KNOWN_BAD_SHA256[r.sha256]),
                                         origin="ioc"))
 
+        if ctx.failed:
+            res.error = "%d analyzer(s) failed: %s" % (len(ctx.failed), "; ".join(ctx.failed[:3]))
+            errors.extend(ctx.failed)
         findings = self._dedupe(findings)
         for f in findings:
             if not f.references:
@@ -249,6 +268,21 @@ class Scanner:
         res.duration_s = round(time.time() - t0, 2)
         return res
 
+    def _guard(self, ctx: "_Unit", path: str, what: str, fn, *args, default=()):
+        """Run one analyzer. When it raises, say so in a finding and carry on: a crash on one hostile file must not
+        lose what the other analyzers, and the other files, have to say."""
+        try:
+            return fn(*args)
+        except Exception as exc:
+            why = describe_error(exc)
+            ctx.failed.append("%s (%s): %s" % (visible(path) or "(package)", what, why))
+            ctx.findings.append(Finding(
+                rule_id="COVERAGE-ANALYZER-ERROR", title="An analyzer failed on this file", severity="high",
+                category="filesystem", path=path, confidence="high", origin="coverage",
+                message="%s stopped with %s. This part of the file was NOT scanned; input that breaks a scanner can be "
+                        "deliberate." % (what, why)))
+            return default
+
     def failed_unit(self, name: str, root: str, exc: BaseException) -> ScanResult:
         """The result for a unit whose scan raised: it is reported as not scanned instead of being left out."""
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -287,8 +321,8 @@ class Scanner:
             flags.append(e.special)
         return flags
 
-    def _process_file(self, e: Entry, engine: ContentEngine, findings: List[Finding], cov: dict, limits: Limits,
-                      texts: Dict[str, str]):
+    def _process_file(self, e: Entry, ctx: _Unit):
+        findings, cov, engine = ctx.findings, ctx.cov, ctx.engine
         name = e.name
         subs: List[Entry] = []
         try:
@@ -360,7 +394,7 @@ class Scanner:
                     t2, _ = decode_text(body)
                     if t2:
                         unit = TextUnit(e.relpath + " (git blob)", t2, "text", origin="git-history")
-                        findings.extend(engine.scan(unit))
+                        findings.extend(self._guard(ctx, unit.path, "the content engine", engine.scan, unit))
                 return rec, subs, None
             except zlib.error:
                 pass
@@ -377,24 +411,27 @@ class Scanner:
             else:
                 if magic in OPENABLE_ARCHIVES:
                     cov["archives_opened"] += 1
-                af, members = open_archive(e.relpath, data, magic, e.depth + 1, limits)
+                af, members = self._guard(ctx, e.relpath, "the archive reader", open_archive, e.relpath, data, magic,
+                                          e.depth + 1, ctx.limits, default=((), ()))
                 findings.extend(af)
                 cov["archive_members"] += len(members)
                 for mem in members:
                     if mem.data is not None:
-                        otext = office_text(mem.relpath, mem.data)
+                        otext = self._guard(ctx, mem.relpath, "the Office text reader", office_text, mem.relpath, mem.data)
                         if otext:
-                            findings.extend(engine.scan(TextUnit(mem.relpath, otext, "text", origin="office-text")))
+                            findings.extend(self._guard(ctx, mem.relpath, "the content engine", engine.scan, TextUnit(
+                                mem.relpath, otext, "text", origin="office-text")))
                 subs.extend(members)
             cov["binary_files"] += 1
             return rec, subs, None
 
         if not is_text:
             cov["binary_files"] += 1
-            bf, units, bsubs = analyze_binary(e.relpath, data, magic, name)
+            bf, units, bsubs = self._guard(ctx, e.relpath, "the binary-format analyzer", analyze_binary, e.relpath, data,
+                                           magic, name, default=((), (), ()))
             findings.extend(bf)
             for u in units:
-                findings.extend(engine.scan(u))
+                findings.extend(self._guard(ctx, u.path, "the content engine", engine.scan, u))
             subs.extend(bsubs)
             return rec, subs, None
 
@@ -402,20 +439,22 @@ class Scanner:
         rec.lines = text.count("\n") + 1
         origin = "ads" if e.meta.get("ads") else "file"
         unit = TextUnit(e.relpath, text, kind, origin=origin, is_skill_md=(name.lower() == "skill.md"))
-        findings.extend(engine.scan(unit))
-        findings.extend(structure.special_content_checks(e.relpath, text))
+        findings.extend(self._guard(ctx, e.relpath, "the content engine", engine.scan, unit))
+        findings.extend(self._guard(ctx, e.relpath, "the special-file check", structure.special_content_checks, e.relpath,
+                                    text))
         if kind in ("svg", "html"):
-            findings.extend(svg_html_checks(e.relpath, text))
+            findings.extend(self._guard(ctx, e.relpath, "the SVG/HTML check", svg_html_checks, e.relpath, text))
         if magic == "rtf" or ext == ".rtf":
-            findings.extend(rtf_checks(e.relpath, text))
-        if ext in (".pkl", ".pickle", ".joblib", ".dill", ".pck"):
-            findings.extend(pickle_findings(e.relpath, data))  # protocol-0 pickles are plain ASCII
+            findings.extend(self._guard(ctx, e.relpath, "the RTF check", rtf_checks, e.relpath, text))
+        if ext in (".pkl", ".pickle", ".joblib", ".dill", ".pck"):  # protocol-0 pickles are plain ASCII
+            findings.extend(self._guard(ctx, e.relpath, "the pickle reader", pickle_findings, e.relpath, data))
         if kind == "notebook":
-            cells = self._notebook_cells(text)
+            cells = self._guard(ctx, e.relpath, "the notebook reader", self._notebook_cells, text)
             if cells:
-                findings.extend(engine.scan(TextUnit(e.relpath + "#cells", cells, "python", origin="notebook-cells")))
+                findings.extend(self._guard(ctx, e.relpath, "the content engine", engine.scan, TextUnit(
+                    e.relpath + "#cells", cells, "python", origin="notebook-cells")))
         if len(text) <= 4_000_000:
-            texts[e.relpath] = text
+            ctx.texts[e.relpath] = text
         return rec, subs, unit
 
     @staticmethod
@@ -434,18 +473,27 @@ class Scanner:
 
     @staticmethod
     def _notebook_cells(text: str) -> str:
+        """Cell sources and text outputs. The file is hostile, so every level may have any JSON type."""
         try:
             nb = json.loads(text)
-        except ValueError:
-            return ""
+        except (ValueError, RecursionError):
+            return ""  # the raw text has been scanned already
+
+        def items(obj, key):
+            v = obj.get(key) if isinstance(obj, dict) else None
+            return v if isinstance(v, list) else []
+
+        def joined(v):
+            return "".join(map(str, v)) if isinstance(v, list) else str(v or "")
         parts = []
-        for i, cell in enumerate(nb.get("cells", []) if isinstance(nb, dict) else []):
-            src = cell.get("source", "")
-            src = "".join(src) if isinstance(src, list) else str(src)
-            parts.append("# --- cell %d (%s) ---\n%s" % (i, cell.get("cell_type", "?"), src))
-            for out in cell.get("outputs", []) or []:
-                t = out.get("text") or (out.get("data") or {}).get("text/plain") or ""
-                parts.append("".join(t) if isinstance(t, list) else str(t))
+        for i, cell in enumerate(items(nb, "cells")):
+            if not isinstance(cell, dict):
+                cell = {"source": cell}
+            parts.append("# --- cell %d (%s) ---\n%s" % (i, cell.get("cell_type", "?"), joined(cell.get("source"))))
+            for out in items(cell, "outputs"):
+                if isinstance(out, dict):
+                    data = out.get("data")
+                    parts.append(joined(out.get("text") or (data.get("text/plain") if isinstance(data, dict) else "")))
         return "\n".join(parts)
 
     @staticmethod
