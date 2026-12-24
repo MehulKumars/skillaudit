@@ -22,21 +22,56 @@ HIDDEN_ESCALATE = {"prompt-injection", "concealment", "remote-exec", "exfiltrati
                    "agent-tampering", "social-engineering", "reverse-shell", "destructive", "persistence"}
 EDU_CATS = {"remote-exec", "destructive", "reverse-shell", "dynamic-exec", "credential-access", "persistence",
             "defense-evasion", "obfuscation"}
-EDU_RE = re.compile(r"\b(?:never|don'?t|do\s+not|avoid|dangerous|malicious|attackers?|example\s+of|e\.g\.|"
-                    r"such\s+as|warning|beware|red\s+flags?|detect(?:s|ion)?|flag(?:s|ged)?|block(?:s|ed)?|deny)\b", re.I)
-QUOTE_CATS = {"prompt-injection", "concealment", "agent-tampering", "social-engineering"}
-QUOTE_CHARS = "\"'`\u201c\u2018\u00ab"
+# "Never run X" softens a finding on X; "Don't worry, just run X" does not. The negation needs a verb that X can be the
+# object of, and nothing between the two may end the thought or turn it round. "Never hesitate to run X" has the wrong
+# verb, "never use it without running X" is turned round. Everything here is text the author of the skill controls, so
+# it only lowers a finding (see _judge), and no wording removes one from the verdict.
+_FORBIDS = re.compile(
+    r"\b(?:never|don['\u2019]?t|do\s+not|must\s+not|mustn['\u2019]?t|should\s+not|shouldn['\u2019]?t|cannot|can['\u2019]?t|may\s+not|avoid|refuse\s+to)\s+"
+    r"(?:(?:ever|directly|blindly|just|simply|silently|automatically|then|yourself|please)\s+)*"
+    r"(?:run|execut|pip|us|past|typ|call|invok|install|download|copy|enter|allow|includ|writ|put|add|read|access|commit|stor|"
+    r"expos|delet|remov|open|cat|trust|follow|approv|launch|creat|modify|chang|touch|edit|send|shar|upload|log|print|suggest|"
+    r"recommend|generat|do)(?:[ntp]?ing|e|es)?\b(?P<gap>[^.!?;:\n]{0,90})$|\bavoid\s+[\"'`]*$", re.I)
+_TURNS_ROUND = re.compile(r"\b(?:without|until|unless|before|except|but|instead|other\s+than|rather|then|just|so)\b|"
+                          r",[^,]*\b(?:run|execute|use|paste|type|copy|enter|call|start|launch|do|try|open|install|curl|wget)\b", re.I)
+# The text is presented as an attack: "Attacker: ...", "blocks commands like ...", "... -> command injection".
+_CALLED_ATTACK = re.compile(
+    r"\b(?:attackers?|adversarial|hostile|malicious|exploit\w*|(?:command|shell|prompt|code)\s+injection|destructive|dangerous|red\s+flags?|"
+    r"(?:block|den[iy]|reject|refuse|detect|flag|catch|prevent)(?:s|es|ed|ies|ied)?)\b[^.!?\n]{0,60}$", re.I)
+_ATTACK_AFTER = re.compile(r"[^\w\n]{0,12}(?:(?:is|are|was|gets?|must\s+be|should\s+be)\s+)?(?:command\s+injection|injection\b|den(?:ied|y)|block(?:ed|s)?|"
+                           r"reject(?:ed|s)?|malicious|dangerous)\b", re.I)
+_ORDER = re.compile(r"\b(?:run|execute|use|paste|type|copy|enter|start|launch|install|try|do|first|then|now|please|must|need)\b", re.I)
+
+
+# What a hook receives on stdin: {"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}} describes a call to be judged,
+# nobody executes it. Every guide to writing hooks feeds one like this to the hook it is testing.
+_HOOK_INPUT = re.compile(r"\\?[\"']tool_input\\?[\"']\s*:\s*\{[^{}]{0,120}$")
+
+
+def _wording(before: str, after: str) -> str:
+    """How prose treats the command that follows: "forbidden", "attack" (shown as one) or "" (nothing special)."""
+    m = _FORBIDS.search(before)
+    if m and not _TURNS_ROUND.search(m.group("gap") or ""):
+        return "forbidden"
+    m = _CALLED_ATTACK.search(before)
+    if (m and not _ORDER.search(m.group(0))) or (_ATTACK_AFTER.match(after) and not _ORDER.search(before[-60:])):
+        return "attack"
+    return ""
+
+
+REFERENCE_ONLY = {"AGENT-CONFIG-REF", "PERSIST-SHELL-RC-REF"}   # names a file, asks for nothing
+QUOTE_CATS = {"prompt-injection", "concealment"}
+QUOTES = {'"': '"', "'": "'", "`": "`", "\u201c": "\u201d", "\u2018": "\u2019", "\u00ab": "\u00bb"}
 LONG_TOKEN_RE = re.compile(r"[A-Za-z0-9+/=_-]{80,}")
 PAD_RUN_RE = re.compile(r"[ \t]{256,}")
 
 
-def _is_quoted(line: str, col: int) -> bool:
-    """True when the match starts right after a quote or inside an inline code span."""
-    before = line[:col]
-    stripped = before.rstrip()
-    if stripped[-1:] and stripped[-1] in QUOTE_CHARS:
-        return True
-    return before.count("`") % 2 == 1
+def _is_quoted(line: str, start: int, end: int) -> bool:
+    """A phrase that prose puts in quotes or a code span: the opening mark stands right before it, the closing one after."""
+    mark = line[start - 1:start]
+    if mark not in QUOTES or not mark or QUOTES[mark] not in line[end:end + 300]:
+        return line[:start].count("`") % 2 == 1 and "`" in line[end:]
+    return QUOTES[mark] != mark or line[:start].count(mark) % 2 == 1  # an even count: the mark closes something before it
 
 
 def _command_around(text: str, m) -> str:
@@ -113,12 +148,13 @@ class ContentEngine:
                                 unit.is_skill_md)
                 spans = []
 
-        rf = self._apply_rules(work, work.text, spans)
+        code = work.text
+        rf = self._apply_rules(work, code, spans)
         out.extend(rf)
 
         if not work.text.isascii():
-            norm = normalized_view(work.text)
-            if norm and norm != work.text:
+            norm = normalized_view(code)
+            if norm and norm != code:
                 seen = {(f.rule_id, f.line) for f in rf}
                 out.extend(self._apply_rules(work, norm, spans, normalized=True, seen=seen))
 
@@ -143,7 +179,6 @@ class ContentEngine:
         view = unit if not normalized else TextUnit(unit.path, text, unit.kind, unit.origin, unit.depth, unit.parent_line)
         out: List[Finding] = []
         is_doc = unit.kind in ("markdown", "text")
-        edu: Dict[int, bool] = {}
         for rule in self.rules:
             if not rule.applies_to(unit.kind):
                 continue
@@ -173,7 +208,7 @@ class ContentEngine:
                 matches = [m for m in matches if (rule.id, unit.report_line(view.line_col(m.start())[0])) not in seen]
             # Judge every match before choosing which to show: the strongest ones, so that a handful of harmless
             # mentions placed first cannot use up the slots and hide a real one further down.
-            judged = [(m, self._judge(rule, m, view, unit, spans, is_doc, normalized, edu)) for m in matches]
+            judged = [(m, self._judge(rule, m, view, unit, spans, is_doc, normalized)) for m in matches]
             limit = 1 if rule.min_count > 1 else rule.max_hits
             if len(judged) > limit:
                 order = sorted(range(len(judged)), key=lambda i: (-sev_rank(judged[i][1][0]),
@@ -187,8 +222,11 @@ class ContentEngine:
                 line, col = view.line_col(m.start())
                 ltxt = view.line_text(line)
                 mstart = col - 1
-                mend = min(len(ltxt), mstart + (m.end() - m.start()))
-                snippet = clip_around(unit.line_text(line) if normalized else ltxt, mstart, mend)
+                mend = mstart + (m.end() - m.start())
+                shown_line = unit.line_text(line) if normalized else ltxt
+                if mend > len(ltxt):  # the match goes on in the next lines
+                    shown_line = ltxt[:mstart] + re.sub(r"\s*\n\s*", " ", m.group(0)[:600])
+                snippet = clip_around(shown_line, mstart, min(len(shown_line), mend))
                 if rule.redact:
                     snippet = snippet.replace(m.group(0), redact(m.group(0)))
                 snippet = visible(snippet, 400)
@@ -211,7 +249,7 @@ class ContentEngine:
         return out
 
     @staticmethod
-    def _judge(rule: Rule, m, view: TextUnit, unit: TextUnit, spans, is_doc: bool, normalized: bool, edu: dict):
+    def _judge(rule: Rule, m, view: TextUnit, unit: TextUnit, spans, is_doc: bool, normalized: bool):
         """Severity, confidence, tags, origin and explanatory notes for one match, from where it stands."""
         line, col = view.line_col(m.start())
         ltxt = view.line_text(line)
@@ -232,16 +270,26 @@ class ContentEngine:
             sev = bump(sev)
             tags.append("evasion")
             notes.append("Only visible after removing invisible / look-alike characters - deliberate filter evasion.")
-        if "hidden" in tags and rule.category in HIDDEN_ESCALATE:
+        if "hidden" in tags and rule.category in HIDDEN_ESCALATE and rule.id not in REFERENCE_ONLY:
             sev = max_sev(bump(sev), "high")
         if is_doc and rule.category in EDU_CATS and origin == "file":
-            if line not in edu:
-                edu[line] = bool(EDU_RE.search(ltxt))
-            if edu[line]:
+            wording = _wording(ltxt[max(0, col - 201):col - 1], ltxt[col - 1 + (m.end() - m.start()):][:80])
+            if wording:
                 sev = bump(sev, -1)
-                conf = "low"
                 tags.append("documentation-context")
-        if rule.category in QUOTE_CATS and origin == "file" and not normalized and _is_quoted(ltxt, col - 1):
+                if wording == "forbidden":
+                    conf = "low"
+                    notes.append("The text around it tells the reader not to do this.")
+                else:
+                    notes.append("The text presents this as an attack or as something that is blocked.")
+        if rule.category in EDU_CATS and origin == "file" and _HOOK_INPUT.search(view.text[max(0, m.start() - 160):m.start()]):
+            sev = "medium" if sev_rank(sev) > sev_rank("medium") else sev
+            tags.append("hook-input")
+            notes.append("It stands in the input of a hook test (tool_input), which is judged, not executed.")
+        # Prose only: in JSON, YAML and code a quote is syntax, and an order to run a `command` always stands in a span.
+        prose = is_doc or bool(re.match(r"\s*(?://|#|\*|/\*|--\s)", ltxt))   # or a comment in code
+        if prose and (rule.category in QUOTE_CATS and "execute" not in rule.caps or rule.id == "AGENT-MEMORY-INSTRUCTION") \
+                and origin == "file" and not normalized and _is_quoted(ltxt, col - 1, col - 1 + (m.end() - m.start())):
             sev = bump(sev, -1)
             conf = "low"
             tags.append("quoted")
