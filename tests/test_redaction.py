@@ -198,13 +198,15 @@ class EveryKindInEveryPlace(OutputCase):
     def test_frontmatter_fields_with_the_names_of_our_own(self):
         """`version`, `tool` or `sha256` in a SKILL.md are text of the skill, although the report has fields of that name."""
         token = TOKENS["SECRET-GITHUB"]
-        for name in sorted(redaction.SKIP_FIELDS) + ["license", "x-" + token[:8]]:
-            for form in ("%s: %s", "metadata:\n  %s: %s", "%s:\n  - a\n  - %s", "%s: {a: [%s]}"):
-                with self.subTest(name, form=form):
-                    root = make_skill(self.path("demo"))
-                    write(root, "SKILL.md", "---\nname: demo\ndescription: Formats CSV files into tables.\n%s\n---\n\n# X\n"
-                          % (form % (name, token)))
-                    self.assertAbsent(self.outputs(root, lock=False), token)
+        names = sorted(redaction.SKIP_FIELDS) + ["license", "x-" + token[:8]]
+        for form in ("%s: %s", "x%s:\n  %s: %s", "%s:\n  - a\n  - %s", "%s: {a: [%s]}"):
+            with self.subTest(form):
+                root = make_skill(self.path("demo"))
+                fields = [form % ((name, token) if form.count("%s") == 2 else (name, name, token)) for name in names]
+                write(root, "SKILL.md", "---\nname: demo\ndescription: Formats CSV files into tables.\n%s\n---\n\n# X\n" % "\n".join(fields))
+                texts = self.outputs(root, lock=False)
+                self.assertAbsent(texts, token)
+                self.assertGreaterEqual(texts["report.json"].count("[SECRET GitHub"), len(names), "every field was parsed")
 
     def test_our_own_fields_are_never_rewritten(self):
         """A hash or a date that shares characters with a secret of the skill still has to be the hash of the file."""
@@ -372,6 +374,13 @@ class Readable(unittest.TestCase):
             self.assertEqual(redactor.clean(once), once)
             self.assertEqual(clean(once), once)
             self.assertEqual(once.count("\n"), line.count("\n"))
+
+    def test_a_secret_that_starts_like_a_longer_one(self):
+        redactor = Redactor()
+        redactor.learn("API_KEY=%s\nTOKEN=%s\n" % (AWS_SECRET, AWS_SECRET[:20]), "config")
+        out = redactor.clean("the end \x1b[2J is [U+001B ESC][2J " + AWS_SECRET[:20])
+        self.assertNotIn(AWS_SECRET[:20], out)
+        self.assertTrue(out.endswith("20 chars]"), out)
 
     def test_ordinary_words_are_not_replaced_elsewhere(self):
         """`password: password` in a config file must not blank out the word in every sentence."""

@@ -39,6 +39,9 @@ NAMED = re.compile(r"[\w.-]{1,60}[\"']?\s{0,20}(?:=>|[=:])\s{0,20}[\"']?")
 
 KEY = (r"(?:passw(?:or)?d|passphrase|passcode|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|auth[ _-]?key|"
        r"encryption[ _-]?key|signing[ _-]?key|master[ _-]?key|account[ _-]?key|credentials?|cookie|session[_-]?id)")
+KEY_WORDS = ("passw", "passphrase", "passcode", "pwd", "secret", "token", "key", "credential", "cookie", "session")  # KEY has one
+PROGRAMS = ("mysql", "mariadb", "sshpass", "mongo", "login", "redis-cli", "plink", "pscp", "psftp", "ldap", "openssl", "htpasswd",
+            "smb", "rpc", "convertto-securestring")  # and COMMAND one of these
 ASSIGNMENT = re.compile(
     r"(?i)(" + KEY + r")([A-Za-z0-9_.-]{0,30})(?:\\{0,2}[\"'\]]){0,2}([ \t]{0,20}(?:=>|:=|={1,3}|:)[ \t]{0,20})"
     r"(?:\\{1,2}[\"']([^\"'\\\n]{1,500})|\"((?:[^\"\\\n]|\\.){1,500})|'((?:[^'\\\n]|\\.){1,500})|`([^`\n]{1,500})|"
@@ -102,6 +105,7 @@ WORDS = {"true", "false", "null", "none", "undefined", "nil", "string", "str", "
 CONFIG = {"config", "yaml", "toml", "json", "data", "xml", "registry", "dockerfile", "requirements"}
 
 MARKER = re.compile(r"\[U\+[0-9A-F]{4,6}(?: [A-Z]{1,6})?\]|\[\d+x [a-z-]+ U\+[0-9A-F]{4,6}\.\.\]")  # written by visible()
+PADDING = re.compile(r"\s{64,}")
 INVISIBLE = re.compile("[%s]" % "".join(map(chr, (
     0xAD, 0x34F, 0x180E, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2060, 0x2061,
     0x2062, 0x2063, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0xFE0F, 0xFEFF))))
@@ -189,11 +193,16 @@ def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int
     """Spans of the secrets in a text. `kind` is the file kind if known, `known` holds values that were judged with the
     whole file in view."""
     out: List[Span] = []
+    low = text.lower()
+
+    def matches(rx, *words: str):
+        """What a pattern finds, without a search for it in a text that has none of the words it needs."""
+        return rx.finditer(text) if any(w in low for w in words) else ()
     for rx, label in FORMATS:
         for m in rx.finditer(text):
             named = NAMED.match(m.group(0))
             out.append((m.start() + (named.end() if named and named.end() < len(m.group(0)) - 8 else 0), m.end(), label, True))
-    for m in ASSIGNMENT.finditer(text):
+    for m in matches(ASSIGNMENT, *KEY_WORDS):
         group = next(i for i in range(4, 9) if m.group(i) is not None)
         value, a, b = m.group(group), m.start(group), m.end(group)
         if group == 7 and value.isalpha() and value.islower():
@@ -202,10 +211,10 @@ def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int
                 value, m.group(1), m.group(2), m.group(3), group != 8, kind, _before(text, m.start()), text[b:b + 1]):
             out.append((a, b, _label(m.group(1)), _strong(value, kind)))
     for rx in (FLAG, ELEMENT):
-        for m in rx.finditer(text):
+        for m in matches(rx, *KEY_WORDS):
             if _is_value(m.group(3), m.group(1), m.group(2), " ", rx is ELEMENT, kind, "", text[m.end(3):m.end(3) + 1]):
                 out.append((m.start(3), m.end(3), _label(m.group(1)), _strong(m.group(3), kind)))
-    for m in LINE.finditer(text):
+    for m in matches(LINE, *KEY_WORDS):
         key, ending, sign, value = m.groups()
         if _placeholder(value.rstrip()):
             continue
@@ -214,34 +223,35 @@ def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int
         if (known is not None and value in known) or (kind in LINE_KINDS and len(value) > 3 and (
                 words or _is_value(value, key, ending, sign, True, kind, "\n", "")) and not HARMLESS_ENDING.match(ending)):
             out.append((m.start(4), m.start(4) + len(value), _label(key), _strong(value, kind)))
-    for rx, g in ((COMMAND, 0), (PIPED, 0), (NAME_VALUE, 2), (VALUE_NAME, 0)):
-        for m in rx.finditer(text):
+    for rx, g, words in ((COMMAND, 0, PROGRAMS), (PIPED, 0, ("-stdin", "sudo", "-fd")), (NAME_VALUE, 2, KEY_WORDS),
+                         (VALUE_NAME, 0, KEY_WORDS)):
+        for m in matches(rx, *words):
             group = next(i for i in (g + 1, g + 2, g + 3) if m.group(i) is not None)
             value, key, ending = m.group(group), *(("password", "") if m.re.groups == 3 else m.group(1, 2) if g else m.group(4, 5))
             if (value.lower() not in WORDS and not _placeholder(value, group == g + 3) if m.re.groups == 3 else
                     _is_value(value, key, ending, " ", True, kind, "", "")):
                 out.append((m.start(group), m.end(group), _label(key), _strong(value, kind)))
     for rx, quoted in ((PROSE, False), (BLOCK, True)):
-        for m in rx.finditer(text):
+        for m in matches(rx, *KEY_WORDS):
             if _is_value(m.group(3), m.group(1), m.group(2) or "", " ", quoted, "", "", ""):
                 out.append((m.start(3), m.end(3), _label(m.group(1)), _strong(m.group(3), kind)))
-    for m in AUTH_BLOB.finditer(text):
+    for m in matches(AUTH_BLOB, "auth"):
         if ":" in _decode(m.group(1)):
             out.append((m.start(1), m.end(1), "authorization header", True))
-    if TABLE.search(text):
+    if "|" in text and next(iter(matches(TABLE, *KEY_WORDS)), None):
         out += [(a, b, _label(key), _strong(text[a:b])) for a, b, key, ending in _table_values(text)
                 if _is_value(text[a:b], key, ending, " ", False, "", "", "")]
-    for m in URL_PASSWORD.finditer(text):
+    for m in matches(URL_PASSWORD, "://"):
         if not _placeholder(m.group(2)):
             out.append((m.start(2), m.end(2), "password in a URL", _strong(m.group(2))))
-    for m in URL_TOKEN.finditer(text):
+    for m in matches(URL_TOKEN, "://"):
         if not _placeholder(m.group(1)):
             out.append((m.start(1), m.end(1), "token in a URL", True))
-    for m in AUTHORIZATION.finditer(text):
+    for m in matches(AUTHORIZATION, "basic", "bearer", "authorization"):
         if len(m.group(2)) >= 20 or re.search(r"\d|=", m.group(2)) or (m.group(1).lower() == "basic" and ":" in _decode(m.group(2))):
             out.append((m.start(2), m.end(2), "authorization header", len(m.group(2)) >= 12))
-    for rx, group in ((CURL_USER, 2), (NETRC, 1)):
-        for m in rx.finditer(text):
+    for rx, group, word in ((CURL_USER, 2, "-u"), (NETRC, 1, "login")):
+        for m in matches(rx, word):
             if not _placeholder(m.group(group), True):
                 out.append((m.start(group), m.end(group), "password", _strong(m.group(group))))
     m = PEM.search(text)
@@ -308,9 +318,10 @@ class Redactor:
     # ---------------------------------------------------------------- learning
     def learn(self, text: str, kind: str = "", depth: int = 0) -> bool:
         """Remember the secrets of a file or a decoded text. True when there were any."""
-        if len(self.known) >= MAX_LEARNED or not QUICK.search(text):
+        plain = PADDING.sub(lambda m: "\n" if "\n" in m.group() else " ", text)
+        if len(self.known) >= MAX_LEARNED or not QUICK.search(plain):
             return False
-        plain = INVISIBLE.sub("", text)
+        plain = INVISIBLE.sub("", plain)
         spans = find(plain, kind)
         for a, b, label, strong in spans:
             self._add(plain[a:b], label, strong)
@@ -388,7 +399,7 @@ class Redactor:
         while at < len(text) - 7:
             step = 1
             for n in starts.get(text[at:at + 8], ()):
-                label = self.values.get(text[at:at + n])
+                label = self.values.get(text[at:at + n]) if at + n <= len(text) else None  # a slice can be shorter
                 if label and not (label.startswith(("password", "secret value")) and (  # inside a longer word it is chance
                         text[at - 1:at].isalnum() or text[at + n:at + n + 1].isalnum())):
                     out.append((at, at + n, label, True))
