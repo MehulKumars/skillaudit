@@ -254,6 +254,9 @@ def check_entry(entry: Entry, root: str) -> List[Finding]:
         out.append(F("FS-NAME-HIDDEN-CHARS", "File name contains invisible / bidi / control characters", "critical",
                      "filesystem", visible(p), "Name rendered: %s. RTLO and zero-width tricks disguise the real "
                      "extension (e.g. 'invoice[U+202E]txt.exe' is displayed as 'invoiceexe.txt')." % visible(name), caps=("hidden",)))
+    if any(0xD800 <= ord(c) <= 0xDFFF for c in name):
+        out.append(F("FS-NAME-NOT-TEXT", "File name is not valid text", "low", "filesystem", visible(p),
+                     "It holds bytes that are not UTF-8. Programs disagree on how to show or open such a file."))
     sev = _imitates_ascii(name)
     if sev:
         out.append(F("FS-NAME-HOMOGLYPH", "File name uses look-alike letters of another script", sev, "filesystem",

@@ -108,7 +108,8 @@ def _home_pattern():
         return None
     variants = {home, home.replace("\\", "/"), home.replace("\\", "\\\\")}
     flags = re.I if os.name == "nt" else 0
-    return re.compile("|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True)), flags)
+    # only whole folder names: /home/ann must not turn /home/anna into ~a
+    return re.compile("(?:%s)(?![\\w-])" % "|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True)), flags)
 
 
 _HOME_RE = _home_pattern()
