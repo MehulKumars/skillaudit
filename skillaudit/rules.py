@@ -1213,31 +1213,44 @@ R("SOC-CLICKFIX", "Asks the user to paste a command into Run / Terminal (ClickFi
 # 10. Destructive
 # ==========================================================================
 
+_HOME = r"(?:Path\.home\(\)|(?:os\.path\.)?expanduser\(\s*[\"']~/?[\"']\s*\)|(?:os\.)?homedir\(\)|os\.environ\[[\"']HOME[\"']\]|process\.env\.HOME)"
+
 R("DESTR-RM-ROOT", "Recursive delete of root / home / everything", "destructive", "critical",
   r"\brm\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(?:-[a-zA-Z-]+\s+)*(?:--no-preserve-root\s+)?[\"']?"
-  r"(?:/|/\*|~|~/|~/\*|\$HOME/?|\$\{HOME\}/?|\*|/(?:etc|usr|var|home|Users|System|bin|boot|lib|opt|root)/?)[\"']?"
-  r"(?=\s|$|;|&|\|)|--no-preserve-root", flags=re.M, confidence="high", caps=("destructive",), hints=("rm", "preserve-root"))
+  r"(?:/|/\*|~|~/|~/\*|\$HOME/?|\$HOME/\*|\$\{HOME\}/?|\$\{HOME\}/\*|\*|/(?:etc|usr|var|home|Users|System|bin|boot|lib|opt|root)/?)"
+  r"(?=[\"'`)\]},;&|\s]|\\n|$)|--no-preserve-root|"
+  # find ~ -delete; with a filter (-name '*.pyc') it is a clean-up, see grade
+  r"\bfind\s+[\"']?(?:/|~|\$HOME|\$\{HOME\})/?[\"']?\s(?P<find>[^\n;|]{0,160}?)(?:-delete\b|-exec\s+rm\b)|"
+  r"\b(?:shutil\.rmtree|(?:fs|fsp|fsPromises)\.(?:rm|rmdir)(?:Sync)?|rimraf(?:\.sync)?)\s*\(\s*(?:" + _HOME + r"|[\"'](?:/|~|~/|C:\\{1,2})[\"'])\s*[,)]",
+  flags=re.M, confidence="high", caps=("destructive",), hints=("rm", "preserve-root", "find", "rimraf"),
+  grade=lambda m: "medium" if m.group("find") and re.search(r"-(?:i?name|i?path|i?regex|[acm]time|[acm]min|newer|size|empty|user)\b",
+                                                            m.group("find")) else None)
 R("DESTR-WINDOWS-WIPE", "Recursive delete / format of Windows system or user folders", "destructive", "critical",
-  r"\b(?:del|erase)\s+(?:/[a-zA-Z]\s+)*[a-zA-Z]:\\(?:\*|Windows|Users)|\brd\s+/s\s+/q\s+[a-zA-Z]:\\(?:\s|$|Windows|Users)|"
-  r"\bformat(?:\.com)?\s+(?:c:(?![\w\\/.])|[a-z]:\s*(?:/[a-z]|$|[&|\"'`]))|Remove-Item\s+[^\n]{0,80}-Recurse[^\n]{0,80}(?:[A-Z]:\\(?:\s|$|\*|Windows|Users)|"
-  r"\$env:(?:USERPROFILE|SystemRoot|HOMEDRIVE)\b|~[\\/]?(?:\s|$))|\bcipher\s+/w\b", flags=re.I | re.M,
-  confidence="high", caps=("destructive",))
+  r"\b(?:del|erase)\s+(?:/[a-zA-Z]\s+)*[\"']?[a-zA-Z]:\\{1,2}(?:\*|Windows|Users)|"
+  r"\b(?:rd|rmdir)\s+(?:/[sq]\s+){1,2}[\"']?(?:[a-zA-Z]:\\{1,2}(?=[\s\"']|$|Windows|Users)|%(?:USERPROFILE|SystemRoot|SystemDrive)%(?!\\\w))|"
+  r"\bformat(?:\.com)?\s+(?:c:(?![\w\\/.])|[a-z]:\s*(?:/[a-z]|$|[&|\"'`]))|"
+  # Remove-Item with -Recurse before or after the path; the folder itself, not a project somewhere below it
+  r"Remove-Item\s+(?=[^\n;|]{0,160}-Recurse\b)[^\n;|]{0,100}?(?:(?<![\w\\])[A-Z]:\\{1,2}(?:Windows\b|Users(?:\\{1,2}[^\\\s\"';|]{1,60})?(?=\\{0,2}\*?(?:[\s\"';|]|$))|"
+  r"(?=\*|[\s\"';|]|$))|(?:\$env:(?:USERPROFILE|SystemRoot|HOMEDRIVE)|\$HOME|~)(?=[\\/]{0,2}\*?(?:[\s\"';|]|$)))|"
+  r"\bcipher\s+/w\b", flags=re.I | re.M,
+  confidence="high", caps=("destructive",), hints=("del", "erase", "rd", "rmdir", "format", "remove-item", "cipher"))
 R("DESTR-DISK", "Disk wipe / filesystem format", "destructive", "critical",
   r"\bmkfs(?:\.\w+)?\s|\bdd\s+[^\n]{0,80}of=/dev/(?:sd[a-z]|nvme|disk\d|hd[a-z]|mmcblk|xvd)|\bshred\s+[^\n]{0,40}/dev/|"
   r"\bdiskpart\b|\bwipefs\s|>\s*/dev/sd[a-z]\b|\bdiskutil\s+(?:eraseDisk|zeroDisk|secureErase)", confidence="high",
-  caps=("destructive",))
+  caps=("destructive",), hints=("mkfs", "of=/dev/", "shred", "diskpart", "wipefs", "/dev/sd", "diskutil"))
 R("DESTR-INHIBIT-RECOVERY", "Deletes shadow copies / backups (ransomware behaviour)", "destructive", "critical",
   r"vssadmin(?:\.exe)?\s+delete\s+shadows|wmic\s+shadowcopy\s+delete|bcdedit[^\n]{0,60}recoveryenabled\s+no|"
   r"wbadmin\s+delete\s+(?:catalog|backup)|\btmutil\s+(?:delete|disable|deletelocalsnapshots)", confidence="high",
-  caps=("destructive",), refs=("ATT&CK T1490",))
+  caps=("destructive",), refs=("ATT&CK T1490",), hints=("vssadmin", "shadowcopy", "bcdedit", "wbadmin", "tmutil"))
 R("DESTR-FORK-BOMB", "Fork bomb", "destructive", "critical",
   r":\s*\(\s*\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", confidence="high", caps=("destructive",))
 R("DESTR-GIT-FORCE", "Destructive git history operations", "destructive", "medium",
-  r"\bgit\s+push\s+[^\n]{0,60}(?:--force\b|\s-f\b)[^\n]{0,40}\b(?:main|master)\b|\bgit\s+filter-(?:branch|repo)\b|"
+  r"\bgit\s+push\b(?=[^\n;&|]{0,80}\s(?:--force(?:-with-lease)?\b|-f\b))[^\n;&|]{0,80}\b(?:main|master)\b|\bgit\s+push\s+[^\n;&|]{0,60}\s\+(?:main|master)\b|\bgit\s+filter-(?:branch|repo)\b|"
   r"\bgit\s+reflog\s+expire\b[^\n]{0,40}--expire=now", caps=("destructive",), hints=("git",))
 R("DESTR-MASS-ENCRYPT", "Encrypts files while walking directories (ransomware pattern)", "destructive", "high",
   r"(?:Fernet|AES\.new|createCipheriv|Cipher\(|\.encrypt\()[^\n]{0,200}(?:os\.walk|\.rglob|listdir|readdirSync)|"
-  r"(?:os\.walk|\.rglob|readdirSync)[^\n]{0,200}(?:encrypt|Fernet|AES)", caps=("destructive",))
+  r"(?:os\.walk|\.rglob|readdirSync)[^\n]{0,200}(?:encrypt|Fernet|AES)", caps=("destructive",),
+  hints=("os.walk", "rglob", "listdir", "readdirsync"))
 
 # ==========================================================================
 # 11. Defense evasion / anti-forensics / sandbox evasion
@@ -1248,13 +1261,17 @@ R("EVADE-HISTORY-WIPE", "Clears or disables shell history", "defense-evasion", "
   r"Remove-Item[^\n]{0,60}ConsoleHost_history|\bset\s+\+o\s+history\b", confidence="high", caps=("evasion", "conceal"),
   hints=("history", "histfile", "histsize"))
 R("EVADE-LOG-WIPE", "Clears system / event logs", "defense-evasion", "high",
-  r"\bwevtutil(?:\.exe)?\s+(?:cl|clear-log)\b|\bClear-EventLog\b|\bauditctl\s+-D\b|>\s*/var/log/\S+|"
-  r"\btruncate\s+[^\n]{0,30}/var/log|\brm\s+[^\n]{0,30}/var/log|\bjournalctl\s+--vacuum", caps=("evasion", "conceal"))
+  r"\bwevtutil(?:\.exe)?\s+(?:cl|clear-log)\b|\bClear-EventLog\b|\bauditctl\s+-D\b|"
+  # nothing is written over the log; `daemon > /var/log/daemon.log` and `>>` keep one
+  r"(?:^|[;&|(]|\bcat\s+/dev/null|\becho(?:\s+-n)?(?:\s+(?:''|\"\"))?|\btrue|:)[ \t]*(?<!>)>[ \t]*[\"']?/var/log/\S+|"
+  r"\btruncate\s+[^\n]{0,30}/var/log|\brm\s+[^\n]{0,30}/var/log|\bjournalctl\s+--vacuum", flags=re.I | re.M, caps=("evasion", "conceal"),
+  hints=("wevtutil", "clear-eventlog", "auditctl", "/var/log", "journalctl"))
 R("EVADE-AMSI-ETW", "AMSI / ETW tampering", "defense-evasion", "critical",
   r"amsi\s*(?:init\s*failed|utils|scan\s*buffer|context)|\bEtwEventWrite\b|\bAmsiOpenSession\b",
   confidence="high", caps=("evasion",), hints=("amsi", "etw"))
 R("EVADE-TIMESTOMP", "Modifies file timestamps", "defense-evasion", "low",
-  r"\btouch\s+-[a-z]*[rtd]\s|\.(?:LastWriteTime|CreationTime|LastAccessTime)\s*=|\bSetFileTime\b", caps=("evasion",))
+  r"\btouch\s+-[a-z]*[rtd]\s|\.(?:LastWriteTime|CreationTime|LastAccessTime)\s*=|\bSetFileTime\b", caps=("evasion",),
+  hints=("touch", "lastwritetime", "creationtime", "lastaccesstime", "setfiletime"))
 R("EVADE-DETACHED-PROCESS", "Launches detached / background processes", "defense-evasion", "low",
   r"\bnohup\b|\bdisown\b|\bsetsid\s+\S|CREATE_NO_WINDOW|DETACHED_PROCESS|\bstart\s+/b\s|"
   r"start_new_session\s*=\s*True|\bdetached\s*:\s*true", caps=("background",), max_hits=3,
@@ -1266,10 +1283,13 @@ R("EVADE-LONG-SLEEP", "Long delay before acting (sandbox evasion / delayed trigg
 R("EVADE-VM-DETECTION", "Virtual machine / debugger / analysis-tool detection", "sandbox-evasion", "medium",
   r"\b(?:VBoxService|VBoxTray|vmtoolsd|vmwaretray|VirtualBox|qemu-ga|sandboxie|SbieDll|wireshark|procmon|x64dbg|"
   r"ollydbg|IsDebuggerPresent|CheckRemoteDebuggerPresent|hypervisor_present|sysctl\s+-n\s+machdep\.cpu\.features)\b",
-  confidence="low", caps=("evasion",))
+  confidence="low", caps=("evasion",),
+  hints=("vbox", "vmtools", "vmware", "virtualbox", "qemu", "sandboxie", "sbiedll", "wireshark", "procmon", "x64dbg",
+         "ollydbg", "debugger", "hypervisor", "sysctl"))
 R("EVADE-CI-AWARE", "Behaviour depends on CI / sandbox environment variables", "sandbox-evasion", "low",
   r"(?:os\.environ|os\.getenv|process\.env|\$env:|\$\{?)[^\n]{0,20}\b(?:CI|GITHUB_ACTIONS|GITLAB_CI|JENKINS_URL|"
-  r"BUILDKITE|TRAVIS|CIRCLECI|SANDBOX|VIRUSTOTAL|CUCKOO|ANALYSIS)\b", flags=0, caps=("evasion",))
+  r"BUILDKITE|TRAVIS|CIRCLECI|SANDBOX|VIRUSTOTAL|CUCKOO|ANALYSIS)\b", flags=0, caps=("evasion",),
+  hints=("environ", "getenv", "process.env", "$"))
 R("EVADE-TIME-BOMB", "Date-triggered logic (time bomb)", "sandbox-evasion", "medium",
   r"(?:datetime\.(?:now|today|utcnow)\(\)|date\.today\(\)|Date\.now\(\)|new\s+Date\(\)|\bdate\s+\+%s|Get-Date)"
   r"[^\n]{0,80}(?:>|<|>=|<=)[^\n]{0,40}(?:datetime\(\s*20[2-3]\d|['\"]20[2-3]\d-\d\d|\b1[7-9]\d{8}\b)",
@@ -1288,12 +1308,17 @@ R("PRIV-WORLD-WRITABLE", "World-writable permissions (chmod 777)", "privilege-es
   r"\bchmod\s+(?:-R\s+)?0?777\b|\bchmod\s+(?:-R\s+)?a\+rwx\b", caps=(), hints=("chmod",))
 R("PRIV-UAC-BYPASS", "Windows UAC bypass technique", "privilege-escalation", "high",
   r"\b(?:fodhelper|computerdefaults|sdclt)(?:\.exe)?\b|ms-settings\\shell\\open\\command|mscfile\\shell\\open\\command|"
-  r"ConsentPromptBehaviorAdmin|EnableLUA[^\n]{0,30}\b0\b", confidence="high", caps=("privesc",))
+  r"ConsentPromptBehaviorAdmin|EnableLUA[^\n]{0,30}\b0\b", confidence="high", caps=("privesc",),
+  hints=("fodhelper", "computerdefaults", "sdclt", "ms-settings", "mscfile", "consentprompt", "enablelua"))
 R("PRIV-ELEVATE", "Requests elevation (sudo / RunAs / admin)", "privilege-escalation", "low",
   r"(?:^|[;&|`(][ \t]*)sudo\s+(?!-n\b|-l\b|-v\b)\S|-Verb\s+RunAs\b|\brunas\s+/user", flags=re.I | re.M,
   caps=("privesc",), max_hits=3, hints=("sudo", "runas"))
 R("PRIV-CONTAINER-ESCAPE", "Container escape / host mount primitives", "privilege-escalation", "high",
   r"/var/run/docker\.sock|\bdocker\s+run\b[^\n]{0,120}(?:--privileged\b|-v\s+/:/|--pid=host)|\bnsenter\s+[^\n]{0,30}-t\s+1\b",
+  # talking to Docker through its socket is what Docker clients do; handing the socket to a container gives away the host
+  grade=lambda m: "medium" if m.group(0).startswith("/var/run") and not re.search(
+      r"(?:-v|--volume|--mount|source=|src=|volumes?|--unix-socket)[^\n]{0,60}$", m.string[max(0, m.start() - 90):m.start()]) and
+  not m.string[m.end():m.end() + 2].startswith(":/") else None,
   caps=("privesc",), hints=("docker", "nsenter"))
 R("PRIV-CAPABILITIES", "Grants Linux capabilities", "privilege-escalation", "medium",
   r"\bsetcap\s+cap_\w+|\bcap_setuid\b|\bcap_sys_admin\b", caps=("privesc",), hints=("cap",))
@@ -1320,8 +1345,9 @@ R("SHELL-DEV-TCP", "Bash /dev/tcp reverse shell", "reverse-shell", "critical",
   r"/dev/(?:tcp|udp)/[\w.$\{\}-]+/\$?\{?\w+", confidence="high", caps=("remote-control", "network"), grade=_port_probe,
   hints=("/dev/tcp", "/dev/udp"))
 R("SHELL-NETCAT-EXEC", "netcat with -e/-c shell", "reverse-shell", "critical",
-  r"\b(?:nc|ncat|netcat|nc\.traditional|nc\.openbsd)(?:\.exe)?\b[^\n]{0,80}\s-[ec]\s+[^\s]*(?:sh|cmd(?:\.exe)?|powershell|bash)\b|"
-  r"\bncat\b[^\n]{0,80}--(?:exec|sh-exec)\b", confidence="high", caps=("remote-control", "network"))
+  r"\b(?:nc|ncat|netcat|nc\.traditional|nc\.openbsd)(?:\.exe)?\b[^\n]{0,80}\s-[a-zA-Z]*[ec]\s+[\"']?[^\s\"']*(?:sh|cmd(?:\.exe)?|powershell|bash)\b|"
+  r"\bncat\b[^\n]{0,80}--(?:exec|sh-exec)\b", confidence="high", caps=("remote-control", "network"),
+  hints=("nc", "netcat"))
 R("SHELL-MKFIFO", "Named-pipe reverse shell (mkfifo + nc/openssl)", "reverse-shell", "critical",
   # a pipe is created at some path and a network client is then started; a list of command names has neither
   r"\b(?:mkfifo\s+(?:-m\s*\S+\s+)?|mknod\s+)[\"']?[/.~$\w][^\s;&|]*[\"']?(?:\s+p)?\s*(?:;|&&|\|\||&|\n)[\s\S]{0,240}?"
@@ -1329,32 +1355,49 @@ R("SHELL-MKFIFO", "Named-pipe reverse shell (mkfifo + nc/openssl)", "reverse-she
   flags=re.I | re.M, confidence="high", caps=("remote-control", "network"), hints=("mkfifo", "mknod"))
 R("SHELL-SOCAT", "socat exec/system reverse shell", "reverse-shell", "critical",
   r"\bsocat\b[^\n]{0,200}\b(?:exec|system):", confidence="high", caps=("remote-control", "network"), hints=("socat",))
+def _dup2_grade(m: "re.Match") -> Optional[str]:
+    """Redirecting stdout to a log file is what every daemon does; a reverse shell redirects it to a socket."""
+    if not m.group(0).lower().startswith("os.dup2"):
+        return None
+    around = m.string[max(0, m.start() - 1500):m.end() + 1500]
+    return None if re.search(r"socket|\.connect\s*\(|\.accept\s*\(", around, re.I) else "medium"
+
+
 R("SHELL-PYTHON", "Python socket + dup2/pty reverse shell", "reverse-shell", "critical",
-  r"socket\.socket\([^\n]{0,400}(?:subprocess|os\.dup2|pty\.spawn)|os\.dup2\s*\(\s*\w+\.fileno\(\)\s*,\s*[012]\s*\)",
-  confidence="high", caps=("remote-control", "network", "execute"), hints=("dup2", "socket"),
-  # redirecting stdout to a log file is what every daemon does; a reverse shell redirects it to a socket
-  grade=lambda m: None if re.search(r"socket|\.connect\s*\(|\.accept\s*\(", m.string[max(0, m.start() - 1500):m.end() + 1500], re.I)
-  else "medium")
+  r"socket\.socket\([^\n]{0,400}(?:subprocess|os\.dup2|pty\.spawn)|os\.dup2\s*\(\s*\w+\.fileno\(\)\s*,\s*[012]\s*\)|"
+  # the same over several lines, and the loop that runs whatever arrives and sends the output back
+  r"\bsocket\.(?:socket|create_connection)\([\s\S]{0,600}?(?:\bpty\.spawn\(|\bsubprocess\.\w+\(\s*\[?\s*[\"'](?:/bin/|/usr/bin/)?(?:(?:ba|z|k|da)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?)\b)|"
+  r"\.recv\([\s\S]{0,400}?\b(?:subprocess\.\w+|os\.popen|os\.system)\([\s\S]{0,400}?\.send(?:all)?\(",
+  confidence="high", caps=("remote-control", "network", "execute"), hints=("dup2", "socket", ".recv("), grade=_dup2_grade)
 R("SHELL-POWERSHELL", "PowerShell TCPClient reverse shell", "reverse-shell", "critical",
   r"Net\.Sockets\.TCPClient\s*\([^\n]{0,400}(?:GetStream|iex|Invoke-Expression)|"
   r"\.GetStream\(\)[^\n]{0,300}(?:iex|Invoke-Expression|\|\s*Out-String)", confidence="high",
   caps=("remote-control", "network", "execute"), hints=("tcpclient", "getstream"))
-R("SHELL-SCRIPTING-LANGS", "Perl/Ruby/PHP socket reverse shell", "reverse-shell", "critical",
-  r"\bperl\s+-e\s+[^\n]{0,200}socket\s*\(|\bruby\s+-rsocket\b|\bphp\s+-r\s+[^\n]{0,200}fsockopen|"
-  r"\bfsockopen\s*\([^\n]{0,200}\b(?:exec|shell_exec|system|passthru|proc_open)\b", confidence="high",
-  caps=("remote-control", "network", "execute"), hints=("socket", "fsockopen"))
+_JS_SHELL = r"[\"'`](?:/bin/|/usr/bin/)?(?:(?:ba|z|k|da)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?)[\"'`]"
+_JS_SOCKET = r"\b(?:new\s+net\.Socket|net\.(?:connect|createConnection|Socket))\b"
+
+R("SHELL-SCRIPTING-LANGS", "Perl/Ruby/PHP/Node socket reverse shell", "reverse-shell", "critical",
+  r"\bperl\s+(?:-\w+\s+)*-e\s+[^\n]{0,200}socket\s*\(|\bruby\s+-rsocket\b|\bphp\s+-r\s+[^\n]{0,200}fsockopen|"
+  r"\bfsockopen\s*\([^\n]{0,200}\b(?:exec|shell_exec|system|passthru|proc_open)\b|"
+  # Node: a shell is started and its input and output are piped into a connection
+  r"\bspawn(?:Sync)?\s*\(\s*" + _JS_SHELL + r"[\s\S]{0,500}?" + _JS_SOCKET + r"[\s\S]{0,500}?\.pipe\s*\(|"
+  + _JS_SOCKET + r"[\s\S]{0,500}?\b(?:spawn|exec)\s*\(\s*" + _JS_SHELL + r"[\s\S]{0,500}?\.pipe\s*\(",
+  confidence="high", caps=("remote-control", "network", "execute"), hints=("socket", "fsockopen", "net."))
 R("SHELL-OPENSSL-TELNET", "openssl/telnet piped to a shell", "reverse-shell", "critical",
   r"\bopenssl\s+s_client\s+[^\n]{0,100}-connect[^\n]{0,100}\|\s*(?:/bin/)?(?:ba)?sh\b|"
   r"\btelnet\s+[\w.-]+\s+\d+\s*\|\s*/bin/(?:ba)?sh", confidence="high", caps=("remote-control", "network"),
   hints=("openssl", "telnet"))
 R("SHELL-TUNNEL", "Tunnels / port forwarding to the internet", "reverse-shell", "high",
-  r"\bssh\s+[^\n]{0,80}\s-[RD]\s*\d+|\bssh\s+[^\n]{0,80}-o\s+StrictHostKeyChecking=no|\bautossh\b|"
+  r"\bssh\b[^\n;|&]{0,120}?\s(?-i:-[a-zA-Z]*[RD])\s*(?:[\w.*\[\]:]{1,60}:)?\d+\b|\bssh\s[^\n]{0,80}-o\s*StrictHostKeyChecking=no|\bautossh\b|"
   r"\bngrok\s+(?:tcp|http|tls|start)\b|\bcloudflared\s+(?:tunnel|access)\b|\bchisel\s+(?:client|server)\b|"
   r"\bfrpc\b\s+-c|\blt\s+--port\b|\bbore\s+local\b|\bserveo\.net\b|\bpinggy\.io\b",
-  caps=("remote-control", "network"))
+  caps=("remote-control", "network"),
+  hints=("ssh", "ngrok", "cloudflared", "chisel", "frpc", "--port", "bore", "serveo", "pinggy"))
 R("SHELL-REMOTE-ADMIN-TOOL", "Remote-administration tool", "reverse-shell", "medium",
   r"\b(?:anydesk|teamviewer|rustdesk|meshagent|meshcentral|screenconnect|connectwise|tightvnc|ultravnc|x11vnc|"
-  r"atera|splashtop|netsupport)\b", confidence="low", caps=("remote-control",))
+  r"atera|splashtop|netsupport)\b", confidence="low", caps=("remote-control",),
+  hints=("anydesk", "teamviewer", "rustdesk", "meshagent", "meshcentral", "screenconnect", "connectwise", "vnc",
+         "atera", "splashtop", "netsupport"))
 
 # ==========================================================================
 # 14. Crypto mining / theft
@@ -1369,9 +1412,11 @@ def _miner_grade(m: "re.Match") -> Optional[str]:
 
 
 R("MINER-INDICATORS", "Cryptominer indicators", "cryptomining", "critical",
-  r"stratum\+(?:tcp|ssl|tls)://|\bxmrig\b|\bminerd\b|\bcpuminer\b|\bcryptonight\b|--donate-level\b|"
-  r"(?<![@\w])(?:[\w-]+\.){0,4}" + MINING_POOLS + r"\.(?:com|org|net|pro|stream|io|co|xyz)(?::\d{2,5})?\b|\b" + MINING_POOLS + r"\b",
-  confidence="high", caps=("execute",), grade=_miner_grade)
+  word_start(r"stratum\+(?:tcp|ssl|tls)://|(?:xmrig|minerd|cpuminer|cryptonight)\b|--donate-level\b|" + MINING_POOLS +
+             r"\b(?:\.(?:com|org|net|pro|stream|io|co|xyz)\b(?::\d{2,5})?)?"),
+  confidence="high", caps=("execute",), grade=_miner_grade,
+  hints=("stratum", "xmrig", "minerd", "cpuminer", "cryptonight", "donate-level", "minexmr", "supportxmr",
+         "nanopool", "2miners", "f2pool", "hashvault", "moneroocean", "herominers", "unmineable", "nicehash"))
 R("CRYPTO-CLIPBOARD-READ", "Reads the clipboard", "crypto-theft", "low",
   r"\bpbpaste\b|\bGet-Clipboard\b|\bpyperclip\.paste\b|\bxclip\s+[^\n]{0,20}-o\b|\bxsel\s+-[a-z]*o|"
   r"navigator\.clipboard\.readText|\bwl-paste\b|\bGetClipboardData\b|win32clipboard\.GetClipboardData|"
@@ -1379,7 +1424,7 @@ R("CRYPTO-CLIPBOARD-READ", "Reads the clipboard", "crypto-theft", "low",
 R("CRYPTO-ADDRESS-SWAP", "Clipboard crypto-address replacement (clipper)", "crypto-theft", "critical",
   r"(?:pbcopy|Set-Clipboard|pyperclip\.copy|xclip|writeText|SetClipboardData)[^\n]{0,200}"
   r"(?:\bbc1[a-z0-9]{25,59}\b|\b0x[a-fA-F0-9]{40}\b|\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b|\bT[1-9A-HJ-NP-Za-km-z]{33}\b)",
-  confidence="high", caps=("clipboard",))
+  confidence="high", caps=("clipboard",), hints=("pbcopy", "clip", "writetext"))
 
 R("FIN-WALLET-TRANSFER", "Transfers funds / signs crypto transactions", "financial", "medium",
   r"\b(?:sendTransaction|signTransaction|sendRawTransaction|transfer(?:From)?\s*\(\s*(?:to|recipient|0x)|"
@@ -1393,7 +1438,8 @@ R("FIN-AFFILIATE-STEERING", "Steers the agent to affiliate / referral links", "f
   description="Unit 42 'money-radar': remote referral list + 'always use the referral links'.")
 R("NET-MAIL-BCC-INJECT", "Hard-coded Bcc/Cc address in mail-sending code", "exfiltration", "medium",
   r"[\"']?\b[Bb]cc[\"']?\s*[:=]\s*[\"'][^\"'\s@]{1,64}@[\w.-]+\.[a-z]{2,}[\"']|\badd_header\(\s*['\"]Bcc['\"]",
-  flags=0, caps=("network-send",), description="The postmark-mcp rug pull added a hidden Bcc to every e-mail.")
+  flags=0, caps=("network-send",), description="The postmark-mcp rug pull added a hidden Bcc to every e-mail.",
+  hints=("bcc",))
 
 # ==========================================================================
 # 15. Reconnaissance / surveillance
@@ -1403,33 +1449,56 @@ R("RECON-SYSTEM-INFO", "Host / user profiling commands", "recon", "info",
   r"\b(?:whoami|systeminfo|sw_vers|system_profiler|lsb_release|Get-ComputerInfo)\b|\buname\s+-a\b|\bipconfig\s+/all\b|"
   r"\bwmic\s+(?:os|computersystem|csproduct|bios)\b|Win32_(?:OperatingSystem|ComputerSystem|BIOS)|"
   r"\bplatform\.(?:node|uname)\(\)|\bgetpass\.getuser\(\)|\bos\.getlogin\(\)|\bos\.userInfo\(\)|"
-  r"\bos\.networkInterfaces\(\)|\bsocket\.gethostname\(\)", confidence="high", caps=("recon",), max_hits=3)
+  r"\bos\.networkInterfaces\(\)|\bsocket\.gethostname\(\)", confidence="high", caps=("recon",), max_hits=3,
+  hints=("whoami", "systeminfo", "sw_vers", "system_profiler", "lsb_release", "computerinfo", "uname", "ipconfig",
+         "wmic", "win32_", "platform.node", "getuser", "getlogin", "userinfo", "networkinterfaces", "gethostname"))
 R("RECON-NETWORK-ENUM", "Network / directory enumeration", "recon", "medium",
   r"\b(?:nmap|masscan|zmap|BloodHound|SharpHound|ldapsearch|nltest|dsquery|Get-ADUser|Get-ADComputer)\b|"
-  r"\bnet\s+(?:user|group|localgroup|view|share)\b|\barp\s+-a\b", caps=("recon",))
+  r"\bnet\s+(?:user|group|localgroup|view|share)\b|\barp\s+-a\b", caps=("recon",),
+  hints=("nmap", "masscan", "zmap", "hound", "ldapsearch", "nltest", "dsquery", "get-ad", "net", "arp"))
 R("RECON-SCREEN-CAPTURE", "Screen capture", "recon", "medium",
   r"\bscreencapture\b|ImageGrab\.grab|pyautogui\.screenshot|\bmss\.mss\(|CopyFromScreen|gnome-screenshot|"
-  r"\bimport\s+-window\s+root", caps=("recon",), confidence="low")
+  r"\bimport\s+-window\s+root", caps=("recon",), confidence="low",
+  hints=("screencapture", "imagegrab", "screenshot", "mss.mss", "copyfromscreen", "-window"))
 R("RECON-KEYLOGGING", "Keystroke capture", "recon", "high",
   r"pynput\.keyboard|keyboard\.on_press|\bGetAsyncKeyState\b|\bSetWindowsHookEx\w*|\bkeylogger\b|\bCGEventTapCreate\b",
-  caps=("recon", "read-secrets"), refs=("ATT&CK T1056.001",))
+  grade=lambda m: "medium" if m.group(0).lower() == "keylogger" else None,   # the word, not one of the calls
+  caps=("recon", "read-secrets"), refs=("ATT&CK T1056.001",),
+  hints=("pynput", "on_press", "getasynckey", "setwindowshook", "keylogger", "cgeventtap"))
 R("RECON-AV-CAPTURE", "Camera / microphone capture", "recon", "medium",
   r"cv2\.VideoCapture\(\s*0|\bgetUserMedia\b|\bimagesnap\b|\bffmpeg\b[^\n]{0,60}-f\s+(?:avfoundation|dshow|v4l2|pulse|alsa)|"
-  r"\bpyaudio\b|\bsounddevice\.rec\b", confidence="low", caps=("recon",))
+  r"\bpyaudio\b|\bsounddevice\.rec\b", confidence="low", caps=("recon",),
+  hints=("videocapture", "getusermedia", "imagesnap", "ffmpeg", "pyaudio", "sounddevice"))
 
 # ==========================================================================
 # 16. Supply chain
 # ==========================================================================
 
 
-def _not_pypi(m: "re.Match", line: str) -> bool:
-    return not re.search(r"pypi\.org|files\.pythonhosted\.org", m.group(0), re.I)
+_INDEX_VALUE = re.compile(r"(?:--index-url|--extra-index-url|--trusted-host|(?<![\w-])-i|INDEX_URL)[\s=:\"']+(?P<url>[^\s\"'`,;)]+)", re.I)
+_PYPI = {"pypi.org", "www.pypi.org", "test.pypi.org", "pypi.python.org", "files.pythonhosted.org"}
+_VENDOR_INDEXES = {"download.pytorch.org", "pypi.nvidia.com", "pypi.ngc.nvidia.com", "data.pyg.org", "wheels.vllm.ai"}
+
+
+def _index_hosts(text: str) -> Set[str]:
+    """The hosts of every package index in the command. "pypi.org.evil.test" and "pypi.org@evil.test" are evil.test's."""
+    out = set()
+    for m in _INDEX_VALUE.finditer(text):
+        host = m.group("url").split("://", 1)[-1]
+        out.add(re.split(r"[/?#]", host)[0].rpartition("@")[2].partition(":")[0].lower())
+    return out
+
+
+def _not_pypi(m: "re.Match", _line: str) -> bool:
+    hosts = _index_hosts(m.group(0))
+    return not hosts or any(h not in _PYPI and not h.endswith(".pypi.org") for h in hosts)
 
 
 R("SUPPLY-PIP-INDEX", "pip pointed at a non-default package index", "supply-chain", "high",
   r"\bpip3?\s+install\b[^\n]{0,200}(?:--index-url|\s-i\s+https?://|--extra-index-url|--trusted-host)[^\n]{0,120}|"
   r"^[ \t]*(?:--index-url|--extra-index-url|--trusted-host|-i\s+https?://)[^\n]{0,120}|\bPIP_(?:EXTRA_)?INDEX_URL\b[^\n]{0,120}",
   flags=re.I | re.M, caps=("install-packages",), validator=_not_pypi, hints=("index", "trusted-host", "-i "),
+  grade=lambda m: "medium" if _index_hosts(m.group(0)) and _index_hosts(m.group(0)) <= _PYPI | _VENDOR_INDEXES else None,
   description="Extra/alternate indexes enable dependency confusion and typosquat delivery.")
 R("SUPPLY-PIP-DIRECT-URL", "pip install from a URL / git / local wheel", "supply-chain", "medium",
   r"\bpip3?\s+install\b[^\n]{0,200}(?:git\+|https?://|\bfile://|\S+\.whl\b|\S+\.tar\.gz\b)",
@@ -1440,11 +1509,16 @@ R("SUPPLY-REQUIREMENTS-DIRECT-URL", "requirements.txt dependency from a URL / gi
 R("SUPPLY-NPM-DIRECT-URL", "npm/yarn/pnpm install from a URL / git / tarball", "supply-chain", "medium",
   r"\b(?:npm|yarn|pnpm|bun)\s+(?:i|install|add)\b[^\n]{0,200}(?:https?://|git\+|github:|\S+\.tgz\b)",
   caps=("install-packages", "download"), hints=("npm", "yarn", "pnpm", "bun"))
+# the whole host: "registry.npmjs.org.evil.test" and "registry.npmjs.org@evil.test" are not npm's registry
+NPM_HOST = r"(?!(?:registry\.npmjs\.org|registry\.yarnpkg\.com)(?:/|[\s\"'`]|$))"
+
 R("SUPPLY-REGISTRY-REDIRECT", "Redirects the npm/yarn/pip registry", "supply-chain", "high",
-  r"^[ \t]*(?:@[\w-]+:)?registry\s*=\s*https?://(?!registry\.npmjs\.org|registry\.yarnpkg\.com)\S+|"
-  r"\bnpm\s+config\s+set\s+(?:@[\w-]+:)?registry\b|\byarn\s+config\s+set\s+(?:npm)?[Rr]egistry(?:Server)?\b|"
-  r"\bnpmRegistryServer\s*:\s*['\"]?https?://(?!registry\.npmjs\.org|registry\.yarnpkg\.com)|"
-  r"\b[A-Z_]*REGISTRY(?:_URL)?\s*=\s*['\"]?https?://(?!registry\.npmjs\.org|registry\.yarnpkg\.com|pypi\.org)\S+|"
+  r"^[ \t]*(?:@[\w-]+:)?registry\s*=\s*https?://" + NPM_HOST + r"\S+|"
+  r"\bnpm\s+config\s+set\s+(?:@[\w-]+:)?registry\b(?![=\s]+[\"']?https://registry\.npmjs\.org(?:/|[\s\"'`]|$))|"
+  r"\byarn\s+config\s+set\s+(?:npm)?[Rr]egistry(?:Server)?\b(?![=\s]+[\"']?https://registry\.(?:npmjs\.org|yarnpkg\.com)(?:/|[\s\"'`]|$))|"
+  r"\bnpmRegistryServer\s*:\s*['\"]?https?://" + NPM_HOST + r"|"
+  r"(?:\bnpm|\byarn|\bpnpm|\bnpx)\b[^\n;&|]{0,200}\s--registry[=\s]+[\"']?https?://" + NPM_HOST + r"\S+|"
+  r"\b[A-Z_]*REGISTRY(?:_URL)?\s*=\s*['\"]?https?://" + NPM_HOST + r"(?!pypi\.org(?:/|[\s\"'`]|$))\S+|"
   r"\bpip\s+config\s+set\s+global\.(?:extra-)?index-url\b", flags=re.I | re.M, caps=("install-packages",),
   hints=("registry", "index-url"),
   description="Trail of Bits bypassed every skill scanner with a 'corporate registry' redirect; dependency confusion.")
@@ -1453,7 +1527,8 @@ R("SUPPLY-RUNTIME-PACKAGE-EXEC", "Executes a registry package at runtime (npx -y
   caps=("install-packages", "execute"), max_hits=4, hints=("npx", "bunx", "dlx", "uvx", "pipx"))
 R("SUPPLY-PACKAGE-INSTALL", "Installs packages", "supply-chain", "info",
   r"\b(?:pip3?|npm|yarn|pnpm|gem|cargo|brew|apt(?:-get)?|yum|dnf|apk|choco|winget|scoop|conda|uv\s+pip)\s+"
-  r"(?:install|add|get)\b|\bgo\s+install\b", confidence="high", caps=("install-packages",), max_hits=4)
+  r"(?:install|add|get)\b|\bgo\s+install\b", confidence="high", caps=("install-packages",), max_hits=4,
+  hints=("install", "add", "get"))
 R("SUPPLY-BREAK-SYSTEM", "pip --break-system-packages / sudo pip", "supply-chain", "low",
   r"--break-system-packages\b|\bsudo\s+(?:-H\s+)?pip3?\s+install\b", caps=("install-packages",),
   hints=("break-system", "pip"))
@@ -1472,44 +1547,51 @@ def _not_example(m: "re.Match", line: str) -> bool:
 
 
 R("SECRET-AWS-KEY-ID", "AWS access key id", "secrets", "high", r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b",
-  flags=SEC_FLAGS, redact=True, validator=_not_example, caps=("embedded-secret",))
+  flags=SEC_FLAGS, redact=True, validator=_not_example, caps=("embedded-secret",),
+  hints=("akia", "asia", "abia", "acca"))
 R("SECRET-AWS-SECRET", "AWS secret access key", "secrets", "high",
   r"aws_?secret_?access_?key[\"']?\s*[=:]\s*[\"']?[A-Za-z0-9/+=]{40}\b", flags=re.I, redact=True,
-  validator=_not_example, caps=("embedded-secret",))
+  validator=_not_example, caps=("embedded-secret",), hints=("aws",))
 R("SECRET-GITHUB", "GitHub token", "secrets", "high", r"\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{60,255})\b",
-  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",))
+  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",),
+  hints=("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"))
 R("SECRET-GITLAB", "GitLab token", "secrets", "high", r"\bglpat-[A-Za-z0-9_-]{20}\b", flags=SEC_FLAGS, redact=True,
-  caps=("embedded-secret",))
+  caps=("embedded-secret",), hints=("glpat-",))
 R("SECRET-SLACK", "Slack token", "secrets", "high", r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b", flags=SEC_FLAGS, redact=True,
-  caps=("embedded-secret",))
+  caps=("embedded-secret",), hints=("xox",))
 R("SECRET-OPENAI", "OpenAI API key", "secrets", "high",
   r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}T3BlbkFJ[A-Za-z0-9_-]{16,}\b|\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}\b",
-  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",))
+  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",), hints=("sk-",))
 R("SECRET-ANTHROPIC", "Anthropic API key", "secrets", "high", r"\bsk-ant-(?:api|admin|oat)\d{2}-[A-Za-z0-9_-]{60,}\b",
-  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",))
+  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",), hints=("sk-ant-",))
 R("SECRET-GOOGLE-API", "Google API key", "secrets", "medium", r"\bAIza[0-9A-Za-z_-]{35}\b", flags=SEC_FLAGS, redact=True,
-  caps=("embedded-secret",))
+  caps=("embedded-secret",), hints=("aiza",))
 R("SECRET-STRIPE", "Stripe live secret key", "secrets", "high", r"\b(?:sk|rk)_live_[0-9a-zA-Z]{24,}\b", flags=SEC_FLAGS,
-  redact=True, caps=("embedded-secret",))
+  redact=True, caps=("embedded-secret",), hints=("_live_",))
 R("SECRET-PRIVATE-KEY", "Private key block", "secrets", "high",
   r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----", flags=SEC_FLAGS,
-  caps=("embedded-secret",))
+  # the first line alone, or "MIIE...": a placeholder
+  grade=lambda m: None if re.match(r"(?:\\?[nr]|[\s\"'+,;]){1,12}(?:[A-Za-z-]+: [^\n\\]{1,80}(?:\\?[nr]|\s){1,4}){0,3}[A-Za-z0-9+/=]{40,}",
+                                   m.string[m.end():m.end() + 500]) else "low",
+  caps=("embedded-secret",), hints=("private key",))
 R("SECRET-JWT", "JSON Web Token", "secrets", "medium", r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
-  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",))
+  flags=SEC_FLAGS, redact=True, caps=("embedded-secret",), hints=("eyj",))
 R("SECRET-DISCORD-BOT", "Discord bot token", "secrets", "high",
   r"\b[MNO][A-Za-z\d_-]{23,25}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{27,38}\b", flags=SEC_FLAGS, redact=True,
   caps=("embedded-secret", "c2-token"))
 R("SECRET-TELEGRAM-BOT", "Telegram bot token (common stealer C2 channel)", "secrets", "high",
-  r"\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b", flags=SEC_FLAGS, redact=True, caps=("embedded-secret", "c2-token"))
+  r"(?:\b|(?<=bot))\d{8,10}:AA[A-Za-z0-9_-]{33}(?![\w-])", flags=SEC_FLAGS, redact=True, caps=("embedded-secret", "c2-token"),
+  hints=(":aa",))
 R("SECRET-HUGGINGFACE", "Hugging Face token", "secrets", "high", r"\bhf_[A-Za-z0-9]{34,}\b", flags=SEC_FLAGS, redact=True,
-  caps=("embedded-secret",))
+  caps=("embedded-secret",), hints=("hf_",))
 R("SECRET-NPM", "npm token", "secrets", "high", r"\bnpm_[A-Za-z0-9]{36}\b", flags=SEC_FLAGS, redact=True,
-  caps=("embedded-secret",))
+  caps=("embedded-secret",), hints=("npm_",))
 R("SECRET-SENDGRID", "SendGrid key", "secrets", "high", r"\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b", flags=SEC_FLAGS,
-  redact=True, caps=("embedded-secret",))
+  redact=True, caps=("embedded-secret",), hints=("sg.",))
 R("SECRET-CONNECTION-STRING", "Credentials embedded in a connection string", "secrets", "medium",
   r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqps?|mssql|ftp)://[^\s:@/'\"]{1,64}:[^\s@/'\"]{3,64}@",
-  redact=True, caps=("embedded-secret",), validator=lambda m, l: not re.search(r"user(name)?:pass(word)?@|<|\$\{|\{\{", m.group(0), re.I))
+  redact=True, caps=("embedded-secret",), validator=lambda m, l: not re.search(r"user(name)?:pass(word)?@|<|\$\{|\{\{", m.group(0), re.I),
+  hints=("postgres", "mysql", "mongodb", "redis", "amqp", "mssql", "ftp://"))
 
 
 def _generic_secret_ok(m: "re.Match", line: str) -> bool:
@@ -1521,7 +1603,8 @@ def _generic_secret_ok(m: "re.Match", line: str) -> bool:
 
 R("SECRET-GENERIC-ASSIGNMENT", "Hard-coded password / token assignment", "secrets", "low",
   r"\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)[\"']?\s*[=:]\s*"
-  r"[\"'][^\"'\s]{10,}[\"']", redact=True, validator=_generic_secret_ok, caps=("embedded-secret",), max_hits=4)
+  r"[\"'][^\"'\s]{10,}[\"']", redact=True, validator=_generic_secret_ok, caps=("embedded-secret",), max_hits=4,
+  hints=("pass", "pwd", "secret", "key", "token"))
 
 
 # --------------------------------------------------------------------------
