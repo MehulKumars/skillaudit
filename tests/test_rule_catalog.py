@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
-from rule_examples import EXAMPLES, KNOWN_DOWNGRADES, KNOWN_FALSE_ALARMS, KNOWN_GAPS  # noqa: E402
+from rule_examples import EXAMPLES, GRADED, KNOWN_DOWNGRADES, KNOWN_FALSE_ALARMS, KNOWN_GAPS  # noqa: E402
 from skillaudit.engine import ContentEngine  # noqa: E402
 from skillaudit.model import TextUnit, sev_rank  # noqa: E402
 from skillaudit.rules import all_rules  # noqa: E402
@@ -52,13 +52,13 @@ class CatalogIsComplete(unittest.TestCase):
                                         "%s (%s) needs more harmless look-alikes" % (rule.id, rule.severity))
 
     def test_tables_name_existing_rules(self):
-        named = set(EXAMPLES) | {e.rule for e in KNOWN_GAPS + KNOWN_FALSE_ALARMS + KNOWN_DOWNGRADES}
+        named = set(EXAMPLES) | {e.rule for e in GRADED + KNOWN_GAPS + KNOWN_FALSE_ALARMS + KNOWN_DOWNGRADES}
         self.assertFalse(named - set(RULES), "tests/rule_examples.py names rules that do not exist")
 
     def test_no_text_is_in_two_tables_of_a_rule(self):
         for rid, ex in EXAMPLES.items():
             texts = list(ex.hits) + list(ex.near)
-            for table in (KNOWN_GAPS, KNOWN_FALSE_ALARMS, KNOWN_DOWNGRADES):
+            for table in (GRADED, KNOWN_GAPS, KNOWN_FALSE_ALARMS, KNOWN_DOWNGRADES):
                 texts += [(e.kind, e.text) for e in table if e.rule == rid]
             twice = {t for t in texts if texts.count(t) > 1}
             with self.subTest(rule=rid):
@@ -97,6 +97,14 @@ class RulesDoWhatTheySay(unittest.TestCase):
                 with self.subTest(rule=rid, text=t.text):
                     self.assertEqual(got, RULES[rid].severity, "severity of %s in %s" % (rid, show(*t)))
 
+    def test_graded_texts_have_their_own_severity(self):
+        """Some rules weigh each match: a text can deserve less, or more, than the rule declares."""
+        for g in GRADED:
+            with self.subTest(rule=g.rule, text=g.text):
+                self.assertNotEqual(g.severity, RULES[g.rule].severity, "belongs in the hits of %s" % g.rule)
+                self.assertEqual(reported(g.kind, g.text).get(g.rule), g.severity,
+                                 "%s (%s): %s" % (g.rule, g.why, show(g.kind, g.text)))
+
     def test_look_alikes_are_not_reported(self):
         for rid, ex in EXAMPLES.items():
             for t in ex.near:
@@ -124,9 +132,11 @@ class KnownWeakSpots(unittest.TestCase):
     def test_known_false_alarms_are_still_raised(self):
         for a in KNOWN_FALSE_ALARMS:
             with self.subTest(rule=a.rule, text=a.text):
-                self.assertIn(a.rule, reported(a.kind, a.text),
-                              "false alarm fixed (%s): move this text to the look-alikes (near) of %s: %r"
-                              % (a.why, a.rule, a.text))
+                got = reported(a.kind, a.text).get(a.rule)
+                self.assertIsNotNone(got, "false alarm fixed (%s): move this text to the look-alikes (near) of %s: %r"
+                                     % (a.why, a.rule, a.text))
+                self.assertEqual(got, a.severity or RULES[a.rule].severity,
+                                 "the severity of this false alarm of %s changed: %r" % (a.rule, a.text))
 
     def test_known_downgrades_are_still_too_low(self):
         for d in KNOWN_DOWNGRADES:
