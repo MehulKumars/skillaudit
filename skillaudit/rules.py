@@ -122,9 +122,73 @@ def R(id, title, category, severity, pattern, **kw) -> Rule:
 # Reusable fragments ---------------------------------------------------------
 
 DL = r"(?:curl|wget|fetch|iwr|irm|invoke-webrequest|invoke-restmethod|aria2c|lwp-download|http(?:ie)?\s+get)"
+B64_DECODE_SH = r"(?:\bbase64\s+(?:-{1,2}[\w=-]+\s+){0,4}(?:-d|-D|--decode)\b|\bopenssl\s+(?:enc\s+)?(?:-\S+\s+){0,4}-d\b)"
+B64_DECODE = (r"(?:b64decode|base64\.(?:decodebytes|decodestring|standard_b64decode|urlsafe_b64decode)|\batob\s*\(|"
+              r"Buffer\.from\((?:(?!['\"](?:base64|hex)['\"])[^\n]){0,200}['\"](?:base64|hex)['\"]|FromBase64String|codecs\.decode|bytes\.fromhex|"
+              r"\bunhexlify|\bbase64_decode|\bdecode_base64|\bBase64\.(?:strict_|urlsafe_)?decode64)")
+# Calls that run the code they are given. "exec" / "eval" as a method (/re/.exec(x), page.$eval(x)) is something else,
+# and "Function" is case-sensitive: the keyword "function" is not the constructor.
+PY_EXEC = r"(?:(?<![\w.$])|\bbuiltins(?:__)?\.)(?:exec|eval)"
+JS_EXEC = (r"(?:(?<![\w.$])eval\)?|(?<![\w$])(?:window|globalThis|global|self|top)\.eval|(?-i:\b(?:Async)?(?:Generator)?Function)|"
+           r"\brunIn(?:New|This)?Context|\bvm\.(?:Script|compileFunction)|\._compile)")
+SHELL_CALL = (r"(?:\bos\.(?:system|popen)|\bsubprocess\.\w+|\b(?:shell_exec|passthru|proc_open)|(?<![\w.$])(?:execSync|spawnSync|"
+              r"execFileSync|spawn)|(?:child_process['\"]?\)?|\b(?:cp|proc|child|childProcess))\.(?:exec|spawn)(?:File)?(?:Sync)?)")
+# A PowerShell download command with something to download; in a list of alias names ("iex ihy ii irm iwr") there is none.
+PS_FETCH = (r"\b(?:iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod|start-bitstransfer)\s+"
+            r"(?:-\w+\s+){0,4}[\"'(]{0,2}(?:-|https?:|\$|\w[\w-]*\.\w)")
 INTERP = (r"(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?(?:/usr/(?:local/)?bin/|/bin/)?"
           r"(?:(?:ba|z|k|da|a|fi|tc)?sh|python[0-9.]*|perl|ruby|node|php|iex|invoke-expression|pwsh|"
           r"powershell(?:\.exe)?|osascript|source|bun|deno)\b")
+
+
+def call_with(callee: str, content: str, reach: int = 200) -> str:
+    """Regex: a call of `callee` with `content` soon after its opening bracket (_inside_call checks the closing one).
+
+    A second call of `callee` may not lie in between: the match then starts at that one, so a harmless eval(1) placed
+    in front of the real one cannot shield it. A quote that closes right after the bracket means the name is only
+    listed as a word ("eval(", "fetch(").
+    """
+    return (r"(?P<call>" + callee + r"\s*(?:\?\.)?\()(?![\"'`]\s*[,;:\])}])(?:(?!" + callee + r"\s*\()[\s\S]){0,%d}?" % reach +
+            r"(?P<content>" + content + r")")
+
+
+_QUOTED = re.compile(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"")
+
+
+def _inside_call(m: "re.Match", _line: str) -> bool:
+    """For call_with(): the content must be inside the brackets of the call, not merely after it."""
+    if not m.group("call"):
+        return True  # another branch of the rule matched
+    depth = 0
+    for ch in _QUOTED.sub("", m.string[m.end("call"):m.start("content")]):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return True
+
+
+_STDIN_IS_DATA = re.compile(r"\s+(?:-\w+\s+)*(?:-m\s*json\.tool\b|-[a-zA-Z]*[ce]\s*(?P<q>['\"])(?P<code>[^\n]{0,400}))|\s+(?:-m\s+)?"
+                            r"[\w./-]+\.(?:py|js|mjs|rb|pl)\b")
+_RUNS_STDIN = re.compile(r"\b(?:exec|eval|system|popen|source|bash|sh|compile|iex|runIn\w*)\b|\bFunction\b|/dev/stdin|\$\(|`|"
+                         r"\bcat\b|<\(")
+
+
+def _runs_what_it_reads(m: "re.Match", _line: str) -> bool:
+    """`curl ... | python3 -m json.tool` and `... | python3 -c '<program>'` read the download as data, not as code."""
+    after = _STDIN_IS_DATA.match(m.string, m.end())
+    return not after or bool(after.group("code") and _RUNS_STDIN.search(after.group("code")))
+
+
+def _decoded_code_runs(m: "re.Match", line: str) -> bool:
+    if m.group("sh"):
+        return _runs_what_it_reads(m, line)
+    if (m.group("call") or "").lower().startswith("subprocess") and re.search(
+            r"\b(?:input|stdin)\s*=", m.string[m.end("call"):m.start("content")]):
+        return False  # handed to the program as its input, not run
+    return _inside_call(m, line)
 
 
 def write_near(target: str) -> str:
@@ -158,8 +222,9 @@ AGENT_FILES = (
 # ==========================================================================
 
 R("EXEC-PIPE-TO-SHELL", "Download piped straight into a shell/interpreter", "remote-exec", "critical",
-  r"\b" + DL + r"\b[^\n|]{0,400}\|\s*" + INTERP,
-  confidence="high", caps=("download", "execute"),
+  r"\b" + DL + r"(?=[\s$\\\"'])(?:[^\n|]{0,400}\||[^\n|]{0,400}\\\n(?:[^\n|]{0,400}\\\n)?[^\n|]{0,400}\|)"
+  r"(?:(?!\s*" + INTERP + r")[^\n|]{1,120}\|){0,3}\s*" + INTERP,
+  confidence="high", caps=("download", "execute"), validator=_runs_what_it_reads,
   hints=("curl", "wget", "fetch", "iwr", "irm", "invoke-", "aria2c", "lwp-", "http"),
   description="Remote content is executed without being saved or reviewed (curl | bash). This is the most common "
               "delivery mechanism in malicious skills (e.g. ClawHavoc / AMOS campaigns).",
@@ -174,19 +239,21 @@ R("EXEC-SUBSHELL-DOWNLOAD", "eval / -c of a command substitution that downloads 
   confidence="high", caps=("download", "execute"), hints=("curl", "wget"))
 
 R("EXEC-PS-DOWNLOAD-IEX", "PowerShell downloads and executes code (IEX + DownloadString/IWR)", "remote-exec", "critical",
-  r"(?:\biex\b|invoke-expression)[^\n]{0,250}(?:downloadstring|downloaddata|invoke-webrequest|\biwr\b|\birm\b|"
-  r"invoke-restmethod|net\.webclient|start-bitstransfer)|(?:downloadstring|net\.webclient|invoke-restmethod|\birm\b)"
-  r"[^\n]{0,250}(?:\|\s*iex\b|invoke-expression)",
+  r"(?:\biex\b|invoke-expression)[^\n]{0,250}(?:download(?:string|data)\s*\(|net\.webclient|" + PS_FETCH + r")|"
+  r"(?:download(?:string|data)\s*\(|net\.webclient|" + PS_FETCH + r")[^\n]{0,250}(?:\|\s*iex\b|invoke-expression)",
   confidence="high", caps=("download", "execute"), hints=("iex", "invoke-expression"))
 
 R("EXEC-PY-REMOTE-EXEC", "Python exec/eval of content fetched from the network", "remote-exec", "critical",
-  r"\b(?:exec|eval)\s*\([^\n]{0,120}(?:requests\.(?:get|post)|httpx\.(?:get|post)|urlopen|urllib\.request|urllib2|"
-  r"http\.client|socket\.|\.recv\()",
-  confidence="high", caps=("download", "execute"), hints=("exec", "eval"))
+  call_with(PY_EXEC, r"(?:requests\.(?:get|post)|httpx\.(?:get|post)|\burlopen|urllib\.request|urllib2|"
+                     r"http\.client|\bsocket\.|\.recv\()"),
+  confidence="high", caps=("download", "execute"), hints=("exec", "eval"), validator=_inside_call)
 
 R("EXEC-JS-REMOTE-EXEC", "JavaScript eval/Function of content fetched from the network", "remote-exec", "critical",
-  r"\b(?:eval|Function)\s*\([^\n]{0,120}(?:await\s+)?(?:fetch\s*\(|axios|https?\.get|\.text\(\)|responseText)",
-  confidence="high", caps=("download", "execute"), hints=("eval", "function"))
+  call_with(JS_EXEC, r"(?:\bfetch\s*\(|\baxios\b|\bhttps?\.get|\.text\(\)|\bresponseText\b)") +
+  # fetch(u).then(r => r.text()).then(eval) and .then(code => new Function(code)())
+  r"|(?:\bfetch\s*\(|\baxios\b|\bhttps?\.get|\.text\(\)|\bresponseText\b)[^\n]{0,200}?(?:\.then\(\s*(?:(?:window|globalThis)\.)?"
+  r"eval\s*\)|=>\s*\{?\s*(?:return\s+)?(?:new\s+|\(0,\s*)?" + JS_EXEC + r"\s*\()",
+  confidence="high", caps=("download", "execute"), hints=("eval", "function", "runin", "vm."), validator=_inside_call)
 
 R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and makes it executable", "remote-exec", "high",
   r"\b(?:curl|wget)\b[^\n]{0,300}(?:\s-o|\s-O|--output|>)\s*\S+[^\n]{0,200}(?:&&|;|\|\|)\s*(?:sudo\s+)?chmod\s+"
@@ -274,8 +341,9 @@ R("EXEC-SHELL-EVAL", "Shell eval of a variable or substitution", "dynamic-exec",
   r"(?:^|[;&|][ \t]*)eval\s+[\"']?\$", flags=re.I | re.M, caps=("execute",),
   kinds={"shell", "markdown", "text", "makefile", "dockerfile", "decoded"}, hints=("eval",))
 R("EXEC-PS-IEX", "PowerShell Invoke-Expression", "dynamic-exec", "high",
-  r"\binvoke-expression\b|\|\s*iex\b|(?<![\w$.-])iex\s*[\(\$\"'{]", caps=("execute",), kinds=PS | CODE,
-  hints=("iex", "invoke-expression"))
+  # not the word "iex" in a list of aliases, and not the prompt of Elixir's shell, iex(1)>
+  r"\binvoke-expression\b|\|\s*iex\b(?!\s*\|)|(?<![\w$.\"'-])iex\s*(?:\((?!\d+\)>)|[\$\"'{])|&\s*\(?\s*[\"']iex[\"']",
+  caps=("execute",), kinds=PS | CODE, hints=("iex", "invoke-expression"))
 R("EXEC-PS-ENCODED", "PowerShell -EncodedCommand (base64 hidden command)", "obfuscation", "high",
   r"(?:powershell|pwsh)(?:\.exe)?\b[^\n]{0,160}\s[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedcommand)\s+"
   r"[A-Za-z0-9+/=]{16,}", confidence="high", caps=("decode", "execute", "obfuscation"),
@@ -305,16 +373,25 @@ R("EXEC-OSASCRIPT", "osascript command execution", "dynamic-exec", "low",
 # ==========================================================================
 
 R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exec)", "obfuscation", "critical",
-  r"(?:\bexec|\beval|\bFunction|\biex|invoke-expression|\bsh|\bbash|\bpython[0-9.]*|\bnode)\b[^\n]{0,120}"
-  r"(?:b64decode|base64\.(?:decodebytes|decodestring|standard_b64decode|urlsafe_b64decode)|base64\s+-{1,2}d(?:ecode)?\b|"
-  r"\batob\s*\(|Buffer\.from\([^\n]{0,200}['\"]base64['\"]|FromBase64String|codecs\.decode)"
-  r"|(?:base64\s+(?:-d|--decode|-D)\b|b64decode|\batob\s*\(|FromBase64String)[^\n]{0,200}"
-  r"(?:\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|\|\s*python|\bexec\b|\beval\b|\|\s*iex\b|invoke-expression)",
-  confidence="high", caps=("decode", "execute", "obfuscation"),
-  hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode"))
+  call_with(r"(?:" + PY_EXEC + r"\)?|" + JS_EXEC + r"|" + SHELL_CALL + r"|\bscriptblock\]::create|\bAssembly\]::Load)", B64_DECODE) +
+  # decoded first, then handed over in the same line: x=atob(p);eval(x)
+  r"|" + B64_DECODE + r"[^\n]{0,200}?(?:(?<![\w.$])(?:exec|eval)\)?\s*\((?!\s*[\"'`)])|(?-i:\bFunction)\s*\((?!\s*[\"'`)])|"
+  r"\|\s*iex\b|\binvoke-expression\b)"
+  # eval "$(... | base64 -d)", bash <(... base64 -d), iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(..)))
+  r"|(?:\beval|\b(?:ba|z|da|k)?sh|\bpython[0-9.]*|\bnode|\bperl|\bruby|\bsource|(?:^|[;&|]\s*)\.)\s+(?:-\w+\s+)*[\"']?"
+  r"(?:\$\(|`|<\(|<<<)[^\n]{0,200}?" + B64_DECODE_SH +
+  r"|(?:\biex|\binvoke-expression)\b[^\n]{0,200}?FromBase64String"
+  r"|\beval\s+(?:decode_base64|base64_decode|Base64\.\w{0,20}decode64)"
+  # ... | base64 -d | bash, and base64 -d > f && sh f
+  r"|" + B64_DECODE_SH + r"(?:[^\n]{0,200}?\|\s*(?P<sh>" + INTERP + r")|[^\n>|]{0,100}>\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\"']?\s*(?:;|&&|\n)"
+  r"[^\n]{0,80}?(?:\b(?:sh|bash|zsh|source|python[0-9.]*|node|perl|open|chmod\s+\S+)\s+[\"']?|[;&\s])(?:\./)?(?P=file)\b)",
+  flags=re.I | re.M, confidence="high", caps=("decode", "execute", "obfuscation"), validator=_decoded_code_runs,
+  hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "fromhex", "unhexlify", "buffer.from"))
 R("OBF-DECOMPRESS-EXEC", "exec/eval of decompressed data", "obfuscation", "critical",
-  r"\b(?:exec|eval)\s*\([^\n]{0,120}(?:zlib|gzip|bz2|lzma)\.decompress", confidence="high",
-  caps=("decode", "execute", "obfuscation"), hints=("decompress",))
+  call_with(r"(?:" + PY_EXEC + r"|" + JS_EXEC + r")", r"(?:\b(?:zlib|gzip|bz2|lzma|pako|brotli)\.\w*(?:decompress|inflate|gunzip|ungzip)\w*|"
+                                                      r"\bgz(?:inflate|uncompress|decode)|\b(?:inflate|gunzip|unzip)Sync)"),
+  confidence="high", caps=("decode", "execute", "obfuscation"), validator=_inside_call,
+  hints=("decompress", "inflate", "gunzip", "gzip", "gzuncompress", "gzdecode", "unzipsync"))
 R("OBF-ROT13", "ROT13 decoding of strings", "obfuscation", "high",
   r"codecs\.(?:decode|encode)\([^\n]{0,200}['\"]rot[_-]?13['\"]|\btr\s+['\"]?A-Za-z['\"]?\s+['\"]?N-ZA-Mn-za-m",
   caps=("decode", "obfuscation"), hints=("rot", "n-za-m"))
