@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
+import pkgutil
 import re
 import sys
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
-from . import TOOL_NAME, __version__
-from .model import ScanResult, hidden_note, sev_rank
+from . import TOOL_NAME, __version__, iocs, skillmd
+from .model import SEVERITIES, ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO, all_rules, load_custom_rules
 from .scanner import ScanOptions, Scanner, discover_units
 
@@ -104,17 +106,72 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+RULE_ID = re.compile(r"[A-Z][A-Z0-9]+(?:-[A-Z0-9]+)+")
+
+
+def builtin_checks() -> Dict[str, Tuple[str, str]]:
+    """{rule id: (severity, title)} for the checks that are code instead of regex rules.
+
+    Read from this package's own source, where every check is written as an id followed by its title and severity,
+    so the list cannot drift from the code."""
+    package = __name__.rpartition(".")[0]
+    found: Dict[str, Tuple[str, str]] = {}
+    for mod in sorted(m.name for m in pkgutil.iter_modules(sys.modules[package].__path__)):
+        if mod in ("rules", "cli"):
+            continue
+        try:
+            tree = ast.parse(pkgutil.get_data(package, mod + ".py") or b"")
+        except OSError:  # installed without sources
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                kw = {k.arg: k.value for k in node.keywords}
+                seq = [kw["rule_id"], kw.get("title"), kw.get("severity")] if "rule_id" in kw else node.args
+            elif isinstance(node, (ast.Tuple, ast.List)):
+                seq = node.elts
+            else:
+                continue
+            for i, item in enumerate(seq[:-1]):
+                rid, title = (_literal(x) for x in (item, seq[i + 1]))
+                if not RULE_ID.fullmatch(rid) or RULE_ID.fullmatch(title):
+                    continue
+                if title in SEVERITIES:  # the special-file-name table: id, severity, category, title
+                    found.setdefault(rid, (title, _literal(seq[i + 3])))
+                    continue
+                if not title and not isinstance(node, ast.Call):
+                    continue
+                # first of the following arguments that names severities ("high" if x else "medium" names two)
+                named = [sorted({n.value for n in ast.walk(s) if isinstance(n, ast.Constant) and n.value in SEVERITIES},
+                                key=sev_rank, reverse=True) for s in seq[i + 2:i + 4] if s is not None]
+                found.setdefault(rid, (" / ".join(next((n for n in named if n), [])) or "varies",
+                                       title or "(depends on what was found)"))
+    for tag, (sev, _, title) in iocs.TAG_SEVERITY.items():
+        if sev != "info":
+            found.setdefault("IOC-" + tag.upper(), (sev, title))
+    for key, (sev, _) in skillmd.RISKY_VENDOR_KEYS.items():
+        found.setdefault("META-RISKY-FIELD-" + key.upper().replace("_", "-"), (sev, "Frontmatter field '%s'" % key))
+    return dict(sorted(found.items()))
+
+
+def _literal(node) -> str:
+    """The text of a string literal; for "text %s" % value, the text with '...' where the value goes."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+        node = node.left
+    return re.sub(r"%[sdr]", "...", node.value) if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
+
+
 def list_rules(md: bool) -> str:
     rules = sorted(all_rules(), key=lambda r: (r.category, -sev_rank(r.severity), r.id))
     if not md:
         lines = ["%-34s %-9s %-20s %s" % ("ID", "SEVERITY", "CATEGORY", "TITLE")]
         lines += ["%-34s %-9s %-20s %s" % (r.id, r.severity, r.category, r.title) for r in rules]
         lines.append("\n%d regex rules (plus built-in Unicode, hidden-content, structure, archive, binary, manifest, "
-                     "IOC and correlation analyzers)." % len(rules))
+                     "IOC and correlation analyzers; --list-rules-md lists those too)." % len(rules))
         return "\n".join(lines)
-    out = ["# skillaudit rule catalog", "", "%d regex rules. Additional built-in analyzers (Unicode smuggling, hidden "
-           "content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) emit the rule ids "
-           "listed in docs/DESIGN.md." % len(rules), ""]
+    builtin = builtin_checks()
+    out = ["# skillaudit rule catalog", "", "%d regex rules, by category. The %d checks built into the analyzers (Unicode "
+           "smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) "
+           "are listed [at the end](#built-in-checks)." % (len(rules), len(builtin)), ""]
     cur = None
     for r in rules:
         if r.category != cur:
@@ -123,6 +180,9 @@ def list_rules(md: bool) -> str:
             out += ["", "## %s (`%s`)" % (title, cur), "", "References: %s" % (", ".join(refs) or "-"), "",
                     "| ID | Severity | Confidence | Title |", "|---|---|---|---|"]
         out.append("| `%s` | %s | %s | %s |" % (r.id, r.severity, r.confidence, r.title.replace("|", "\\|")))
+    out += ["", "## Built-in checks", "", "Several severities mean that it depends on what was found.", "",
+            "| ID | Severity | Title |", "|---|---|---|"]
+    out += ["| `%s` | %s | %s |" % (rid, sev, title.replace("|", "\\|")) for rid, (sev, title) in builtin.items()]
     return "\n".join(out) + "\n"
 
 
