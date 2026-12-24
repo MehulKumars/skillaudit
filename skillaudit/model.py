@@ -57,10 +57,12 @@ class Finding:
     suppressed: bool = False
     suppression_reason: str = ""
 
-    def compute_fingerprint(self) -> str:
-        """Stable id that survives line shifts (used for baseline diffs)."""
-        snippet = _WS.sub(" ", self.snippet or "")[:160]
-        raw = "|".join([self.rule_id, self.path, self.origin.split(":")[0], snippet])
+    def compute_fingerprint(self, path: Optional[str] = None) -> str:
+        """Stable id that survives line shifts (used for baseline diffs). The snippet has to be redacted before: the hash
+        of a line with a password in it could be used to guess the password."""
+        from .redaction import stable_snippet  # needs the rules, which need this module
+        snippet = _WS.sub(" ", stable_snippet(self.rule_id, self.snippet or ""))[:160]
+        raw = "|".join([self.rule_id, self.path if path is None else path, self.origin.split(":")[0], snippet])
         self.fingerprint = hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
         return self.fingerprint
 
@@ -158,6 +160,19 @@ class ScanResult:
     baseline: Optional[Dict[str, Any]] = None
     options: Dict[str, Any] = field(default_factory=dict)
     sources: List[Dict[str, Any]] = field(default_factory=list)
+    error: str = ""           # why the scan did not complete ("" when it did); makes the run exit 2, never 0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+def hidden_note(res: ScanResult) -> str:
+    """Says which findings are not in this report, or ''."""
+    out = []
+    if res.stats.get("hidden_findings"):
+        out.append("%d finding(s) below '%s' are hidden by --min-severity." % (res.stats["hidden_findings"],
+                                                                              res.stats.get("min_severity", "")))
+    if res.stats.get("omitted_findings"):
+        out.append("%d more findings, none of them more severe than those listed, were left out because of their number."
+                   % res.stats["omitted_findings"])
+    return " ".join(out + ["The verdict, score and severity counts still include them."]) if out else ""

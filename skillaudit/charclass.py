@@ -64,6 +64,8 @@ def classify(cp: int) -> Optional[str]:
         return None
     if cp <= 0x9F:
         return "control"
+    if 0xD800 <= cp <= 0xDFFF:
+        return "surrogate"  # half of a character, or a byte of a file name that is not UTF-8; no file can store it
     if 0xE0000 <= cp <= 0xE007F:
         return "tag"
     if cp in BIDI_CONTROLS:

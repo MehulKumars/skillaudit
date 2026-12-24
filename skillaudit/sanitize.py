@@ -19,10 +19,12 @@ def visible(s: str, max_len: int = 0, keep_newlines: bool = False) -> str:
     """Render suspicious code points as visible ASCII markers like [U+202E RLO]."""
     if not s:
         return ""
+    if s.isascii() and s.isprintable():
+        return s if not max_len or len(s) <= max_len else s[:max_len] + " ...[truncated]"
     out = []
     i = 0
     n = len(s)
-    while i < n:
+    while i < n and not (max_len and len(out) > max_len):
         ch = s[i]
         if ch == "\n":
             out.append("\n" if keep_newlines else "\\n")
@@ -106,7 +108,8 @@ def _home_pattern():
         return None
     variants = {home, home.replace("\\", "/"), home.replace("\\", "\\\\")}
     flags = re.I if os.name == "nt" else 0
-    return re.compile("|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True)), flags)
+    # only whole folder names: /home/ann must not turn /home/anna into ~a
+    return re.compile("(?:%s)(?![\\w-])" % "|".join(re.escape(v) for v in sorted(variants, key=len, reverse=True)), flags)
 
 
 _HOME_RE = _home_pattern()
@@ -120,6 +123,7 @@ def redact_home(text: str) -> str:
 
 
 def redact(secret: str) -> str:
-    if len(secret) <= 12:
-        return secret[:2] + "*" * max(0, len(secret) - 2)
-    return secret[:6] + "*" * 8 + secret[-4:]
+    """Mask the match of a rule for secrets (see redaction.py, which does the same for everything else)."""
+    from .redaction import clean  # needs the rules, which need this module
+    out = clean(secret)
+    return out if out != secret else "[SECRET %s.. %d chars]" % (secret[:2], len(secret))
