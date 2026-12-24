@@ -167,9 +167,12 @@ class ScanResult:
 
 
 def hidden_note(res: ScanResult) -> str:
-    """One sentence saying that --min-severity left findings out of this report, or ''."""
-    n = res.stats.get("hidden_findings", 0)
-    if not n:
-        return ""
-    return ("%d finding(s) below '%s' are hidden by --min-severity. The verdict, score and severity counts still "
-            "include them." % (n, res.stats.get("min_severity", "")))
+    """Says which findings are not in this report, or ''."""
+    out = []
+    if res.stats.get("hidden_findings"):
+        out.append("%d finding(s) below '%s' are hidden by --min-severity." % (res.stats["hidden_findings"],
+                                                                              res.stats.get("min_severity", "")))
+    if res.stats.get("omitted_findings"):
+        out.append("%d more findings, none of them more severe than those listed, were left out because of their number."
+                   % res.stats["omitted_findings"])
+    return " ".join(out + ["The verdict, score and severity counts still include them."]) if out else ""

@@ -35,6 +35,7 @@ OUTSIDE = " (files outside skills)"
 GIT_OBJECT = re.compile(r"/objects/[0-9a-f]{2}/[0-9a-f]{38}(?:[0-9a-f]{24})?$")
 NOT_TEXT = re.compile(rb"[\x00-\x08\x0e-\x1a\x1c-\x1f]")
 PADDING = re.compile(r"\s{64,}")
+MAX_FINDINGS = 50_000   # listed per unit, the most severe first; more would make reports of hundreds of MB
 MANIFEST_CAP = 200_000  # characters of a SKILL.md that get the manifest checks
 EMBED_LINE = 20_000     # characters of a source line kept for the report, where it is shown up to 2,000 wide
 LIMITATIONS = [
@@ -366,6 +367,9 @@ class Scanner:
         res.options = {"max_file_bytes": self.opts.max_file_bytes, "embed": self.opts.embed,
                        "custom_rules": len(self.opts.extra_rules), "rules": len(self.rules),
                        "allowlist": bool(self.opts.allowlist), "baseline": bool(self.opts.baseline)}
+        if len(kept) > MAX_FINDINGS:  # verdict, score and counts have been computed from all of them
+            res.findings = kept[:MAX_FINDINGS]
+            res.stats["omitted_findings"] = len(kept) - MAX_FINDINGS
         if self.opts.baseline:
             res.baseline = self._baseline_diff(self.opts.baseline, records, kept, clean)
         res._hashes = {r.path: r.sha256 for r in records}  # for the lockfile, and in no report: names before redaction

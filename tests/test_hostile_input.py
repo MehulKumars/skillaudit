@@ -696,6 +696,19 @@ class Exhaustion(HostileCase):
         self.assertEqual(len(res.skill["manifests"]), 1, "SKILL.md is scanned before the budget can run out")
         self.assertPayloadFound(self.scan())
 
+    def test_a_flood_of_findings(self):
+        for i in range(8):
+            self.write("run%d.sh" % i, PAYLOAD + "sudo rm -rf /opt/x%d\n" % i)
+        everything = self.scan()
+        with mock.patch.object(scanner_module, "MAX_FINDINGS", 3):
+            res = self.scan()
+        self.assertEqual(len(res.findings), 3)
+        self.assertEqual(res.stats["omitted_findings"], len(everything.findings) - 3)
+        self.assertEqual((res.verdict, res.risk_score, res.stats["by_severity"]),
+                         (everything.verdict, everything.risk_score, everything.stats["by_severity"]))
+        self.assertPayloadFound(res)
+        self.assertIn("were left out because of their number", report_md.render(res))
+
     def test_oversized_manifest(self):
         with mock.patch.object(scanner_module, "MANIFEST_CAP", 5000):
             res = self.scan_file("SKILL.md", MANIFEST + "# setup\n" * 1000)
