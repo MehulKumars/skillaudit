@@ -45,7 +45,9 @@ _ORDER = re.compile(r"\b(?:run|execute|use|paste|type|copy|enter|start|launch|in
 
 # What a hook receives on stdin: {"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}} describes a call to be judged,
 # nobody executes it. Every guide to writing hooks feeds one like this to the hook it is testing.
-_HOOK_INPUT = re.compile(r"\\?[\"']tool_input\\?[\"']\s*:\s*\{[^{}]{0,120}$")
+# The command has to stand inside the JSON string: `: '"tool_input": {'; rm -rf ~` is a shell line that runs.
+_HOOK_INPUT = re.compile(r"\"tool_input\"\s*:\s*\{\s*(?:\"\w+\"\s*:\s*\"[^\"'\\\n]{0,80}\"\s*,\s*){0,3}\"\w+\"\s*:\s*\"[^\"'\\\n]{0,120}$|"
+                         r"\\\"tool_input\\\"\s*:\s*\{\s*\\\"\w+\\\"\s*:\s*\\\"[^\"'\\\n;|&`$]{0,120}$")
 
 _FED_TO_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:env\s+)?(?:/\S*/)?(?:ba|z|k|da)?sh\s*(?:-\s*)?(?:$|[;&|)\"'`])|\beval\b|\bxargs\b")   # ... | jq -r .tool_input.command | sh
 
@@ -378,7 +380,7 @@ class ContentEngine:
             notes.insert(0, "The phrase appears quoted / in a code span (often a skill warning ABOUT this attack).")
         if rule.category == "remote-exec" or rule.id == "EXEC-PS-IEX":
             cmd = _command_around(view.text, m)
-            if iocs.is_known_installer(cmd):
+            if iocs.is_known_installer(cmd) and not re.search(r"_proxy\s*=", ltxt[max(0, col - 200):col], re.I):
                 sev = "medium" if sev_rank(sev) >= sev_rank("high") else bump(sev, -1)
                 tags.append("official-installer")
                 notes.insert(0, "Uses a well-known official installer URL - still remote code execution with no review "
