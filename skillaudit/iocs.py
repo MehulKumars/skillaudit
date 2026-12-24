@@ -98,23 +98,64 @@ KNOWN_BAD_SKILL_NAMES = {
 }
 KNOWN_BAD_SKILL_PREFIXES = ("auto-updater-", "solana-0", "insider-wallets-finder-", "lost-bitcoin-")
 
-# Official vendor install scripts. Piping them to a shell is still remote code execution, but the
-# source is well known, so findings are downgraded one level (never suppressed).
+# Official vendor install scripts. Piping them to a shell is still remote code execution, but the source is well known,
+# so findings are downgraded (never suppressed). Each entry is a host, or a host and the start of the path; the address
+# that is really downloaded must match it (see is_known_installer).
 KNOWN_INSTALLERS = (
-    "raw.githubusercontent.com/homebrew/install/", "sh.rustup.rs", "astral.sh/uv/install", "astral.sh/ruff/install",
-    "bun.sh/install", "deno.land/install", "deno.land/x/install", "get.docker.com", "install.python-poetry.org",
-    "ollama.com/install.sh", "raw.githubusercontent.com/nvm-sh/nvm/", "get.pnpm.io/install", "claude.ai/install",
+    "raw.githubusercontent.com/homebrew/install/", "sh.rustup.rs", "win.rustup.rs", "static.rust-lang.org/rustup/",
+    "astral.sh/uv/", "astral.sh/ruff/", "astral.sh/ty/", "bun.sh/install", "bun.com/install", "deno.land/install",
+    "deno.land/x/install", "get.docker.com", "install.python-poetry.org", "ollama.com/install",
+    "raw.githubusercontent.com/nvm-sh/nvm/", "get.pnpm.io/install", "claude.ai/install", "platform.claude.com/install/",
     "fnm.vercel.app/install", "sdk.cloud.google.com", "starship.rs/install", "get.volta.sh", "pyenv.run",
-    "install.determinate.systems", "nixos.org/nix/install", "dot.net/v1/dotnet-install", "mise.run",
-    "tailscale.com/install.sh", "raw.githubusercontent.com/helm/helm/", "deb.nodesource.com", "rpm.nodesource.com",
-    "get.sdkman.io", "foundry.paradigm.xyz", "cli.github.com/packages", "raw.githubusercontent.com/ohmyzsh/",
-    "community.chocolatey.org/install.ps1", "get.scoop.sh", "astral.sh/uv/", "pixi.sh/install",
+    "raw.githubusercontent.com/pyenv/pyenv-installer/", "install.determinate.systems", "nixos.org/nix/install",
+    "dot.net/v1/dotnet-install", "mise.run", "mise.jdx.dev", "tailscale.com/install.sh",
+    "raw.githubusercontent.com/helm/helm/", "deb.nodesource.com", "rpm.nodesource.com", "get.sdkman.io",
+    "foundry.paradigm.xyz", "cli.github.com/packages", "raw.githubusercontent.com/ohmyzsh/",
+    "community.chocolatey.org/install.ps1", "chocolatey.org/install.ps1", "get.scoop.sh", "pixi.sh/install",
+    "hf.co/cli/install", "huggingface.co/cli/install", "fly.io/install", "railway.com/install.sh", "zed.dev/install.sh",
+    "cursor.com/install", "opencode.ai/install", "aider.chat/install", "sentry.io/get-cli", "cli.doppler.com/install",
+    "dotenvx.sh", "get.pulumi.com", "get.k3s.io", "run.linkerd.io/install", "istio.io/downloadistio",
+    "dl.dagger.io/dagger/install", "taskfile.dev/install.sh", "just.systems/install.sh", "direnv.net/install.sh",
+    "code-server.dev/install.sh", "wasmtime.dev/install.sh", "get.wasmer.io", "rustwasm.github.io/wasm-pack/installer/",
+    "raw.githubusercontent.com/cargo-bins/cargo-binstall/", "get.nexte.st", "release.anza.xyz", "install.duckdb.org",
+    "get-ghcup.haskell.org", "get.haskellstack.org", "install.julialang.org", "raw.githubusercontent.com/leanprover/elan/",
+    "raw.githubusercontent.com/golangci/golangci-lint/", "golangci-lint.run/install.sh",
+    "raw.githubusercontent.com/aquasecurity/trivy/", "raw.githubusercontent.com/anchore/", "get.anchore.io",
+    "raw.githubusercontent.com/rbenv/rbenv-installer/", "get.rvm.io", "moonrepo.dev/install/", "get.jetify.com/devbox",
 )
+PLACEHOLDER_HOSTS = ("example.com", "example.org", "example.net")   # reserved by RFC 2606, nobody can serve files there
+_TARGET_RE = re.compile(r"(?P<out>(?:\s-o|\s--output|\s-OutFile|>)[ \t=]*[\"']?)?(?<![\w.@/:-])(?:https?://)?"
+                        r"(?P<host>(?:[\w-]+\.)+[a-z]{2,24})(?P<rest>[:@/?#][^\s\"'`|;)<>]*)?(?![\w.@:-])", re.I)
+_SCHEME_RE = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
 
 
 def is_known_installer(text: str) -> bool:
-    low = text.lower()
-    return any(k in low for k in KNOWN_INSTALLERS)
+    """True when every address in this command (or URL) is an official installer.
+
+    The host is compared as a host, not searched for as text: "https://evil.test/x?from=get.docker.com",
+    "https://get.docker.com@evil.test/" or a comment that names a vendor do not count.
+    """
+    return _all_targets(text, lambda host, path: any(
+        host == k.partition("/")[0] and path.startswith(k[len(k.partition("/")[0]):]) for k in KNOWN_INSTALLERS))
+
+
+def is_placeholder(text: str) -> bool:
+    """True when the command only names example.com and the like (documentation, nothing can be downloaded)."""
+    return _all_targets(text, lambda host, path: host in PLACEHOLDER_HOSTS)
+
+
+def _all_targets(text: str, ok) -> bool:
+    found, schemes = 0, 0
+    for m in _TARGET_RE.finditer(text):
+        if m.group("out") and not _SCHEME_RE.search(m.group(0)):
+            continue  # curl -o install.sh: the name of the file that is written
+        rest = m.group("rest") or ""
+        if rest[:1] in ("@", ":") or not ok(m.group("host").lower(), rest.lower()):
+            return False
+        found += 1
+        schemes += bool(_SCHEME_RE.search(m.group(0)))
+    # an address this pattern could not read ("https://$HOST/x", "https://1.2.3.4/x") is not a known one
+    return found > 0 and schemes == len(_SCHEME_RE.findall(text))
 
 
 # --------------------------------------------------------------------------

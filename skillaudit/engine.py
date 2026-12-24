@@ -39,6 +39,19 @@ def _is_quoted(line: str, col: int) -> bool:
     return before.count("`") % 2 == 1
 
 
+def _command_around(text: str, m) -> str:
+    """The command a match belongs to: some rules match only its first word ("bash <(curl") or its end ("| iex")."""
+    start = max(0, m.start() - 300)
+    if m.group(0).startswith("|"):
+        before = re.split(r"[;\n\"`&]", text[start:m.start()])[-1]
+    else:
+        before = ""
+    cmd = before + m.group(0)
+    if not re.search(r"://|[\w-]\.[a-z]", cmd, re.I):
+        cmd += re.split(r"[;\n|)`]", text[m.end():m.end() + 300])[0]
+    return cmd
+
+
 SCRIPT_KINDS_FOR_LONGLINES = {"javascript", "python", "shell", "powershell", "batch", "vbscript", "php", "ruby", "perl"}
 
 
@@ -233,11 +246,17 @@ class ContentEngine:
             conf = "low"
             tags.append("quoted")
             notes.insert(0, "The phrase appears quoted / in a code span (often a skill warning ABOUT this attack).")
-        if rule.category == "remote-exec" and iocs.is_known_installer(ltxt[col - 1:col - 1 + (m.end() - m.start()) + 250]):
-            sev = bump(sev, -1)
-            tags.append("official-installer")
-            notes.insert(0, "Uses a well-known official installer URL - still remote code execution with no review "
-                            "or pinning; verify the URL character by character.")
+        if rule.category == "remote-exec" or rule.id == "EXEC-PS-IEX":
+            cmd = _command_around(view.text, m)
+            if iocs.is_known_installer(cmd):
+                sev = bump(sev, -1)
+                tags.append("official-installer")
+                notes.insert(0, "Uses a well-known official installer URL - still remote code execution with no review "
+                                "or pinning.")
+            elif iocs.is_placeholder(cmd):
+                sev = bump(sev, -1)
+                tags.append("placeholder-address")
+                notes.insert(0, "The address is a documentation placeholder (example.com).")
         if unit.kind == "binary-strings":
             conf = lower_conf(conf)
         return sev, conf, tags, origin, notes
