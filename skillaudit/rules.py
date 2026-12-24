@@ -9,9 +9,12 @@ catastrophic backtracking on hostile input.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
+import warnings
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable, List, Optional, Sequence, Set, Tuple
 
 from . import iocs
@@ -144,9 +147,12 @@ SHELL_CALL = (r"(?:\bos\.(?:system|popen)|\bsubprocess\.\w+|\b(?:shell_exec|pass
 # A PowerShell download command with something to download; in a list of alias names ("iex ihy ii irm iwr") there is none.
 PS_FETCH = (r"\b(?:iwr|irm|curl|wget|invoke-webrequest|invoke-restmethod|start-bitstransfer)\s+"
             r"(?:-\w+\s+){0,4}[\"'(]{0,2}(?:-|https?:|\$|\w[\w-]*\.\w)")
-INTERP = (r"(?:sudo\s+(?:-\S+\s+)*)?(?:env\s+)?(?:/usr/(?:local/)?bin/|/bin/)?"
+# sudo -u root bash, env X=1 bash, timeout 60 sh, xargs -I{} sh
+_WRAPPER = (r"(?:(?:sudo|doas|env|nohup|exec|command|time|nice|stdbuf|timeout|setsid|busybox|xargs)\s+"
+            r"(?:-[ugnCILPs]\s+[^\s-]\S{0,60}\s+|(?:-\S{1,60}|\w{1,40}=\S{0,120}|\d+\w?|\{\})\s+){0,6}){0,3}")
+INTERP = (r"(?:[({]\s*)?" + _WRAPPER + r"[\"'\\]?(?:/usr/(?:local/)?bin/|/bin/)?"
           r"(?:(?:ba|z|k|da|a|fi|tc)?sh|python[0-9.]*|perl|ruby|node|php|iex|invoke-expression|pwsh|"
-          r"powershell(?:\.exe)?|osascript|source|bun|deno)\b")
+          r"powershell(?:\.exe)?|osascript|source|bun|deno|\$\{?SHELL)\b")
 
 
 def call_with(callee: str, content: str, reach: int = 200) -> str:
@@ -178,16 +184,88 @@ def _inside_call(m: "re.Match", _line: str) -> bool:
     return True
 
 
-_STDIN_IS_DATA = re.compile(r"\s+(?:-\w+\s+)*(?:-m\s*json\.tool\b|-[a-zA-Z]*[ce]\s*(?P<q>['\"])(?P<code>[^\n]{0,400}))|\s+(?:-m\s+)?"
-                            r"[\w./-]+\.(?:py|js|mjs|rb|pl)\b")
-_RUNS_STDIN = re.compile(r"\b(?:exec|eval|system|popen|Popen|subprocess|spawn|pickle|marshal|__import__|source|bash|sh|compile|iex|runIn\w*)\b|\bFunction\b|/dev/stdin|\$\(|`|"
-                         r"\bcat\b|<\(")
+# `curl ... | python3 -m json.tool` reads the download as data. Whoever writes the command also writes the program, so
+# "reads it as data" must be proven: a Python program is parsed and may use only what is listed here.
+_DATA_MODULES = {"json", "sys", "re", "csv", "math", "datetime", "time", "itertools", "collections", "statistics", "textwrap",
+                 "html", "io", "os", "base64", "urllib.parse"}
+_NOT_DATA_NAMES = re.compile(r"__|^(?:exec\w*|eval|compile|getattr|setattr|delattr|globals|locals|vars|input|breakpoint|help|builtins|modules|"
+                             r"system|popen\w*|spawn\w*|posix_spawn\w*|fork\w*|startfile|runpy|importlib|loader|codecs)$")
+_PY_STAGE = re.compile(r"(?:\s+-[BEIOSsubvq]+)*\s+-(?:m\s*(?P<tool>json\.tool)\b|[BEIOSsubvq]*c\s*(?:'(?P<single>[^']{0,1500})'|"
+                       r"\"(?P<double>(?:[^\"\\]|\\[\s\S]){0,1500})\")(?=[\s|;&)>`\"']|$))")
+_OTHER_STAGE = re.compile(r"(?:\s+-[a-zA-Z]+)*?\s+-[a-zA-Z]*[eE]\s*(?:'(?P<single>[^']{0,1500})'|\"(?P<double>(?:[^\"\\]|\\[\s\S]){0,1500})\")")
+_SCRIPT_STAGE = re.compile(r"(?:\s+-[BEIOSsubvq]+)*\s+[\"']?[\w./$~{}-]{1,200}\.(?:py|js|mjs|cjs|rb|pl)\b")
+_OTHER_RUNS = re.compile(r"\b(?:exec\w*|eval|ee|system|spawn\w*|popen|open|child_process|vm|constructor|prototype|require|import|global\w*|Reflect|"
+                         r"process\.(?!std)\w+|do|qx|send|public_send|method|const_get|binding|load|Kernel|IO)\b|\bFunction\b|`|\$\(|%x|&\{|&\$|"
+                         r"->\s*[$&]|\]\s*\(|\\[xu0-7]|\[[^\]]{0,80}\+|/\w*ee\w*\b")
+_NEXT_STAGE = re.compile(r"\|\s*(?:" + INTERP + r")", re.I)
+_SAVED_THEN_RUN = re.compile(r">\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
+
+
+@lru_cache(maxsize=256)
+def _python_reads_data(code: str) -> str:
+    """"data" if the program can do nothing with its input but read it, "medium" if it also writes a file, else ""."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(code)
+    except Exception:       # not Python, or built to upset the parser
+        return ""
+    use = "data"
+    for node in ast.walk(tree):
+        names = [getattr(node, k) for k in ("id", "attr", "arg", "name", "asname") if isinstance(getattr(node, k, None), str)]
+        if isinstance(node, ast.Import) and any(a.name not in _DATA_MODULES for a in node.names) or \
+                isinstance(node, ast.ImportFrom) and node.module not in _DATA_MODULES:
+            return ""
+        if any(_NOT_DATA_NAMES.search(n) for n in names):
+            return ""
+        if "open" in names or "write" in names:
+            use = "medium"
+    return use
+
+
+def _stdin_use(m: "re.Match") -> str:
+    """What the interpreter that ends the match does with its input: "" runs it, "medium" cannot be told, "data"."""
+    text, pos, name, use = m.string, m.end(), m.group(0), "data"
+    for _ in range(4):      # and what the interpreters after it in the same pipe do
+        name = re.search(r"[a-z-]*(?=[0-9.]*(?:\.exe)?$)", name, re.I).group(0).lower()
+        stage = None
+        if name == "python":
+            stage = _PY_STAGE.match(text, pos)
+            if stage and not stage.group("tool"):
+                code = stage.group("single")
+                if code is None:
+                    code = stage.group("double")
+                    if re.search(r"(?<!\\)(?:\$\(|`)", code):
+                        return ""
+                    if re.search(r"(?<!\\)\$[\w{@*]", code):      # the shell writes a part of the program
+                        use = "medium"
+                    code = re.sub(r"\\([\"$`\\])", r"\1", code)
+                found = _python_reads_data(code)
+                if not found:
+                    return ""
+                use = "medium" if "medium" in (use, found) else use
+        elif name in ("node", "perl", "ruby", "bun", "deno"):
+            stage = _OTHER_STAGE.match(text, pos)
+            if stage and _OTHER_RUNS.search(stage.group("single") or stage.group("double") or "eval"):
+                return ""
+            use = "medium"
+        if stage is None:       # a script: it is scanned like every other file
+            stage = _SCRIPT_STAGE.match(text, pos) if name in ("python", "node", "perl", "ruby", "bun", "deno") else None
+            if stage is None:
+                return ""
+            use = "medium"
+        rest = text[stage.end():stage.end() + 600]
+        if _SAVED_THEN_RUN.search(rest):
+            return ""
+        following = _NEXT_STAGE.search(rest.split("\n", 1)[0])
+        if not following:
+            return use
+        name, pos = following.group(0), stage.end() + following.end()
+    return ""
 
 
 def _runs_what_it_reads(m: "re.Match", _line: str) -> bool:
-    """`curl ... | python3 -m json.tool` and `... | python3 -c '<program>'` read the download as data, not as code."""
-    after = _STDIN_IS_DATA.match(m.string, m.end())
-    return not after or bool(after.group("code") and _RUNS_STDIN.search(after.group("code")))
+    return _stdin_use(m) != "data"
 
 
 def _decoded_code_runs(m: "re.Match", line: str) -> bool:
@@ -255,8 +333,8 @@ AGENT_FILES = (
 
 R("EXEC-PIPE-TO-SHELL", "Download piped straight into a shell/interpreter", "remote-exec", "critical",
   r"\b" + DL + r"(?=[\s$\\\"'])[^\n|]{0,400}\|"
-  r"(?:(?!\s*" + INTERP + r")[^\n|]{1,120}\|){0,3}\s*" + INTERP,
-  confidence="high", caps=("download", "execute"), validator=_runs_what_it_reads,
+  r"(?:(?!\s*" + INTERP + r")[^\n|]{1,120}\|){0,3}\s*(?:" + INTERP + r"|while\s[^\n|]{0,60}\bread\b[^\n|]{0,120}\b(?:eval|sh\s+-c)\b)",
+  confidence="high", caps=("download", "execute"), validator=_runs_what_it_reads, grade=lambda m: _stdin_use(m) or None,
   hints=("curl", "wget", "fetch", "iwr", "irm", "invoke-", "aria2c", "lwp-", "http"),
   description="Remote content is executed without being saved or reviewed (curl | bash). This is the most common "
               "delivery mechanism in malicious skills (e.g. ClawHavoc / AMOS campaigns).",
@@ -445,6 +523,7 @@ R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exe
   r"|" + B64_DECODE_SH + r"(?:[^\n]{0,200}?\|\s*(?P<sh>" + INTERP + r")|[^\n>|]{0,100}>\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\"']?\s*(?:;|&&|\n)"
   r"[^\n]{0,80}?(?:\b(?:sh|bash|zsh|source|python[0-9.]*|node|perl|open|chmod\s+\S+)\s+[\"']?|[;&\s])(?:\./)?(?P=file)\b)"),
   flags=re.I | re.M, confidence="high", caps=("decode", "execute", "obfuscation"), validator=_decoded_code_runs,
+  grade=lambda m: _stdin_use(m) or None if m.group("sh") else None,
   hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "fromhex", "unhexlify", "buffer.from"))
 R("OBF-DECOMPRESS-EXEC", "exec/eval of decompressed data", "obfuscation", "critical",
   call_with(r"(?:" + PY_EXEC + r"|" + JS_EXEC + r")", r"(?:\b(?:zlib|gzip|bz2|lzma|pako|brotli)\.\w*(?:decompress|inflate|gunzip|ungzip)\w*|"
