@@ -15,6 +15,7 @@ import lzma
 import os
 import pickle
 import random
+import re
 import shutil
 import struct
 import sys
@@ -32,7 +33,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import fixtures  # noqa: E402
-from skillaudit import formats, scanner as scanner_module, structure, walker  # noqa: E402
+from skillaudit import formats, report_data, report_html, report_md, scanner as scanner_module, structure, walker  # noqa: E402
 from skillaudit.model import sev_rank  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner, discover_units  # noqa: E402
 
@@ -768,5 +769,193 @@ class Names(unittest.TestCase):
             self.assertEqual(self.found(path), {}, path)
 
 
+class Fuzzer:
+    """Mutates the demo skills' files and archives and scans the result. The same seed gives the same inputs.
+
+    Every scan must finish without an analyzer failing, and every report must be written as valid UTF-8 and JSON.
+    Longer sessions: python tests/test_hostile_input.py --fuzz SECONDS [SEED]"""
+
+    NAMES = ["x.md", "SKILL.md", "x.py", "x.sh", "x", "x.png", "x.jpg", "x.gif", "x.zip", "x.skill", "x.tar.gz", "x.tgz", "x.pdf", "x.pkl",
+             "x.docx", "x.ipynb", "package.json", ".git/config", ".git/objects/ab/" + "c" * 38, "x.pyc", "x.svg", "x.rtf", "x.bin",
+             "x.html", "a.zip!/b", "x.webp", ".github/workflows/x.yml", "MEMORY.md", "x.doc", "x.mp3", "setup.py", ".npmrc"]
+    INTERESTING = [b"\0", b"\xff", b"\0\0\0\0", b"\xff\xff\xff\xff", b"\x7f\xff\xff\xff", b"\x80\0\0\0", b"PK\3\4", b"PK\1\2", b"PK\5\6",
+                   b"\x1f\x8b\x08\0", b"BZh91AY&SY", b"\xfd7zXZ\0", b"ustar\x0000", b"MZ", b"\x7fELF", b"%PDF", b"stream\n", b"endstream",
+                   b"\xff\xd8\xff", b"\xff\xd9", b"GIF89a", b"\x21\xfe", b"\x3b", b"IEND", b"zTXt", b"\x80\x04", b"\x93", b"\r\n", b"---\n",
+                   b"[", b"{", b"(", b"<", b"<!--", b"```", b"\xe2\x80\xae", b"\xf3\xa0\x81\x81", b"\xed\xa0\x80", b"\\ud83d", b"#!", b"\x1b[2J",
+                   RAW, b"%", b"../", b"|", b"\xef\xbb\xbf", b"\xff\xfe"]
+
+    VALUES = [None, True, 0, -1, 1e308, "", "x", [], {}, [[]], [None], {"": None}, ["x", 1], {"text": 1}, "\ud83d", RAW.decode()]
+    CHARS = "aZ0._- /\\|`*[]()<>&'\"%#?!:;$~\n\t" + "".join(map(chr, (1, 0x1B, 0x7F, 0x85, 0xAD, 0x200B, 0x200D, 0x202E, 0x2028, 0xFE0F, 0x430,
+                                                                     0x645, 0x1F600, 0xE0041, 0xDCFF, 0xDC80)))
+
+    def __init__(self, seed, folder, heavy=False):
+        self.random = random.Random(seed)
+        self.heavy = heavy  # also repeat things tens of thousands of times, to find what takes more than linear time
+        self.folder = folder
+        self.samples = self.seeds(os.path.join(folder, "seeds"))
+        self.json_samples = [s for s in self.samples if s[:1] in b"{["]
+        self.scanner = Scanner(ScanOptions(embed="all"))
+
+    @staticmethod
+    def seeds(folder):
+        fixtures.build_all(folder)
+        found = []
+        for base, dirs, names in os.walk(folder):
+            dirs.sort()
+            for n in sorted(names):
+                with open(os.path.join(base, n), "rb") as fh:
+                    found.append(fh.read())
+        members = ("a/SKILL.md", MANIFEST.encode()), ("a/x.sh", RAW), ("b", b"\0" * 600)
+        packed = tar_of(*members), tar_of(*members, format=tarfile.PAX_FORMAT), zip_of(*members)
+        found += list(packed) + [gzip.compress(packed[0], mtime=0), bz2.compress(packed[1]), lzma.compress(packed[0]), SCRIPT + gzip.compress(
+            packed[0], mtime=0), JPEG, GIF, fixtures.png(), pickle.dumps([{"a": (1, 2.5, b"x")}, None, "text"], 4), pickle.dumps([1, "x"], 0)]
+        found.append(b"%PDF-1.4\n1 0 obj<</S/JavaScript/JS(x)>>endobj\n2 0 obj<<>>stream\n" + zlib.compress(b"BT (hello) Tj [(a)-1(b)] TJ ET")
+                     + b"\nendstream endobj\n%%EOF")
+        found.append(zip_of(("[Content_Types].xml", "<x/>"), ("word/document.xml", "<w:t>hello</w:t><w:vanish/>"), ("word/_rels/x.rels",
+                     '<Relationship Type="a/attachedTemplate" Target="http://e.invalid" TargetMode="External"/>')))
+        found.append(json.dumps({"cells": [{"cell_type": "code", "source": ["x"], "outputs": [{"text": ["y"], "data": {}}]}]}).encode())
+        found.append(b'{"scripts": {"postinstall": "node x"}, "dependencies": {"a": "*", "b": "git+https://e.invalid"}}')
+        found.append(zlib.compress(b"blob 5\0hello"))
+        found.append(b"<svg onload='x'><script src='https://e.invalid/x'></script><foreignObject/></svg>")
+        return found
+
+    def mutate_json(self, node, depth=0):
+        """The same document with a few values of another type: bytes flipped at random hardly ever stay valid JSON."""
+        r = self.random
+        if r.random() < 0.15:
+            return r.choice(self.VALUES)
+        if isinstance(node, dict):
+            return {k: self.mutate_json(v, depth + 1) for k, v in node.items()}
+        return [self.mutate_json(v, depth + 1) for v in node] if isinstance(node, list) else node
+
+    def name(self):
+        r = self.random
+        if r.random() < 0.7:
+            return r.choice(self.NAMES)
+        name = "".join(r.choice(self.CHARS) for _ in range(r.randrange(1, 12))).strip("/")
+        name = re.sub(r"/+", "/", name)
+        ends = r.choice(("", ".md", ".sh", ".py", ".zip"))
+        return "x" + name + ends if any(part in ("", ".", "..") for part in name.split("/")) else name + ends
+
+    def mutate(self, data):
+        r = self.random
+        if data[:1] in b"{[" and r.random() < 0.8:
+            try:
+                return json.dumps(self.mutate_json(json.loads(data))).encode()
+            except ValueError:
+                pass
+        if self.heavy and r.random() < 0.05:
+            token = r.choice(self.INTERESTING + [bytes([r.randrange(32, 127)]) for _ in range(20)] + [
+                b"](a", b"<script ", b"a: ", b"- ", b"# a\n", b"$(", b"\\", b"http://", b"a@", b"bash "])
+            return data[:r.randrange(200)] + token * (60_000 // len(token)) + data[-r.randrange(1, 200):]
+        data = bytearray(data[:60_000])
+        for _ in range(r.choice((0, 1, 1, 2, 4, 8, 30))):
+            at, n = r.randrange(len(data) + 1), r.choice((1, 2, 4, 16, 100, 1000))
+            action = r.randrange(9)
+            if action == 0 and data:
+                data[min(at, len(data) - 1)] ^= 1 << r.randrange(8)
+            elif action == 1 and data:
+                data[min(at, len(data) - 1)] = r.randrange(256)
+            elif action == 2:
+                del data[at:at + n]
+            elif action == 3:
+                data[at:at] = data[at:at + n] * r.choice((1, 2, 20))
+            elif action == 4:
+                token = r.choice(self.INTERESTING)
+                data[at:at + r.choice((0, len(token)))] = token
+            elif action == 5:
+                data[at:at] = r.choice(self.INTERESTING) * r.choice((2, 10, 300))
+            elif action == 6:
+                other = r.choice(self.samples)
+                start = r.randrange(len(other) + 1)
+                data[at:at] = other[start:start + 2000]
+            elif action == 7:
+                del data[at:]
+            else:
+                data[at:at + n] = bytes(r.randrange(256) for _ in range(n))
+        data = bytes(data[:100_000])
+        wrap = r.randrange(12)  # damage inside an intact container is reached only through a correct outer layer
+        name = self.name().encode("utf-8", "replace").decode()
+        return (zip_of((name, data)) if wrap == 0 else gzip.compress(data, mtime=0) if wrap == 1 else tar_of((name, data)) if wrap == 2 else
+                b"#!/bin/sh\n" + gzip.compress(data, mtime=0) if wrap == 3 else data)
+
+    def round(self, number):
+        """One scan of a folder with a few mutated files. Returns the CPU time it took."""
+        root = os.path.join(self.folder, "round")
+        shutil.rmtree(root, ignore_errors=True)
+        os.makedirs(root)
+        for _ in range(self.random.randrange(1, 5)):
+            path = os.path.join(root, *self.name().split("/"))
+            samples = self.json_samples if path.endswith((".ipynb", ".json")) else self.samples
+            data = self.mutate(self.random.choice(samples))
+            date = self.random.choice((0, 0, 0, 1, -1e12, 1e12, 1e17))
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as fh:
+                    fh.write(data)
+                if date:
+                    os.utime(path, (date, date))
+            except (OSError, ValueError, OverflowError):
+                continue  # a name or date that this system cannot store
+        started = time.process_time()
+        res = self.scanner.scan_unit("round %d" % number, root)
+        if res.error:
+            raise AssertionError(res.error)
+        for render in (report_md.render, report_html.render, report_data.to_json, report_data.to_sarif):
+            text = render(res)
+            text.encode("utf-8")
+            if render in (report_data.to_json, report_data.to_sarif):
+                json.loads(text)
+            elif RAW_CONTROL.search(text):
+                raise AssertionError("raw control characters in %s: %r" % (render.__module__, RAW_CONTROL.search(text)))
+        return time.process_time() - started
+
+
+RAW_CONTROL = re.compile("[\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f" + chr(0x202A) + "-" + chr(0x202E) + chr(0x200B) + "-" + chr(0x200F) + "]")
+
+
+class Fuzz(HostileCase):
+    def test_mutated_demo_files(self):
+        fuzzer = Fuzzer(20261224, self.tmp)
+        started = time.process_time()
+        for i in range(150):
+            with self.subTest(i):
+                self.assertLess(fuzzer.round(i), 15, "one small file kept the scanner busy")
+            if time.process_time() - started > 20:
+                break  # a slow machine: the rounds so far are the same as everywhere
+
+
+def fuzz_session(seconds, seed):
+    """Prints a line for every failure, and keeps its input folder."""
+    until, rounds, failures, slowest = time.time() + seconds, 0, 0, 0.0
+    while time.time() < until:
+        folder = tempfile.mkdtemp(prefix="skillaudit-fuzz-")
+        fuzzer = Fuzzer(seed, folder, heavy=True)
+        bad = 0
+        for i in range(500):
+            if time.time() >= until:
+                break
+            rounds += 1
+            try:
+                took = fuzzer.round(i)
+                problem = "slow: %.1f s" % took if took > 8 else ""
+                slowest = max(slowest, took)
+            except Exception as exc:
+                problem = "%s: %s" % (type(exc).__name__, exc)
+            if problem:
+                bad += 1
+                kept = os.path.join(folder, "failure-%d" % i)
+                shutil.copytree(os.path.join(folder, "round"), kept)
+                print("seed %d round %d: %s\n    %s" % (seed, i, problem[:400], kept), flush=True)
+        failures += bad
+        if not bad:
+            shutil.rmtree(folder, ignore_errors=True)
+        seed += 1
+    print("%d rounds up to seed %d, %d failure(s), slowest round %.1f s CPU" % (rounds, seed - 1, failures, slowest), flush=True)
+    return 1 if failures else 0
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--fuzz"]:
+        sys.exit(fuzz_session(float(sys.argv[2]), int((sys.argv + ["1"])[3])))
     unittest.main()
