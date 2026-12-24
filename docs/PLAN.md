@@ -51,17 +51,18 @@ target -> discover units (one per skill; a folder of skills is split, plus a uni
 
 Design rules:
 
-- **Fail visible, never silent.** Unreadable, encrypted, oversized or unscannable content becomes a finding, never
-  a skipped file.
+- **Fail visible, never silent.** Unreadable, encrypted or oversized content and binaries of unknown format become a
+  finding, never a skipped file.
 - **Untrusted content is always sanitised.** Invisible characters become `[U+XXXX]` markers, fences are sized so
   content cannot close them, the HTML is escaped under a strict CSP, and secrets are redacted after detection.
-- **Fail closed.** A skill that could not be scanned completely never leads to exit code 0.
+- **Fail closed.** A skill that was not scanned completely, because of a limit, a missing permission or an error, never
+  leads to exit code 0. What no setting can open (7z, a password) is a HIGH finding.
 - **A verdict follows its findings.** CLEAN means that there is no finding above info, whatever its confidence. A chain
   needs two independent findings. The score counts a kind of finding once, with a small bonus for repetition, so a big
   package does not score higher than a small one with the same contents.
 - **No in-band suppression.** Only the auditor's allowlist can suppress, and it can be pinned to SHA-256.
-- **Bounded everything.** Read caps, archive budgets, decode depth and linear-time padding detection protect
-  against scanner denial of service.
+- **Limits on everything.** Read caps, archive budgets, decode depth and linear-time padding detection protect
+  against scanner denial of service. All limits together still allow a scan of several minutes.
 
 ## 4. Validation
 

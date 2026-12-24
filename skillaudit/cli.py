@@ -92,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Offline, LLM-free static security auditor for AI-agent skills (SKILL.md folders, archives, "
                     "plugin/marketplace repos, rules files, MCP server folders). Writes Markdown/JSON/HTML/SARIF "
                     "reports for human or LLM review. Never executes scanned content.",
-        epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = findings at/above --fail-on; "
+        epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = a finding or a verdict at/above it; "
                "2 = error, or an incomplete scan: a limit, a missing permission or a fault kept the scanner from content "
                "that it can read otherwise (all COVERAGE-* findings and archive limits). 1 wins when both apply. Formats "
                "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity.")
@@ -103,8 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--stdout", choices=["md", "json", "sarif", "none"], default="none",
                    help="also print one report to stdout, and everything else to stderr (single unit only)")
     p.add_argument("--fail-on", default="high", choices=["critical", "high", "medium", "low", "info", "none"],
-                   help="exit 1 if any finding is at or above this severity (default: high); none = findings never "
-                        "fail the run (an incomplete scan still exits 2)")
+                   help="exit 1 if a finding or the verdict of a unit is at or above this severity (default: high); none = "
+                        "findings never fail the run (an incomplete scan still exits 2)")
     p.add_argument("--min-severity", default="info", choices=["critical", "high", "medium", "low", "info"],
                    help="omit findings below this severity from reports (scoring still uses all)")
     p.add_argument("--max-text-size", type=_size, default=50, metavar="MB",
@@ -311,7 +311,7 @@ def _worse(*codes: int) -> int:
 
 
 def exit_code(worst: int, incomplete: bool, fail_on: str) -> int:
-    """1 = findings at or above --fail-on, 2 = something was not scanned, 0 = everything was scanned and passed.
+    """1 = a finding or verdict at or above --fail-on, 2 = something was not scanned, 0 = everything was scanned and passed.
 
     1 wins over 2: a finding that reaches the threshold is certain whatever the unscanned part holds. An incomplete
     scan is never 0, not even with --fail-on none, which only means that findings do not fail the run."""
@@ -522,12 +522,19 @@ def _main(argv: Optional[List[str]]) -> int:
     worst = -1
     used = {"index.md", "index.html"}
     for lock_name, (name, root, exclude) in zip(lock_names, units):
-        unit_worst = -1
+        unit_worst, by_score = -1, ""
         try:
             res = scanner.scan_unit(name, root, list(exclude) + own)
             if not res.files and not name.endswith(OUTSIDE):
                 raise FileNotFoundError("there are no files to scan in it")  # an empty checkout must not pass
             unit_worst = max([-1] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
+            verdict = SEVERITIES.index(res.verdict.lower()) if res.verdict.lower() in SEVERITIES else -1
+            if verdict > unit_worst:  # many lesser findings can add up to it
+                if unit_worst < (len(SEVERITIES) if args.fail_on == "none" else sev_rank(args.fail_on)) <= verdict:
+                    by_score = "the verdict is %s, because %d lesser findings add up to a risk of %d" % (
+                        res.verdict, sum(f.severity != "info" for f in res.findings), res.risk_score)
+                    print("%s: %s" % (show(name), by_score), file=sys.stderr)
+                unit_worst = verdict
             worst = max(worst, unit_worst)
         except Exception as exc:  # never die on one hostile unit, and never leave it out of the reports
             res = scanner.failed_unit(name, root, exc)
@@ -539,7 +546,8 @@ def _main(argv: Optional[List[str]]) -> int:
         if args.write_lock:
             try:
                 if args.fail_on != "none" and unit_worst >= sev_rank(args.fail_on):
-                    raise ValueError("it has %s findings (--fail-on %s)" % (SEVERITIES[unit_worst].upper(), args.fail_on))
+                    raise ValueError("%s %s (--fail-on %s)" % ("its verdict is" if by_score else "it has", (
+                        "%s" if by_score else "%s findings") % SEVERITIES[unit_worst].upper(), args.fail_on))
                 if gaps:
                     raise ValueError("it was not scanned completely (%s)" % gaps)
                 locked[lock_name] = lock.lock_unit(res, root, list(exclude) + own + _both_paths(args.write_lock))

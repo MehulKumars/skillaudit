@@ -57,12 +57,13 @@ report a human **or** an LLM can review safely.
   run a script that steals credentials", or "hides actions from the user while running shell commands".
 - **Reports built for review.** Markdown that is safe to paste into an LLM, an interactive HTML page, JSON for
   scripts, and SARIF for GitHub code scanning.
-- **Fails closed.** Anything that was not read, opened or scanned is a finding. A run that skipped something because of a
+- **Fails closed.** Content that was not read or could not be opened is a finding, and so is every binary of unknown
+  format. A run that skipped something because of a
   limit or a missing permission never exits 0 ([exit codes](#usage-reference)).
 - **Pins what you reviewed.** A lockfile shows when an installed skill changes later ([below](#pin-what-you-reviewed)).
 - **Safe by construction.** Read-only. Nothing is executed, imported, unpickled or extracted to disk, and links are
   never followed.
-- **One file, zero setup.** `skillaudit.pyz` (about 200 KB) runs on any machine with Python 3.9 or newer.
+- **One file, zero setup.** `skillaudit.pyz` (about 250 KB) runs on any machine with Python 3.9 or newer.
 
 ## Quick start
 
@@ -113,8 +114,8 @@ credential-stealing script (SkillJect):<br><br><img src="docs/images/skillject-c
 ## What it checks
 
 225 pattern rules and 265 built-in analyzer checks, grouped by what an attacker is trying to do. The full
-list is in [docs/RULES.md](docs/RULES.md). Every finding is mapped to MITRE ATT&CK, MITRE ATLAS, OWASP LLM Top 10
-2025, the OWASP Agentic Top 10 2026 and the OWASP Agentic Skills Top 10.
+list is in [docs/RULES.md](docs/RULES.md). Each category refers to the entries that fit it in MITRE ATT&CK, MITRE
+ATLAS, the OWASP LLM Top 10 2025, the OWASP Agentic Top 10 2026 and the OWASP Agentic Skills Top 10.
 
 | Area | What it looks for | Examples of what gets caught |
 |---|---|---|
@@ -175,9 +176,10 @@ flowchart LR
 7. **Score and report.** Findings are deduplicated, auditor-allowlisted (never by comments inside the skill),
    scored into a verdict, and written out with all untrusted content sanitised.
 
-**Design rules:** fail visible (anything unreadable, encrypted, oversized or unscannable becomes a finding, never a
-silent skip); sanitise everything quoted from the skill; no in-band suppression; bounded time and memory on hostile
-input. CI runs a ReDoS probe against every rule and times whole scans of hostile files.
+**Design rules:** fail visible (content that is unreadable, encrypted, too large or of unknown format becomes a finding,
+never a silent skip); sanitise everything quoted from the skill; no in-band suppression; limits on everything that is
+read, unpacked and searched. A skill that uses up all [limits](#usage-reference) can take minutes. CI runs a ReDoS probe
+against every rule and times whole scans of hostile files.
 
 ## Detection matrix
 
@@ -289,7 +291,7 @@ before you publish it. (Version 1.0.0 masked only some places. Do not share its 
 |---|---|
 | `--discover` | Find and scan installed skills in well-known locations (`--dry-run` to only list them) |
 | `-o DIR` / `-f md,json,html,sarif` | Output folder and formats |
-| `--fail-on SEV` | Exit code 1 if anything is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an incomplete scan (see below) still exits 2 |
+| `--fail-on SEV` | Exit code 1 if a finding or the verdict is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an incomplete scan (see below) still exits 2 |
 | `--min-severity SEV` | Hide lower findings in reports. Score, verdict and exit code still use everything |
 | `--embed none\|flagged\|all` | How much sanitised source to embed (default: SKILL.md + flagged files) |
 | `--baseline old/report.json` | Show added, removed and changed files and new findings since a previous scan |
@@ -304,8 +306,9 @@ before you publish it. (Version 1.0.0 masked only some places. Do not share its 
 | `--stdout FORMAT` | Print one report to stdout; everything else goes to stderr |
 | `--list-rules` | Print the rule catalog |
 
-**Exit codes:** `0` = scanned completely, and nothing is at or above `--fail-on`; `1` = findings at or above it, or a
-difference from the lockfile; `2` = an error or an incomplete scan. When both 1 and 2 apply, it is 1.
+**Exit codes:** `0` = scanned completely, and nothing is at or above `--fail-on`; `1` = a finding or a verdict at or above
+it, or a difference from the lockfile; `2` = an error or an incomplete scan. When both 1 and 2 apply, it is 1. The
+verdict can be higher than every single finding: a dozen MEDIUM findings of different kinds add up to HIGH.
 
 **Incomplete** means that the scanner left out content that it could read otherwise: a limit was reached, a permission
 was missing, or an analyzer failed. All `COVERAGE-*` findings say so, whatever their severity, and so do the archive

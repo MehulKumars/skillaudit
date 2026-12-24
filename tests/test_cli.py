@@ -212,6 +212,45 @@ def encrypted_zip():
     return bytes(data)
 
 
+class VerdictDecides(CliCase):
+    """"HIGH, exit 0" surprises everybody: when lesser findings add up to a verdict, the exit code follows the verdict."""
+
+    def run_with(self, severities, *args, files=None):
+        scan = ContentEngine.scan
+
+        def more(engine, unit):
+            return scan(engine, unit) + [Finding("TEST-%d" % i, "x", s, "network", unit.path, confidence="high")
+                                         for i, s in enumerate(severities) if unit.is_skill_md]
+        with mock.patch.object(ContentEngine, "scan", more):
+            code, _, err = self.run_cli(make_skill(self.path("demo"), files=files or {}), *args)
+        return code, self.report(), err
+
+    def test_mediums_that_add_up_to_high(self):
+        code, doc, err = self.run_with(["medium"] * 12)
+        self.assertEqual((doc["verdict"], doc["stats"]["by_severity"]["high"], code), ("HIGH", 0, 1))
+        self.assertIn("the verdict is HIGH, because 12 lesser findings add up", err)
+        self.assertEqual(self.run_with(["medium"] * 12, "--fail-on", "critical")[0], 0)
+        self.assertEqual(self.run_with(["medium"] * 12, "--fail-on", "none")[0], 0)
+        self.assertEqual(self.run_with(["medium"] * 12, "--min-severity", "critical")[0], 1)
+
+    def test_lows_that_add_up_to_medium(self):
+        code, doc, _ = self.run_with(["low"] * 12, "--fail-on", "medium")
+        self.assertEqual((doc["verdict"], code), ("MEDIUM", 1))
+        self.assertEqual(self.run_with(["low"] * 12)[0], 0)
+
+    def test_a_finding_counts_even_when_the_verdict_is_lower(self):
+        code, doc, err = self.run_with(["high"])
+        self.assertEqual((code, err), (1, ""))
+        code, doc, _ = self.run_with([], "--fail-on", "info", files={"a.txt": "https://example.com/\n"})
+        self.assertEqual((code, doc["verdict"]), (1 if doc["findings"] else 0, "CLEAN"))
+
+    def test_such_a_unit_is_not_locked(self):
+        lockfile = self.path("skills.lock")
+        code, _, err = self.run_with(["medium"] * 12, "--write-lock", lockfile)
+        self.assertEqual((code, os.path.exists(lockfile)), (1, False))
+        self.assertIn("not locked: demo: its verdict is HIGH", err)
+
+
 class Incomplete(CliCase):
     """Exit code 0 promises that everything was scanned that this scanner can read. When it left something out because of
     a limit or a missing permission, the scan is incomplete: exit code 2. A file that no setting could open (7z, a password)
