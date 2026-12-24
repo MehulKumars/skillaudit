@@ -401,10 +401,14 @@ class ContentEngine:
             rline = unit.report_line(line)
             origin = "decoded:%s" % d.method if unit.origin == "file" else "%s>%s" % (unit.origin, d.method)
             if d.binary_magic:
-                exe = d.binary_magic in ("pe", "elf", "macho", "macho-fat", "mz-dos", "java-class", "wasm")
+                exe = d.binary_magic in ("pe", "elf", "macho", "macho-fat", "mz-dos", "java-class")
+                # WebAssembly runs inside the host's sandbox and can only call what the script passes in; embedding it
+                # as base64 is how most bundlers ship it. It stays opaque code, like a .wasm file next to the script.
+                wasm = d.binary_magic == "wasm"
+                sev = "critical" if exe else "medium" if wasm or d.binary_magic in ("zip", "gzip", "7z", "rar") else "info"
                 out.append(Finding(
-                    rule_id="OBF-EMBEDDED-BINARY", title="Encoded embedded %s" % ("executable" if exe else "binary"),
-                    severity="critical" if exe else ("medium" if d.binary_magic in ("zip", "gzip", "7z", "rar") else "info"),
+                    rule_id="OBF-EMBEDDED-BINARY", severity=sev,
+                    title="Encoded embedded %s" % ("executable" if exe else "WebAssembly module" if wasm else "binary"),
                     category="obfuscation", path=unit.path, line=rline, column=col, confidence="high",
                     snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 300),
                     message="A %s blob (%d chars) decodes to %s data." % (d.method, d.raw_len, d.binary_magic),
