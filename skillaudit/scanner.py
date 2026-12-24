@@ -7,6 +7,7 @@ import os
 import posixpath
 import re
 import time
+import traceback
 import zlib
 from collections import deque
 from dataclasses import dataclass, field
@@ -94,6 +95,14 @@ def discover_units(target: str, split: bool = True) -> List[Tuple[str, str, List
 def _load_allowlist(path: str) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def describe_error(exc: BaseException) -> str:
+    """'ValueError: text (engine.py:12)' with the text made safe to print: it can quote the scanned content."""
+    frames = traceback.extract_tb(exc.__traceback__)
+    where = " (%s:%d)" % (os.path.basename(frames[-1].filename), frames[-1].lineno) if frames else ""
+    text = visible(str(exc), 200)
+    return type(exc).__name__ + (": " + text if text else "") + where
 
 
 class Scanner:
@@ -238,6 +247,23 @@ class Scanner:
             self._redact_home(res)
         res.finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
         res.duration_s = round(time.time() - t0, 2)
+        return res
+
+    def failed_unit(self, name: str, root: str, exc: BaseException) -> ScanResult:
+        """The result for a unit whose scan raised: it is reported as not scanned instead of being left out."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        why = describe_error(exc)
+        f = Finding(rule_id="COVERAGE-SCAN-FAILED", title="The scan of this unit did not complete", severity="high",
+                    category="filesystem", confidence="high", origin="coverage",
+                    message="%s. None of its content can be considered scanned." % why)
+        f.compute_fingerprint()
+        res = ScanResult(tool=TOOL_NAME, version=__version__, unit_name=name, target=root, started=now, finished=now,
+                         findings=[f], stats=self._stats([f], []), verdict="ERROR", error=why,
+                         verdict_detail="The scan did not complete. Treat this unit as NOT scanned.",
+                         coverage={"files": 0, "errors": [why], "limitations": LIMITATIONS},
+                         options={"rules": len(self.rules)})
+        if self.opts.redact_home:
+            self._redact_home(res)
         return res
 
     # ------------------------------------------------------------------
@@ -395,6 +421,7 @@ class Scanner:
     @staticmethod
     def _redact_home(res: ScanResult) -> None:
         res.target = redact_home(res.target)
+        res.error = redact_home(res.error)
         for f in list(res.findings) + list(res.suppressed):
             f.message = redact_home(f.message)
             f.snippet = redact_home(f.snippet)

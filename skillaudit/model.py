@@ -158,6 +158,7 @@ class ScanResult:
     baseline: Optional[Dict[str, Any]] = None
     options: Dict[str, Any] = field(default_factory=dict)
     sources: List[Dict[str, Any]] = field(default_factory=list)
+    error: str = ""           # why the scan did not complete ("" when it did); makes the run exit 2, never 0
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

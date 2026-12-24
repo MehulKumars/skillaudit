@@ -23,7 +23,7 @@ DISCOVER_ROOTS = [
 
 COLORS = {"critical": "\033[97;41m", "high": "\033[91m", "medium": "\033[93m", "low": "\033[94m", "info": "\033[90m",
           "CRITICAL": "\033[97;41m", "HIGH": "\033[30;101m", "MEDIUM": "\033[30;103m", "LOW": "\033[30;104m",
-          "CLEAN": "\033[30;102m", "bold": "\033[1m", "dim": "\033[2m", "reset": "\033[0m"}
+          "CLEAN": "\033[30;102m", "ERROR": "\033[97;41m", "bold": "\033[1m", "dim": "\033[2m", "reset": "\033[0m"}
 
 
 def _enable_ansi() -> bool:
@@ -69,7 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Offline, LLM-free static security auditor for AI-agent skills (SKILL.md folders, archives, "
                     "plugin/marketplace repos, rules files, MCP server folders). Writes Markdown/JSON/HTML/SARIF "
                     "reports for human or LLM review. Never executes scanned content.",
-        epilog="Exit codes: 0 = nothing at/above --fail-on, 1 = findings at/above --fail-on, 2 = error.")
+        epilog="Exit codes: 0 = everything was scanned and nothing is at/above --fail-on, 1 = findings at/above "
+               "--fail-on, 2 = error, or something could not be scanned (1 wins when both apply).")
     p.add_argument("paths", nargs="*", help="skill folder, SKILL.md, archive (.zip/.skill/.tar.gz), or a folder of skills")
     p.add_argument("-o", "--output", help="output directory (default: ./skillaudit-reports/<name>-<timestamp>)")
     p.add_argument("-f", "--format", default="md,json,html,sarif",
@@ -77,7 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--stdout", choices=["md", "json", "sarif", "none"], default="none",
                    help="also print one report format to stdout (single unit only)")
     p.add_argument("--fail-on", default="high", choices=["critical", "high", "medium", "low", "info", "none"],
-                   help="exit 1 if any finding is at or above this severity (default: high)")
+                   help="exit 1 if any finding is at or above this severity (default: high); none = findings never "
+                        "fail the run (an incomplete scan still exits 2)")
     p.add_argument("--min-severity", default="info", choices=["critical", "high", "medium", "low", "info"],
                    help="omit findings below this severity from reports (scoring still uses all)")
     p.add_argument("--max-file-size", type=float, default=64, metavar="MB",
@@ -203,6 +205,16 @@ def print_summary(res: ScanResult, color: bool, quiet: bool) -> None:
         print(_c(color, "dim", "  ... %d more medium+ findings in the report" % more))
 
 
+def exit_code(worst: int, incomplete: bool, fail_on: str) -> int:
+    """1 = findings at or above --fail-on, 2 = something was not scanned, 0 = everything was scanned and passed.
+
+    1 wins over 2: a finding that reaches the threshold is certain whatever the unscanned part holds. An incomplete
+    scan is never 0, not even with --fail-on none, which only means that findings do not fail the run."""
+    if fail_on != "none" and worst >= sev_rank(fail_on):
+        return 1
+    return 2 if incomplete else 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     try:
         sys.stdout.reconfigure(errors="replace")  # type: ignore[attr-defined]
@@ -277,10 +289,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     for name, root, exclude in units:
         try:
             res = scanner.scan_unit(name, root, exclude)
-        except Exception as exc:  # never die on one hostile unit
-            print("error scanning %s: %s: %s" % (name, type(exc).__name__, exc), file=sys.stderr)
-            continue
-        worst = max([worst] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
+            worst = max([worst] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
+        except Exception as exc:  # never die on one hostile unit, and never leave it out of the reports
+            res = scanner.failed_unit(name, root, exc)
+        if res.error:
+            print("error scanning %s: %s" % (name, res.error), file=sys.stderr)
         hide_below(res, args.min_severity)
         folder = _safe(name)
         while folder in used:
@@ -307,8 +320,4 @@ def main(argv: Optional[List[str]] = None) -> int:
             fh.write(report_html.render_index(results, TOOL_NAME, __version__))
         if not args.quiet:
             print("\nSummary index: %s" % _shown_path(os.path.join(outroot, "index.html")))
-    if not results:
-        return 2
-    if args.fail_on == "none":
-        return 0
-    return 1 if worst >= sev_rank(args.fail_on) else 0
+    return exit_code(worst, any(r.error for r in results), args.fail_on)

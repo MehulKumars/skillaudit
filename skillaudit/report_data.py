@@ -6,6 +6,7 @@ from typing import Dict, List
 
 from .model import ScanResult
 from .rules import CATEGORY_INFO, all_rules
+from .sanitize import visible
 
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 SECURITY_SEVERITY = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "3.0", "info": "0.0"}
@@ -60,6 +61,8 @@ def to_sarif(res: ScanResult) -> str:
                                 "informationUri": "https://example.invalid/skillaudit",
                                 "rules": list(rules_meta.values())}},
             "results": results,
+            "invocations": [{"executionSuccessful": not res.error, **({"toolExecutionNotifications": [
+                {"level": "error", "message": {"text": visible(res.error)}}]} if res.error else {})}],
             "properties": {"verdict": res.verdict, "riskScore": res.risk_score, "unit": res.unit_name,
                            "hiddenFindings": res.stats.get("hidden_findings", 0)},
         }],

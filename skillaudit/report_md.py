@@ -76,6 +76,8 @@ def render(res: ScanResult) -> str:
                                                          s.get("high", 0), s.get("medium", 0), s.get("low", 0),
                                                          s.get("info", 0)),
           "", "**%s**" % md_text(res.verdict_detail), ""]
+    if res.error:
+        L += ["**SCAN INCOMPLETE:** %s" % md_text(visible(res.error)), ""]
     note = hidden_note(res)
     if note:
         L += [note, ""]

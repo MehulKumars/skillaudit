@@ -21,7 +21,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px;border-bot
 .verdict{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#fff;background:var(--info)}
 .b-critical{background:var(--critical)}.b-high{background:var(--high)}.b-medium{background:var(--medium);color:#111}
-.b-low{background:var(--low)}.b-info{background:var(--info)}.b-clean{background:var(--ok)}
+.b-low{background:var(--low)}.b-info{background:var(--info)}.b-clean{background:var(--ok)}.b-error{background:var(--critical)}
 .big{font-size:28px;font-weight:700}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
 .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
 .card .n{font-size:22px;font-weight:700}
@@ -78,6 +78,8 @@ def render(res: ScanResult) -> str:
              "<div><div class='muted'>Risk score</div><div class='big'>%d<span class='muted'>/100</span></div></div>"
              "<div style='flex:1;min-width:220px'>%s</div></div>" % (_badge(vcls) .replace(vcls.upper(), h(res.verdict)),
                                                                      res.risk_score, h(res.verdict_detail)))
+    if res.error:
+        P.append("<div class='panel warn'><strong>Scan incomplete.</strong> %s</div>" % h(visible(res.error)))
     P.append("<div class='cards'>")
     for sev in ("critical", "high", "medium", "low", "info"):
         P.append("<div class='card'><div class='n' style='color:var(--%s)'>%d</div><div class='muted'>%s</div></div>"
