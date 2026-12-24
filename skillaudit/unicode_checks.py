@@ -177,8 +177,8 @@ def scan_unicode(unit: TextUnit) -> Tuple[List[Finding], List[TextUnit]]:
             if cls == "tag":
                 if prev and ord(prev) == BLACK_FLAG and len(run) <= 8 and ord(run[-1]) == CANCEL_TAG:
                     continue  # subdivision flag emoji (England / Scotland / Wales)
-            if cls == "variation-selector" and len(run) == 1:
-                cp = ord(run)
+            if cls == "variation-selector" and len(run) <= 3 and len(set(run)) == 1:  # a doubled one carries nothing
+                cp = ord(run[0])
                 pcp = ord(prev) if prev else 0
                 if cp in (0xFE0E, VS16) and (is_emoji_like(pcp) or prev in "0123456789#*" or pcp > 0x2000):
                     continue

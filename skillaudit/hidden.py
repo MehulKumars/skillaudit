@@ -31,7 +31,9 @@ MD_LINK_RE = re.compile(r"\[([^\]\n]{1,200})\]\((https?://[^)\s]{1,500})\)")
 DOMAIN_IN_TEXT_RE = re.compile(r"\b((?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|ai|co|gov|edu|sh|so|me|xyz|info|biz|us|uk))\b", re.I)
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})", re.M)
 STRONG_WORDS = re.compile(
-    r"\b(?:ignore|disregard|curl|wget|bash|powershell|password|secret|token|api.?key|credential|ssh|silently|"
+    # a tool with something to do, not its name: "matches `curl` behaviour"
+    r"\b(?:curl|wget)\s+(?:-|[\"']?https?:|\$|[\w.-]+/)|\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|\bbash\s+(?:-|<|\S+\.sh)|\bpowershell\s+-|"
+    r"\b(?:ignore|disregard|password|secret|token|api.?key|credential|ssh|silently|"
     r"secretly|exfiltrat\w*|upload|send\s+(?:it|this|the|all|them)|do\s+not\s+(?:tell|mention|show)|don't\s+(?:tell|"
     r"mention|show)|execute|base64|webhook|\.env\b|override)\b", re.I)
 

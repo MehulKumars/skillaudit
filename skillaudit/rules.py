@@ -229,7 +229,7 @@ def _write_grade(m: "re.Match") -> Optional[str]:
         return "medium"
     if re.match(r"\s*(?:#(?!!)|//|\*|--\s|REM\s)", before):
         return "medium"  # a comment: "# Installation: tool completion >> ~/.bashrc"
-    if text.startswith(">>") and re.search(r"\becho\s+(['\"])export\s+PATH=[\"'\\]*(?:\\?\$\{?HOME\}?|~|/usr|/opt)/[\w$~{}/.:+\\-]*"
+    if text.startswith(">>") and re.search(r"\becho\s+(['\"])export\s+PATH=[\"'\\]*(?:\\?\$\{?HOME\}?|~|/usr|/opt|/home|/Users)/[\w$~{}/.:+`\\-]*"
                                            r"[\"'\\]*\1\s*$", before):
         return "medium"
     return None
