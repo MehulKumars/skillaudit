@@ -65,8 +65,8 @@ class ScanOptions:
     redact_home: bool = True         # show the home folder as "~" in reports
 
 
-def discover_units(target: str, split: bool = True) -> List[Tuple[str, str, List[str]]]:
-    """Return [(unit_name, root_path, exclude_paths)].
+def discover_units(target: str, split: bool = True, min_skills: int = 2) -> List[Tuple[str, str, List[str]]]:
+    """Return [(unit_name, root_path, exclude_paths)]. A folder with fewer than `min_skills` skills stays one unit.
 
     A target that is itself a link is resolved, because the caller named it (skill managers install skills as links);
     no link found inside it is ever followed."""
@@ -92,7 +92,7 @@ def discover_units(target: str, split: bool = True) -> List[Tuple[str, str, List
         return [(base, target, [])]
     # Whatever is skipped or cannot be searched here ends up in the unit for files outside skills.
     skill_dirs = find_skill_dirs(target, VENDORED)[0]
-    if len(skill_dirs) < 2:
+    if len(skill_dirs) < min_skills:
         return [(base, target, [])]
     units = [(os.path.relpath(d, target).replace(os.sep, "/"), d, []) for d in skill_dirs]
     units.append((base + OUTSIDE, target, list(skill_dirs)))

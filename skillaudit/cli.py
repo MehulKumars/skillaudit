@@ -11,7 +11,7 @@ import sys
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
-from . import TOOL_NAME, __version__, iocs, report_data, report_html, report_md, skillmd
+from . import TOOL_NAME, __version__, iocs, lock, report_data, report_html, report_md, skillmd
 from .model import SEVERITIES, ScanResult, hidden_note, sev_rank
 from .rules import CATEGORY_INFO, all_rules, load_custom_rules
 from .sanitize import redact_home, visible
@@ -106,6 +106,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--rules", action="append", default=[], metavar="FILE", help="extra rules JSON (repeatable)")
     p.add_argument("--allowlist", metavar="FILE", help="auditor-controlled suppressions JSON")
     p.add_argument("--baseline", metavar="REPORT_JSON", help="previous report.json to diff against (rug-pull detection)")
+    p.add_argument("--write-lock", metavar="FILE",
+                   help="record the SHA-256 of every file of the units that pass --fail-on (commit this file)")
+    p.add_argument("--check-lock", metavar="FILE",
+                   help="do not scan, but exit 1 when anything differs from the lockfile: a file added, removed or "
+                        "changed, a unit missing or not locked")
     p.add_argument("--embed", choices=["none", "flagged", "all"], default="flagged",
                    help="embed sanitised source in the reports: SKILL.md + flagged files (default), all, or none")
     p.add_argument("--no-split", action="store_true", help="treat a folder of many skills as one unit")
@@ -320,6 +325,46 @@ def _error(text: str) -> int:
     return 2
 
 
+def _lock_name(name: str, root: str, target: str, discovered: bool) -> str:
+    """The name of a unit in a lockfile: the same on every machine, and without the path of the home folder."""
+    if discovered:  # several agents can have a skill of the same name
+        shown = redact_home(os.path.abspath(target)).replace(os.sep, "/")
+        return shown if shown.startswith("~/") else _below_cwd(target) or name
+    if root == os.getcwd():  # the folder of a checkout can have any name
+        return "." + (OUTSIDE if name.endswith(OUTSIDE) else "")
+    return name
+
+
+def _check_lock(path: str, units: List[Tuple[str, str, List[str]]], quiet: bool) -> int:
+    try:
+        locked = lock.load(path)
+    except (OSError, ValueError) as exc:
+        return _error("cannot use the lockfile %s: %s" % (visible(path), visible(str(exc), 300)))
+    present: Dict[str, Dict[str, str]] = {}
+    unread = 0
+    for name, root, exclude in units:
+        present[name], problems = lock.snapshot(root, list(exclude) + _both_paths(path))
+        unread += len(problems)
+        for text in problems:
+            print("error: %s: %s" % (visible(name), visible(text, 300)), file=sys.stderr)
+    drift = lock.compare(locked, present)
+    for name, what in drift:
+        print("%s: %s" % (visible(name), visible(what)))
+    if not quiet or drift:
+        print("%s: %s" % (visible(path), "%d difference(s) in %d unit(s)" % (len(drift), len({n for n, _ in drift})) if drift
+                          else "all %d unit(s) are as they were locked" % len(locked) if not unread
+                          else "not everything could be read"))
+    tools = {u["tool"] for u in locked.values()} - {"%s %s" % (TOOL_NAME, __version__)}
+    if tools and not quiet:
+        print("note: locked with %s; scan again to apply the rules of this version (%s)"
+              % (", ".join(sorted(visible(t, 60) for t in tools)), __version__), file=sys.stderr)
+    return exit_code(sev_rank("critical") if drift else -1, unread > 0, "critical")
+
+
+def _both_paths(path: str) -> List[str]:
+    return [os.path.abspath(path), os.path.realpath(path)]
+
+
 def _prepare_output(outroot: str, targets: List[str]) -> Tuple[List[str], bool]:
     """Create the output folder. Returns (paths of it that this run may leave out of the scan, lies inside a target).
 
@@ -337,7 +382,7 @@ def _prepare_output(outroot: str, targets: List[str]) -> Tuple[List[str], bool]:
     fresh = not os.path.lexists(outroot)
     os.makedirs(outroot, exist_ok=True)
     # Only what this run creates is left out. A folder that was there before may have come with the skill.
-    return ([outroot, os.path.realpath(outroot)] if fresh else []), inside
+    return (_both_paths(outroot) if fresh else []), inside
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -411,14 +456,30 @@ def _main(argv: Optional[List[str]]) -> int:
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, re.error) as exc:
         return _error("cannot use the rules, allowlist or baseline file: %s" % describe_error(exc))
 
+    locking = args.write_lock or args.check_lock
     units: List[Tuple[str, str, List[str]]] = []
-    for t in targets:
+    lock_names: List[str] = []
+    for i, t in enumerate(targets):
         try:
-            units += discover_units(t, split=not args.no_split)
+            # In a lockfile a skill keeps its name when a second one is added next to it.
+            new = discover_units(t, split=not args.no_split, min_skills=1 if locking else 2)
         except FileNotFoundError:
             return _error("not found: %s" % visible(t))
+        units += new
+        lock_names += [_lock_name(name, root, t, i >= len(args.paths)) for name, root, _ in new]
         if os.path.islink(t):
             print("note: %s is a link; scanning %s" % (visible(t), visible(_shown_path(os.path.realpath(t)))), file=sys.stderr)
+    if locking:
+        twice = sorted({n for n in lock_names if lock_names.count(n) > 1})
+        if twice:
+            return _error("two units are called %s; use one lockfile for each of the folders" % visible(twice[0]))
+        if os.path.isdir(locking) or not os.path.isdir(os.path.dirname(os.path.abspath(locking))):
+            return _error("not a place for a lockfile: %s" % visible(locking))
+    if args.check_lock:
+        if args.write_lock or args.output or args.stdout != "none":
+            return _error("--check-lock only compares; it cannot be combined with --write-lock, --output or --stdout")
+        return max(_check_lock(args.check_lock, [(n, r, x) for n, (_, r, x) in zip(lock_names, units)], args.quiet),
+                   2 if incomplete else 0, key=(0, 2, 1).index)
     if args.stdout != "none" and len(units) > 1:
         return _error("--stdout prints one report, but there are %d units to scan" % len(units))
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -428,6 +489,8 @@ def _main(argv: Optional[List[str]]) -> int:
         own, inside = _prepare_output(outroot, targets)
     except OSError as exc:
         return _error("cannot write to the output folder: %s" % visible(str(exc)))
+    if inside and args.write_lock:
+        return _error("the reports would be written inside the locked folder and count as a change of it; use -o")
     if inside:
         print("note: the reports are written inside the scanned folder, where the next scan will find them. "
               "Use -o to write them somewhere else.", file=sys.stderr)
@@ -436,19 +499,32 @@ def _main(argv: Optional[List[str]]) -> int:
         print("%s %s - offline static skill audit (%d rules). Scanning %d unit(s)..." % (
             TOOL_NAME, __version__, len(scanner.rules), len(units)), file=log)
     results: List[ScanResult] = []
+    locked: Dict[str, dict] = {}
     worst = -1
     used = {"index.md", "index.html"}
-    for name, root, exclude in units:
+    for lock_name, (name, root, exclude) in zip(lock_names, units):
+        unit_worst = -1
         try:
             res = scanner.scan_unit(name, root, list(exclude) + own)
             if not res.files and not name.endswith(OUTSIDE):
                 raise FileNotFoundError("there are no files to scan in it")  # an empty checkout must not pass
-            worst = max([worst] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
+            unit_worst = max([-1] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
+            worst = max(worst, unit_worst)
         except Exception as exc:  # never die on one hostile unit, and never leave it out of the reports
             res = scanner.failed_unit(name, root, exc)
         if res.error:
             incomplete = True
             print("error scanning %s: %s" % (visible(name), res.error), file=sys.stderr)
+        if args.write_lock:
+            try:
+                if args.fail_on != "none" and unit_worst >= sev_rank(args.fail_on):
+                    raise ValueError("it has %s findings (--fail-on %s)" % (SEVERITIES[unit_worst].upper(), args.fail_on))
+                if res.error:
+                    raise ValueError("it was not scanned completely")
+                locked[lock_name] = lock.lock_unit(res, root, list(exclude) + own + _both_paths(args.write_lock))
+            except ValueError as exc:
+                incomplete = True  # exit 1 when its findings are the reason, else 2
+                print("not locked: %s: %s" % (visible(lock_name), visible(str(exc), 500)), file=sys.stderr)
         hide_below(res, args.min_severity)
         folder = _safe(name)
         while folder.lower() in used:  # Windows and macOS do not tell "A" from "a"
@@ -477,4 +553,12 @@ def _main(argv: Optional[List[str]]) -> int:
             write_file(os.path.join(outroot, "index." + f), render(results, TOOL_NAME, __version__))
         if not args.quiet:
             print("\nSummary index: %s" % _shown_path(os.path.join(outroot, "index.html")), file=log)
+    if args.write_lock:
+        if locked:
+            try:
+                write_file(os.path.abspath(args.write_lock), lock.dump(locked))
+            except OSError as exc:
+                return _error("cannot write the lockfile: %s" % visible(str(exc)))
+        print("Locked %d of %d unit(s)%s" % (len(locked), len(units), " in " + visible(_shown_path(args.write_lock)) if locked
+                                             else "; the lockfile was not written"), file=log)
     return exit_code(worst, incomplete, args.fail_on)
