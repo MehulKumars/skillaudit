@@ -163,9 +163,10 @@ FLOW_REACH = 3000
 _FLOW_SOURCE = re.compile(
     r"(?P<py>\b(?:requests|httpx)\.(?:get|post|request)\s*\(|\burlopen\s*\(|\.recv\s*\()|(?P<js>(?<![\w.$])fetch\s*\(|\baxios(?:\.\w+)?\s*\(|"
     r"\bresponseText\b)|(?P<sh>(?:\$\(|`)\s*(?:curl|wget)\b)|(?P<ps>\b(?:irm|iwr|invoke-webrequest|invoke-restmethod)\s|\.downloadstring\s*\()|"
+    r"(?P<rb>\bfile_get_contents\s*\(\s*(?:[\"']https?://|\$\w{0,20}url\b)|\b(?:URI|OpenURI)\.open\s*\(|\bNet::HTTP\.get\s*\(|\bcurl_exec\s*\()|"
     r"(?P<dec>" + B64_DECODE + r"|(?:\$\(|`)[^\n`]{0,200}?" + B64_DECODE_SH + r")", re.I)
 _FLOW_RULE = {"py": "EXEC-PY-REMOTE-EXEC", "js": "EXEC-JS-REMOTE-EXEC", "sh": "EXEC-SUBSHELL-DOWNLOAD",
-              "ps": "EXEC-PS-DOWNLOAD-IEX", "dec": "OBF-DECODE-EXEC"}
+              "ps": "EXEC-PS-DOWNLOAD-IEX", "rb": "EXEC-SUBSHELL-DOWNLOAD", "dec": "OBF-DECODE-EXEC"}
 _ASSIGN = re.compile(r"(?<![\w.$])\$?([A-Za-z_][\w$]*)[ \t]*(?::[^=\n]{1,30})?=(?![=>~])")
 _FLOW_KINDS = {"python", "notebook", "javascript", "html", "shell", "powershell", "php", "ruby", "markdown", "text", "decoded", "hidden"}
 
@@ -173,9 +174,8 @@ _FLOW_KINDS = {"python", "notebook", "javascript", "html", "shell", "powershell"
 def _flow_sink(name: str) -> "re.Pattern":
     """A call that runs `name` itself (not one that merely receives it among other arguments)."""
     sh = re.escape(name) + r"\b"
-    v = r"(?<![\w$])" + sh
     return re.compile(
-        r"(?:" + PY_EXEC + r"\)?|" + JS_EXEC + r"|" + SHELL_CALL + r")\s*\(\s*(?:(?:compile|str|bytes)\(\s*|await\s+|\(\s*)*\$?" + v +
+        r"(?:" + PY_EXEC + r"\)?|" + JS_EXEC + r"|" + SHELL_CALL + r"|(?<![\w.$>])system)\s*\(\s*(?:(?:compile|str|bytes)\(\s*|await\s+|\(\s*)*(?:(?<!\w)\$|(?<![\w$]))" + sh +
         r"(?:\.\w+(?:\([^()\n]{0,40}\))?){0,3}\s*[,)]|"
         r"(?:\beval|\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+){0,40}-\w*c|\bpython[0-9.]*\s+-c|\bnode\s+-e|\biex|\binvoke-expression)\s+[\"'(]{0,2}\$\{?" + sh + r"|"
         r"\$\{?" + sh + r"\}?[\"']?\s*\|\s*(?:" + INTERP + r")", re.I)
@@ -226,7 +226,7 @@ def _own_api(text: str, m) -> bool:
     names = set()
     for _ in range(3):
         source = r"\.env\b" + "".join(r"|\b%s\b" % re.escape(n) for n in sorted(names)[:20])
-        names |= set(re.findall(r"(\w+)\s*=(?!=)[^\n]{0,160}?(?:%s)" % source, text[:200_000]))
+        names |= set(re.findall(r"(?<!\w)(\w{1,80})\s{0,20}=(?!=)[^\n]{0,160}?(?:%s)" % source, text[:200_000]))
         names |= set(re.findall(r"(?:%s)[^\n]{0,60}\bas\s+(\w+)" % source, text[:200_000]))
     body = re.search(r"\b(?:data|json|body|content|params|input|messages)\b[\s\S]*", call)
     if body and any(re.search(r"\b%s\b" % re.escape(n), body.group(0)) for n in names):
@@ -255,16 +255,18 @@ _ASSIGNED = re.compile(r"[ \t]*(?:(?:const|let|var|export|with|return)[ \t]+)*(?
 
 def _statements(text: str) -> List[str]:
     """The text cut into statements: a line that is indented further, or that closes a bracket, belongs to the one above."""
-    out: List[str] = []
-    indent = 0
+    out: List[List[str]] = []
+    indent, end = 0, ""
     for ln in text[:200_000].split("\n"):
+        words = ln.strip()
         own = len(ln) - len(ln.lstrip())
-        if out and (not ln.strip() or own > indent and not out[-1].rstrip().endswith((":", ";", "{\n")) or ln.lstrip()[0] in ")]}"):
-            out[-1] += "\n" + ln
+        if out and (not words or own > indent and end not in (":", ";") or words[0] in ")]}"):
+            out[-1].append(ln)
         else:
-            out.append(ln)
+            out.append([ln])
             indent = own
-    return out
+        end = words[-1:] or end
+    return ["\n".join(s) for s in out]
 
 
 def _signs_in_only(text: str, m) -> bool:

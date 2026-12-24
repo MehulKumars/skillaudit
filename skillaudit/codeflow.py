@@ -270,7 +270,7 @@ class Reader:
 
     def value(self, i: int, stop: int) -> Out:
         """What an expression stands for: known characters, and the downloads that went into it."""
-        self.flow.spend(4 + (stop - i))
+        self.flow.spend(10 + 3 * (stop - i))
         self.depth += 1
         if self.depth > 40:
             self.depth -= 1

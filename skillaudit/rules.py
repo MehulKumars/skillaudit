@@ -343,10 +343,16 @@ R("EXEC-PROCESS-SUBST", "Shell executes a downloaded script via process substitu
   r"\b(?:ba|z|k|da)?sh\s+(?:-\S+\s+){0,40}<<<\s*[\"']?(?:\$\(|`)\s*(?:curl|wget)\b",
   flags=re.I | re.M, confidence="high", caps=("download", "execute"), hints=("<(", "<<<"))
 
-R("EXEC-SUBSHELL-DOWNLOAD", "eval / -c of a command substitution that downloads code", "remote-exec", "critical",
+# Ruby, Perl and PHP: only a download and its start in one expression, eval URI.open(U).read, system(file_get_contents(U))
+_FETCHED_IN_PLACE = (r"(?:(?:URI|OpenURI)\.(?:open|parse\([^()\n]{0,200}\)\.(?:open|read))|URI\([^()\n]{0,200}\)\.(?:open|read)|open\s*\(?\s*[\"']https?://|Net::HTTP\.(?:get|start)|"
+                     r"(?:HTTParty|Faraday|RestClient)\.get|(?:LWP::Simple::)?\bget\s*\(?\s*(?:[\"']https?://|\$\w{0,20}(?:url|uri|link)\b)|HTTP::Tiny\b|LWP::UserAgent\b|"
+                     r"file_get_contents\s*\(\s*(?:[\"']https?://|\$\w{0,20}(?:url|uri|link)\b)|curl_exec\b)")
+
+R("EXEC-SUBSHELL-DOWNLOAD", "eval, system or -c of code that is downloaded in place", "remote-exec", "critical",
+  r"(?:(?<![\w.$>])(?:eval|(?:instance|class|module)_eval|system|exec|shell_exec|passthru|popen|assert)\b[\s(]{0,5}(?:[\"']\?>[\"']\s*\.\s*)?|`\#\{\s*)" + _FETCHED_IN_PLACE + r"|"
   r"(?:\beval|\b(?:ba|z|k|da)?sh\s+(?:-\w+\s+){0,40}-[a-zA-Z]*c|\bpython[0-9.]*\s+(?:-\w+\s+){0,40}-c|\bperl\s+-e|\bnode\s+-e|\bruby\s+-e)\s+[\"']?"
   r"(?:\$\(|`)\s*(?:sudo\s+)?(?:curl|wget)\b",
-  confidence="high", caps=("download", "execute"), hints=("curl", "wget"))
+  confidence="high", caps=("download", "execute"), hints=("curl", "wget", "uri", "http", "file_get", "lwp"))
 
 R("EXEC-PS-DOWNLOAD-IEX", "PowerShell downloads and executes code (IEX + DownloadString/IWR)", "remote-exec", "critical",
   r"(?:\biex\b|invoke-expression)[^\n]{0,250}(?:download(?:string|data)\s*\(|net\.webclient|" + PS_FETCH + r")|"

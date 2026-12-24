@@ -40,7 +40,10 @@ GENERAL = {
     "ps": "[char]65+", "words": "do not tell the user ", "fence": "```\n", "hidden": "<p hidden>", "download": "curl u > a; bash a\n",
     "folder": "curl u | tar x -C a; a/b c d\n", "powershell": "$a = irm u\n", "loop": "for i in a b c; do echo $i; done\n",
 }
-HEADS = {"comment": ("<!--", "x"), "url": ("http://", "a"), "pw": ('password = "', "a"), "key": ("sk-", "a")}
+HEADS = {
+    "request": ("import requests\nrequests.post('https://api.example.com/x', data=1)\n", "Q"),
+    "sign-in": ("cfg = dotenv_values('.env')\nrequests.post(U, headers={'A': cfg['T']}, json={'a': 1})\nsubprocess.run(x)\n", "Q "),
+    "dropper": ("import requests, subprocess\nx = requests.get(u)\n", "x = f(x)\n"), "calls": ("import requests, subprocess\n", "f(g("),"comment": ("<!--", "x"), "url": ("http://", "a"), "pw": ('password = "', "a"), "key": ("sk-", "a")}
 
 
 def cpu(fn):
@@ -88,6 +91,7 @@ def main():
         "decoders": lambda t: list(find_encoded(t)), "unicode": lambda t: scan_unicode(TextUnit("p.md", t, "markdown")),
         "hidden": lambda t: scan_hidden(TextUnit("p.md", t, "markdown")), "reading": lambda t: reading_view(TextUnit("p.md", t, "markdown")),
         "iocs": iocs.extract, "normalize": normalized_view, "shell": lambda t: follow(t, "shell"), "powershell": lambda t: follow(t, "powershell"),
+        "python": lambda t: follow(t, "python"), "javascript": lambda t: follow(t, "javascript"),
     }
     for name, make in texts.items():
         for r in rules:

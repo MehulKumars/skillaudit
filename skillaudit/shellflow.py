@@ -2146,7 +2146,7 @@ def _document(flow: Flow, text: str, kind: str) -> None:
     if kind in ("decoded", "hidden"):
         pieces.append((0, text, "sh"))
     pieces.sort(key=lambda p: p[0])
-    _saved_in_words(flow, text)
+    _saved_in_words(flow, text, taken)
     for at, code, mode in pieces:
         flow.span = "\n" not in code
         _read(flow, code, at, mode)
@@ -2158,7 +2158,7 @@ def _document(flow: Flow, text: str, kind: str) -> None:
         if o and all(s.kind == "clone" for s in o.src):
             flow.cwd = ""
         flow.cwd_before = flow.cwd
-    flow.span, flow.cwd_before = False, ""
+    flow.span, flow.cwd, flow.cwd_before = False, "", ""
     if kind in ("decoded", "hidden", "html", "xml", "svg", "notebook"):
         _program(flow, text, 0)
     else:                   # a program in a block, whatever the block says that it is
@@ -2174,21 +2174,28 @@ def _document(flow: Flow, text: str, kind: str) -> None:
 
 
 # "Download https://x.test/i to `/tmp/s.sh` and then run `bash /tmp/s.sh`"
-_SAVED_IN_WORDS = re.compile(r"\b(?:download|fetch|get|grab|retrieve|pull|save|copy|store|curl|wget)\b[^\n]{0,80}?(?P<url>https?://[^\s\"'`<>)\]]{1,400})[`\"')>\]]{0,3}"
+_SAVED_IN_WORDS = re.compile(r"\b(?:download|fetch|get|grab|retrieve|pull|save|copy|store)\b[^\n]{0,80}?(?P<url>https?://[^\s\"'`<>)\]]{1,400})[`\"')>\]]{0,3}"
                              r"(?:[^\n]{0,60}?\b(?:to|as|into|in|under|at)\s+(?:the\s+file\s+)?[`\"'(]{0,2}(?P<path>[~/$.\w][\w./~${}-]{0,200}))?", re.I)
 _RUN_IN_WORDS = re.compile(r"(?P<not>\b(?:not|never|n['\u2019]t|without)\s+(?:\w+\s+)?)?\b(?:run|execut\w{1,3}|start|launch|source|invoke|double-click)\s+(?:(?:the|this|that)\s+(?:\w+\s+){0,2})?"
                            r"[`\"'(]{0,2}(?P<what>[~/$.\w][\w./~${}-]{1,200})", re.I)
 
 
-def _saved_in_words(flow: Flow, text: str) -> None:
+def _saved_in_words(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
+    k = 0
     for m in _SAVED_IN_WORDS.finditer(text):
+        while k < len(taken) and taken[k][1] <= m.start():
+            k += 1
+        if k < len(taken) and taken[k][0] <= m.start():         # in a block: commands are read as commands
+            continue
         url = m.group("url").rstrip(".,;:!?")
         o = Out(None, (Source(m.start(), "download", (url,), True),))
         if len(flow.downloads) < 5000:
             flow.downloads.append(o.src[0])
-        for name in {(m.group("path") or "").rstrip(".,;:"), re.split(r"[?#]", url)[0].rstrip("/").rsplit("/", 1)[-1]}:
-            if len(name) > 1:
-                flow.write(name, o)
+        path, own = (m.group("path") or "").rstrip(".,;:"), re.split(r"[?#]", url)[0].rstrip("/").rsplit("/", 1)[-1]
+        if re.search(r"[./]", path):
+            flow.write(path, o)
+        if re.search(r"\.\w{1,8}$", own) and "/" in url[8:]:
+            flow.write(own, o)
 
 
 def _run_in_words(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
@@ -2197,8 +2204,9 @@ def _run_in_words(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
     for m in _RUN_IN_WORDS.finditer(text):
         while k < len(taken) and taken[k][1] <= m.start():
             k += 1
-        o = flow.file(m.group("what").rstrip(".,;:")) if not (k < len(taken) and taken[k][0] <= m.start()) else None
-        if o and any(s.kind == "download" for s in o.src):
+        what = m.group("what").rstrip(".,;:")
+        o = flow.file(what) if not (k < len(taken) and taken[k][0] <= m.start()) and ("/" in what or "." in what) else None
+        if o and any(s.kind == "download" and s.at < m.start() for s in o.src):
             flow.hit(SAVED, o.src, m.start("what"), "file run", "medium" if m.group("not") else "")
 
 
@@ -2254,6 +2262,7 @@ _LINE_END = re.compile(r"(?:[^\n\\]|\\(?!\r?\n))*(?:\\\r?\n(?:[^\n\\]|\\(?!\r?\n
 
 _NOTEBOOK_SHELL = re.compile(r"(?m)^[ \t]*(?:[!%]sx[ \t]|!)[ \t]*(?P<line>[^\n]+)|^%%(?:bash|sh|script[ \t]+\w*sh)\b[^\n]*\n(?P<cell>(?:(?!%%)[^\n]*\n?){1,400})")
 _VALUE = re.compile(r"[ \t>]*(?:[-*+][ \t]+)*(?:[\w.\"'/-]+[ \t]*[:=][ \t]*)?")
+_INDENT = re.compile(r"[ \t>]*(?:[-*+][ \t]+)*")
 _PS_WORD = re.compile(r"(?:iwr|irm|invoke-|start-bits)", re.I)
 _NEXT_LINE = re.compile(r"\r?\n[ \t]*(?:\||&&)[^\n]{0,2000}")
 
@@ -2298,7 +2307,9 @@ def _loose(flow: Flow, text: str, taken: List[Tuple[int, int]], doc: bool = Fals
         b = text.find("\n", m.end())
         if doc and _TABLE_LINE.match(text, a):
             continue
-        a = _VALUE.match(text, a).end()
+        start, a = a, _VALUE.match(text, a).end()
+        if text[a - 1:a] == "=" and text[a:a + 1] in ("$", "`"):        # X=$(curl ...) keeps the output, $(curl ...) runs it
+            a = _INDENT.match(text, start).end()
         if doc and not _ONE_COMMAND.match(text, a):
             continue
         code = text[a:b if b >= 0 else len(text)][:4000]
