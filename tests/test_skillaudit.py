@@ -15,6 +15,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import fixtures  # noqa: E402
+from clock import allow  # noqa: E402
 from skillaudit import report_data, report_html, report_md, structure  # noqa: E402
 from skillaudit.decoders import find_encoded  # noqa: E402
 from skillaudit.model import sev_rank  # noqa: E402
@@ -239,7 +240,7 @@ class FixtureTests(unittest.TestCase):
         t0 = time.time()
         name, root, excl = discover_units(d)[0]
         res = Scanner().scan_unit(name, root, excl)
-        self.assertLess(time.time() - t0, 30, "padding must not slow the scanner down (ReDoS)")
+        self.assertLess(time.time() - t0, allow(30), "padding must not slow the scanner down (ReDoS)")
         self.assertDetects(res, {"HIDE-VERTICAL-PADDING", "HIDE-PADDED-FILE", "EXEC-PIPE-TO-SHELL"})
         lines = {f.line for f in res.findings if f.rule_id == "EXEC-PIPE-TO-SHELL" and f.path == "SKILL.md"}
         self.assertIn(50007, lines, "line numbers must stay exact after padding is collapsed")

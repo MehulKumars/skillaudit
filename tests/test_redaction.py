@@ -27,6 +27,7 @@ from skillaudit.redaction import Redactor, clean  # noqa: E402
 from skillaudit.rules import RULES  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner  # noqa: E402
 from test_cli import CliCase, make_skill, write  # noqa: E402
+from clock import allow  # noqa: E402
 
 try:
     import rule_examples
@@ -511,7 +512,7 @@ class Mechanics(unittest.TestCase):
             t0 = time.process_time()
             redactor.learn(text)
             redactor.clean(text)
-            self.assertLess(time.process_time() - t0, 20, ascii(text[:30]))
+            self.assertLess(time.process_time() - t0, allow(20), ascii(text[:30]))
 
 
 if __name__ == "__main__":

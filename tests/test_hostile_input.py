@@ -34,6 +34,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import fixtures  # noqa: E402
+from clock import allow  # noqa: E402
 from skillaudit import formats, pdf, report_data, report_html, report_md, scanner as scanner_module, structure, walker  # noqa: E402
 from skillaudit.model import sev_rank  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner, discover_units  # noqa: E402
@@ -143,7 +144,7 @@ class AnalyzerFailures(HostileCase):
             start = time.process_time()
             with self.assertRaises(ValueError):
                 load_json(text)
-            self.assertLess(time.process_time() - start, 5)
+            self.assertLess(time.process_time() - start, allow(5))
 
     def test_names_built_to_cost_time(self):
         """The reader that follows decoded text through functions has a budget, and says when it ends."""
@@ -152,11 +153,12 @@ class AnalyzerFailures(HostileCase):
         for name, text in (("a.js", "function a(){" * (n // 13)), ("a.js", "a=(" * (n // 3)), ("a.js", "const a=b=>{" * (n // 12)), ("a.py", "a = (" * (n // 5)),
                            ("a.py", "".join(" " * (i % 80) + "def a%d():\n" % i for i in range(n // 40))), ("a.py", "return " * (n // 7)),
                            ("a.py", "def a():\n" + "    x = a(x)\n" * (n // 13)), ("a.js", "}" * n), ("a.py", "x=" * (n // 2)), ("a.js", "{" * n),
-                           ("a.py", "exec(a" * (n // 6)), ("a.py", "def a(\n" * (n // 7)), ("a.js", "eval(a," * (n // 7))):
+                           ("a.py", "exec(a" * (n // 6)), ("a.py", "def a(\n" * (n // 7)), ("a.js", "eval(a," * (n // 7)),
+                           ("a.py", "x=1\n" * (n // 8) + "exec(x)\n" * (n // 16))):
             start = time.process_time()
             res = self.scan_file(name, text + ends)
             self.assertEqual(res.error, "", text[:20])
-            self.assertLess(time.process_time() - start, 20, text[:20])
+            self.assertLess(time.process_time() - start, allow(20), text[:20])
 
     def test_a_program_that_would_crash_pythons_own_parser(self):
         for program in ("~" * 300_000 + "1", "a" + ".b" * 300_000, "~" * 2000 + "1", "f" + "()" * 1000):
@@ -1039,7 +1041,7 @@ class Exhaustion(HostileCase):
     def timed(self, fn, seconds=15):
         t0 = time.process_time()
         out = fn()
-        self.assertLess(time.process_time() - t0, seconds)
+        self.assertLess(time.process_time() - t0, allow(seconds))
         return out
 
     def test_a_hostile_skill_md_takes_linear_time(self):
@@ -1421,7 +1423,7 @@ class Fuzz(HostileCase):
         started = time.process_time()
         for i in range(150):
             with self.subTest(i):
-                self.assertLess(fuzzer.round(i), 15, "one small file kept the scanner busy")
+                self.assertLess(fuzzer.round(i), allow(15), "one small file kept the scanner busy")
             if time.process_time() - started > 20:
                 break  # a slow machine: the rounds so far are the same as everywhere
 

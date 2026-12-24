@@ -14,6 +14,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import fixtures  # noqa: E402
+from clock import allow  # noqa: E402
 from skillaudit.correlate import score_and_verdict  # noqa: E402
 from skillaudit.model import CONFIDENCES, SEVERITIES, Finding, sev_rank  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner  # noqa: E402
@@ -253,7 +254,7 @@ class CoverageTests(SkillCase):
         for text in (words, folders):
             start = time.process_time()
             self.scan(a__sh=text)
-            self.assertLess(time.process_time() - start, 40)
+            self.assertLess(time.process_time() - start, allow(40))
         self.assertIn("COVERAGE-PARTIAL", {f.rule_id for f in self.scan(a__sh=words).findings})
 
     def test_a_limit_is_reported_without_the_name_of_a_download_tool(self):
@@ -326,7 +327,7 @@ class RepetitionTests(unittest.TestCase):
                             ("shell", "curl u > a; bash a\n"), ("shell", "cat <<A\nx\n"), ("yaml", "a: |\n  curl u\n")):
             start = time.process_time()
             engine.scan(TextUnit("a", piece * (200_000 // len(piece)), kind))
-            self.assertLess(time.process_time() - start, 15, "200 KB of %r" % piece)
+            self.assertLess(time.process_time() - start, allow(15), "200 KB of %r" % piece)
 
     def test_a_long_word_behind_a_request(self):
         """What is searched only next to a request with a key in it: 40 KB of one letter took a minute."""
@@ -343,7 +344,7 @@ class RepetitionTests(unittest.TestCase):
             for piece in ("Q", "Q ", "a=", "  a = 1\n", "a.b.", "{", "headers={", "cfg "):
                 begin = time.process_time()
                 engine.scan(TextUnit("a", start + piece * (40_000 // len(piece)), kind))
-                self.assertLess(time.process_time() - begin, 20, "40 KB of %r after %r" % (piece, start[:40]))
+                self.assertLess(time.process_time() - begin, allow(20), "40 KB of %r after %r" % (piece, start[:40]))
 
 
 class ChainTests(SkillCase):
