@@ -555,7 +555,7 @@ POWERSHELL_LINE = re.compile(
     r"(?m)^[ \t>]*(?:PS[^\n>]{0,60}>[ \t]*)?(?:"
     r"\$[\w:]+(?:\.\w+|\[[^\]\n]{0,40}\])*[ \t]+(?:[-+*/]|\?\?)?=[ \t]|"            # $x = ... (bash allows no $ and no blanks there)
     r"\[[\w.\[\]]{2,60}\][ \t]*(?:\$|::)|"                                            # [string]$x, [Convert]::To...
-    r"(?:\$[\w.\[\]]+|[)}\]]|[^\n|#]{0,200})[ \t]*\|[ \t]*(?:%|\?|" + _VERBS + r"|iex|select|where|sort|ft|fl)(?=[ \t{(]|$)|"
+    r"(?:\$[\w.\[\]]+|[)}\]]|[^\n|#]{0,200})[ \t]*\|[ \t]*(?:%|\?|" + _VERBS + r"|iex|ft|fl)(?=[ \t{(]|$)|"
     r"(?:&[ \t]*)?\(?" + _VERBS + r"\b(?![.\\/-])|(?:iwr|irm|iex)[ \t(]|"
     r"(?:\}?[ \t]*(?:else)?if|while|foreach|switch)[ \t]*\([ \t]*(?:-not\b|!)?[ \t]*\$[^\n]*\)[ \t]*(?:\{|$)|"
     r"param[ \t]*\(|function[ \t]+" + _VERBS + r"|(?:try|catch|finally|do)[ \t]*\{|&[ \t]*[\"'$(.])|"
@@ -569,14 +569,6 @@ def is_powershell(code: str) -> bool:
     found = sum(1 for _ in POWERSHELL_LINE.finditer(code))
     return found > 0 and found >= sum(1 for _ in _POSIX_LINE.finditer(code))
 
-
-def without_powershell(code: str) -> str:
-    """The lines of a mixed block that are not PowerShell, everything else blank: they are read as sh as well, so that a
-    line of PowerShell cannot hide a line of bash."""
-    return re.sub(r"[^\n]+", lambda m: " " * len(m.group(0)) if POWERSHELL_LINE.match(m.group(0)) or _INNER_LINE.match(m.group(0)) else m.group(0), code)
-
-
-_INNER_LINE = re.compile(r"[ \t]*(?:[$)}{(]|-[A-Za-z]+[ \t:]|@|else\b|return\b|break\b)")
 
 # --------------------------------------------------------------------------
 # Following the data

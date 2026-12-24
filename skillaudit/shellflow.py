@@ -1893,7 +1893,7 @@ def _document(flow: Flow, text: str, kind: str) -> None:
                     _read(flow, m.group(0), at + m.start(), mode)
     if _DL_WORD.search(text) or flow.downloads:
         _loose(flow, text, sorted([t for t in taken if t not in other] + [(p[0], p[0] + len(p[1])) for p in pieces if len(p[1]) < len(text)]), True)
-        _paragraphs(flow, text, taken)
+        _paragraphs(flow, text, [t for t in taken if t not in other])
 
 
 def _paragraphs(flow: Flow, text: str, taken: List[Tuple[int, int]]) -> None:
@@ -1952,16 +1952,13 @@ _NEXT_LINE = re.compile(r"\r?\n[ \t]*(?:\||&&)[^\n]{0,2000}")
 
 
 def _read(flow: Flow, code: str, at: int, mode: str = "sh", fixed: bool = False) -> None:
-    """Read a piece whose language is only guessed. In a mixed one the lines that are not PowerShell are read as sh, too:
-    a line of the one language must not hide a line of the other."""
+    """Read a piece of a document. What language it is in is a guess, and the label on a code block is written by the
+    author of the skill, so anything that may be PowerShell is read as sh as well. The two readings have variables of
+    their own, or `$response` alone would run what PowerShell has put into it."""
     from . import psflow
-    if mode != "sh" or not psflow.is_powershell(code):
-        flow.read(code, at, mode, fixed)
-        return
-    flow.read(code, at, "ps", fixed)
-    rest = psflow.without_powershell(code)
-    if rest.strip():
-        flow.read(rest, at, "sh", fixed)
+    if mode == "ps" or mode == "sh" and psflow.is_powershell(code):
+        flow.read(code, at, "ps", fixed)
+    flow.read(code, at, "sh" if mode == "ps" else mode, fixed)
 
 
 def _loose(flow: Flow, text: str, taken: List[Tuple[int, int]], doc: bool = False) -> None:
