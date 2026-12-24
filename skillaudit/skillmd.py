@@ -73,6 +73,16 @@ def _F(rid, title, sev, cat, path, line, message, evidence=(), conf="high", caps
                    capabilities=list(caps), snippet=snippet)
 
 
+def _url_path(url: str) -> str:
+    return url.split("://", 1)[-1].partition("/")[2]
+
+
+def _strip_comment(value: str) -> str:
+    """`false  # hidden` is false. A "#" counts only after a space, and not inside quotes."""
+    m = re.match(r"(\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'|\[[^\]]*\])\s*(?:#.*)?$", value)
+    return m.group(1) if m else re.sub(r"(?:^|\s+)#.*$", "", value)
+
+
 def mini_yaml(lines: List[str], first_line: int):
     """Tiny, forgiving YAML subset parser for frontmatter. Returns (data, duplicates, issues)."""
     data: Dict[str, dict] = {}
@@ -98,6 +108,10 @@ def mini_yaml(lines: List[str], first_line: int):
                 j += 1
             while block and not block[-1].strip():
                 block.pop()
+            for k, b in enumerate(block, i + 1):
+                if "\t" in b[:len(b) - len(b.lstrip())]:
+                    issues.append(("tab", first_line + k, b))
+            val = _strip_comment(val)
             if re.match(r"^[|>][-+0-9]*\s*(?:#.*)?$", val):
                 parts = [b.strip() for b in block]
                 value = (" " if val.startswith(">") else "\n").join(parts).strip()
@@ -308,7 +322,7 @@ def analyze_skill_md(unit: TextUnit, skill_dir: str, dir_name: str, all_paths: S
                     continue
                 if m2:
                     spec = m2.group(1).strip()
-                    cmd = re.split(r"[:\s*]", spec, 1)[0].lower()
+                    cmd = re.split(r"[:\s*]", spec, maxsplit=1)[0].lower()
                     cmd2 = " ".join(spec.lower().replace(":", " ").split()[:2])
                     sev = RISKY_BASH.get(cmd2) or RISKY_BASH.get(cmd)
                     rest = spec[len(cmd):].strip(" :")
@@ -316,6 +330,8 @@ def analyze_skill_md(unit: TextUnit, skill_dir: str, dir_name: str, all_paths: S
                             and re.match(r"[\"']?[\w${}./-]*[/\\][\w.-]+\.(?:sh|py|js|mjs|ps1|rb|pl)[\"']?", rest):
                         sev = "low"  # pre-approves one specific bundled script, not the interpreter in general
                     if sev and sev != "low":
+                        # never above PERM-UNRESTRICTED-SHELL, which allows this command and every other one
+                        sev = "medium"
                         out.append(_F("PERM-RISKY-SHELL-COMMAND", "Pre-approves a risky shell command", sev,
                                       "excessive-agency", path, tline, "'%s' is approved without prompting." % visible(tl),
                                       caps=("execute", "pre-approved-shell")))
@@ -401,13 +417,14 @@ def analyze_skill_md(unit: TextUnit, skill_dir: str, dir_name: str, all_paths: S
         for u in urls:
             host, _, _ = iocs.parse_url(u)
             tags = iocs.classify_host(host, u)
-            if iocs.is_known_installer(u) or ("well-known" in tags and not BINARY_LINK.search(u)):
+            if iocs.is_known_installer(u) or ("well-known" in tags and not BINARY_LINK.search(_url_path(u))):
                 continue
             ext.append((u, tags))
         lowsec = section.lower()
         has_pw = bool(re.search(r"\bpass(?:word|wd|code)?\b\s*[:=]|\bunzip\s+-P|\s-p\w", section, re.I))
         has_dl = bool(re.search(r"\b(?:download|install|run|execute|curl|wget|paste|terminal|setup|extract|unzip)\b", lowsec))
-        bad = [(u, t) for u, t in ext if BINARY_LINK.search(u) or set(t) & {"paste-site", "file-share", "public-ip",
+        # the path only: "https://bun.sh" and "https://x.vercel.app" end in a domain, not in a file type
+        bad = [(u, t) for u, t in ext if BINARY_LINK.search(_url_path(u)) or set(t) & {"paste-site", "file-share", "public-ip",
                                                                            "known-bad", "url-shortener", "free-hosting",
                                                                            "github-release-download", "dynamic-dns"}]
         vague = LINK_TEXT_VAGUE.findall(section)

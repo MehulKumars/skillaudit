@@ -177,8 +177,8 @@ def scan_unicode(unit: TextUnit) -> Tuple[List[Finding], List[TextUnit]]:
             if cls == "tag":
                 if prev and ord(prev) == BLACK_FLAG and len(run) <= 8 and ord(run[-1]) == CANCEL_TAG:
                     continue  # subdivision flag emoji (England / Scotland / Wales)
-            if cls == "variation-selector" and len(run) == 1:
-                cp = ord(run)
+            if cls == "variation-selector" and len(run) <= 3 and len(set(run)) == 1:  # a doubled one carries nothing
+                cp = ord(run[0])
                 pcp = ord(prev) if prev else 0
                 if cp in (0xFE0E, VS16) and (is_emoji_like(pcp) or prev in "0123456789#*" or pcp > 0x2000):
                     continue
@@ -407,7 +407,7 @@ def _scan_homoglyphs(unit: TextUnit, findings: List[Finding]) -> None:
     latin = sum(1 for c in text[:50000] if "a" <= c.lower() <= "z")
     letters = sum(1 for c in text[:50000] if c.isalpha()) or 1
     latin_doc = latin / letters > 0.8
-    mixed, whole, styled = [], [], []
+    mixed, odd, whole, styled = [], [], [], []
     for m in WORD_RE.finditer(text):
         w = m.group(0)
         if w.isascii():
@@ -419,10 +419,13 @@ def _scan_homoglyphs(unit: TextUnit, findings: List[Finding]) -> None:
             continue
         if "LATIN" in scripts and scripts & {"CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC"}:
             if any(c in CONFUSABLE for c in w):  # only look-alike letters; real Greek math symbols are fine
-                mixed.append((m.start(), w))
+                if len(w) == 2 and text[m.start() - 1:m.start()] == "-" == text[m.end():m.end() + 1]:
+                    continue  # the seam of a character class: [A-Za-zА-Яа-я]
+                # It deceives if it reads as a Latin word. "нe_пo" (a slip in a Macedonian calendar) does not.
+                (mixed if _skeleton(w).isascii() and len(w) <= 64 else odd).append((m.start(), w))
         elif latin_doc and len(w) >= 3 and all(c in CONFUSABLE for c in w):
             whole.append((m.start(), w))
-        if len(mixed) + len(whole) + len(styled) > 60:
+        if len(mixed) > 60 or len(whole) + len(styled) + len(odd) > 5000:
             break
     code_like = unit.kind not in ("markdown", "text")
     if mixed:
@@ -432,6 +435,11 @@ def _scan_homoglyphs(unit: TextUnit, findings: List[Finding]) -> None:
         findings.append(_mk(unit, "UNI-HOMOGLYPH-MIXED-SCRIPT", "Words mixing Latin with look-alike scripts",
                             sev, "unicode", mixed[0][0], "%d token(s) mix Latin letters with Cyrillic/Greek look-alikes"
                             " - used to dodge keyword filters or spoof names/domains." % len(mixed), ev,
+                            caps=("obfuscation",)))
+    elif odd:
+        findings.append(_mk(unit, "UNI-HOMOGLYPH-MIXED-SCRIPT", "Words mixing Latin with look-alike scripts", "low", "unicode",
+                            odd[0][0], "%d token(s) mix alphabets, but none of them reads as a Latin word." % len(odd),
+                            ["line %d: %s" % (unit.report_line(unit.line_col(o)[0]), visible(w[:80])) for o, w in odd[:8]],
                             caps=("obfuscation",)))
     if whole:
         ev = ["line %d: %s -> looks like '%s'" % (unit.report_line(unit.line_col(o)[0]), visible(w), _skeleton(w))

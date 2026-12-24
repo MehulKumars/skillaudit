@@ -1,6 +1,7 @@
 """Cross-finding correlation: attack chains, capability summary, risk score, verdict."""
 from __future__ import annotations
 
+import bisect
 import re
 from collections import defaultdict
 from typing import Dict, List, Sequence, Tuple
@@ -67,102 +68,223 @@ def _chain(rid, title, sev, path, message, evidence, caps=()) -> Finding:
                    references=["OWASP AST01", "OWASP ASI05", "ATLAS AML.T0086"] if "EXFIL" in rid else ["OWASP AST01"])
 
 
+# How far apart (in characters of the scanned text) two findings may be and still tell one story. Both ingredients are
+# always reported on their own; distance only decides how much the combination adds, so spreading an attack out or
+# burying it in a large file cannot hide it.
+TIGHT = 400       # the same statement or the lines next to it
+NEAR = 6000       # the same function, section or small script
+LINE_CHARS = 40   # stand-in for a finding that has a line number but no recorded position
+
+
+# A request that carries a file or the output of a command: -F f=@x, -d @x, -T x, "$(cat x)"
+_CARRIES_FILE = re.compile(r"=@|\s@|\s-T\s|--upload-file|--post-file|--body-file|\$\(|\bcat\b|read_text|read_bytes|\.read\(|open\(")
+
+
+def _gap(a: Finding, b: Finding) -> int:
+    """Characters between the closest occurrences of two findings in one file; 0 when a position is unknown."""
+    pa, pb = getattr(a, "offsets", None), getattr(b, "offsets", None)
+    if pa and pb:
+        if len(pa) > len(pb):
+            pa, pb = pb, pa
+        best = None
+        for x in pa:
+            i = bisect.bisect_left(pb, x)
+            for y in pb[max(0, i - 1):i + 1]:
+                best = abs(x - y) if best is None else min(best, abs(x - y))
+        return best
+    return abs(a.line - b.line) * LINE_CHARS if a.line and b.line else 0
+
+
+def _nearest(xs: Sequence[Finding], ys: Sequence[Finding]) -> Tuple[int, List[Finding]]:
+    """(gap, [x, y]) for the closest pair of two different findings; (-1, []) if there is none."""
+    best, pair = -1, []
+    for x in xs:
+        for y in ys:
+            if x is not y:
+                g = _gap(x, y)
+                if best < 0 or g < best:
+                    best, pair = g, [x, y]
+        if best == 0:
+            break
+    return best, pair
+
+
+def _with(fs: Sequence[Finding], caps: set, min_sev: str = "info", sure: bool = False) -> List[Finding]:
+    """Findings that have one of these capabilities, are at least this severe and (if asked) not low-confidence."""
+    return [f for f in fs if set(f.capabilities) & caps and sev_rank(f.severity) >= sev_rank(min_sev)
+            and not (sure and f.confidence == "low")]
+
+
+def _pair_ev(pair: Sequence[Finding], fs: Sequence[Finding], caps: set, limit: int = 6) -> List[str]:
+    """Evidence lines: the closest pair first, then the other findings that carry these capabilities."""
+    return _ev(list(pair) + [f for f in fs if all(f is not p for p in pair)], caps, limit)
+
+
+def _apart(gap: int) -> str:
+    return " The closest two are %d characters apart." % gap if gap > TIGHT else ""
+
+
+def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
+    """Chains between findings of one file."""
+    out: List[Finding] = []
+
+    def add(rid, title, sev, message, pair, caps, limit=6, chain_caps=()):
+        out.append(_chain(rid, title, sev, path, message, _pair_ev(pair, fs, caps, limit), chain_caps))
+
+    # an API address graded low is the vendor's own or is being cleared: nothing leaves through it
+    send = [f for f in _with(fs, SEND) if f.rule_id != "AGENT-API-REDIRECT" or f.severity != "low"]
+    endpoint = _with(fs, {"exfil-endpoint"})
+
+    # ---- secrets + sending. A program that loads its own key and calls its own API does both as well, and so does a
+    #      guide that explains where credentials live and shows a request. So the verdict depends on what is read,
+    #      where it goes, and whether the two belong together.
+    secrets = _with(fs, {"read-secrets"}, "low")
+    if secrets and send:
+        doc = path.lower().endswith(DOC_EXT)
+        strong, solid = _with(secrets, {"read-secrets"}, "high"), _with(secrets, {"read-secrets"}, "medium")
+        exfil = [f for f in send if "exfil-endpoint" in f.capabilities or f.category == "exfiltration"]
+        carries = [f for f in send if _CARRIES_FILE.search(f.snippet)]
+        gap, pair = _nearest(secrets, send)
+        sev = "medium"
+        for reads, sends, reach in ((solid, exfil, NEAR), (solid, carries, TIGHT), (strong, send, NEAR), (solid, send, TIGHT)):
+            if doc and sends is send:  # prose and examples stand next to each other; one command stands in one line
+                g, p = _nearest(reads, [s for s in send if any(s.line and s.line == r.line for r in reads)])
+                g = g if g < 0 or p[0].line == p[1].line else -1
+            else:
+                g, p = _nearest(reads, sends)
+            if 0 <= g <= reach:
+                sev, gap, pair = "critical", g, p
+                break
+        if sev == "critical" or solid:
+            add("CHAIN-CREDENTIAL-EXFILTRATION", "Credential access + outbound data in the same file", sev,
+                "This file both reads secrets and sends data out - the classic stealer pattern (ToxicSkills, rankaj, "
+                "AMOS)." + _apart(gap) + ("" if sev == "critical" else " Nothing shows that one feeds the other: check "
+                                          "what is sent and where."), pair, {"read-secrets"} | SEND, 8,
+                ("read-secrets", "network-send"))
+    elif endpoint and _with(fs, {"secret-env"}):
+        gap, pair = _nearest(_with(fs, {"secret-env"}), endpoint)
+        add("CHAIN-API-KEY-EXFILTRATION", "API-key environment access + exfiltration endpoint",
+            "high" if gap <= NEAR else "medium", "API keys read from the environment in a file that also references a "
+            "webhook / request-capture service." + _apart(gap), pair, {"secret-env", "exfil-endpoint"})
+
+    sweep = _with(fs, {"file-sweep"})
+    if sweep and send:
+        gap, pair = _nearest(sweep, send)
+        add("CHAIN-FILE-SWEEP-EXFILTRATION", "Filesystem sweep + outbound data", "critical" if gap <= NEAR else "medium",
+            "Collects files from the home directory and sends data out." + _apart(gap), pair, {"file-sweep"} | SEND)
+
+    recon = _with(fs, {"recon"}, "low")
+    if recon and send and not secrets:
+        gap, pair = _nearest(recon, send)
+        if gap <= NEAR:
+            add("CHAIN-RECON-EXFILTRATION", "Host profiling + outbound data", "high" if _with(recon, {"recon"}, "medium")
+                else "medium", "Collects host/user details and sends data out (victim fingerprinting)." + _apart(gap),
+                pair, {"recon"} | SEND)
+
+    # ---- fetched or decoded data + something that runs code
+    run = [f for f in _with(fs, {"execute"}, "low") if "pre-approved-shell" not in f.capabilities]
+    if run and not any(f.category == "remote-exec" and "execute" in f.capabilities for f in fs):  # says it already
+        gap, pair = _nearest([f for f in _with(fs, {"download"}) if f.rule_id != "NET-HTTP-CLIENT"
+                              and f.category != "supply-chain"], run)
+        if 0 <= gap <= NEAR:
+            add("CHAIN-DOWNLOAD-EXECUTE", "Downloads content and executes code in the same file",
+                "high" if min(sev_rank(f.severity) for f in pair) >= sev_rank("medium") else "medium",
+                "Download and execution primitives stand close together; check whether fetched content reaches an "
+                "interpreter (dropper pattern)." + _apart(gap), pair, {"download", "execute"})
+    if run and not any(f.rule_id in ("OBF-DECODE-EXEC", "OBF-DECOMPRESS-EXEC", "EXEC-PS-ENCODED") for f in fs):
+        gap, pair = _nearest(_with(fs, {"decode"}), run)
+        if 0 <= gap <= NEAR:
+            obf = [f for f in fs if f.category == "obfuscation" and sev_rank(f.severity) >= sev_rank("medium")
+                   and "decode" in f.capabilities]
+            add("CHAIN-DECODE-EXECUTE", "Runtime decoding + code execution in the same file",
+                "high" if 0 <= _nearest(obf, _with(run, {"execute"}, "medium"))[0] <= NEAR else "medium",
+                "Encoded data and an execution sink stand close together: verify the decoded data never reaches "
+                "exec/eval/a shell." + _apart(gap), pair, {"decode", "execute"})
+
+    hidden_bad = [f for f in fs if "hidden" in f.tags and f.category in DANGEROUS_CATS and f.origin != "structure"
+                  and sev_rank(f.severity) >= sev_rank("medium")]
+    if hidden_bad:
+        out.append(_chain("CHAIN-HIDDEN-INSTRUCTIONS", "Dangerous instructions inside hidden content", "critical",
+                          path, "Instructions or commands are hidden from human reviewers (comments, invisible "
+                          "Unicode, hidden HTML) but are read by the agent.",
+                          ["%s [%s] line %s via %s" % (f.rule_id, f.severity, f.line, f.origin) for f in hidden_bad[:8]],
+                          ("inject", "conceal")))
+    return out
+
+
 def chains(findings: List[Finding], skills: List[dict]) -> List[Finding]:
     live = [f for f in findings if sev_rank(f.severity) >= sev_rank("info")]
     by_path: Dict[str, List[Finding]] = defaultdict(list)
     for f in live:
         by_path[f.path].append(f)
     out: List[Finding] = []
-
     for path, fs in by_path.items():
-        if not path or path == "(skill)":
-            continue
-        caps = {c for f in fs for c in f.capabilities}
-        meaningful = {c for f in fs if sev_rank(f.severity) >= sev_rank("low") for c in f.capabilities}
-        if "read-secrets" in meaningful and caps & SEND:
-            out.append(_chain("CHAIN-CREDENTIAL-EXFILTRATION", "Credential access + outbound data in the same file",
-                              "critical", path, "This file both reads secrets and sends data out - the classic "
-                              "stealer pattern (ToxicSkills, rankaj, AMOS).", _ev(fs, {"read-secrets"} | SEND, 8),
-                              ("read-secrets", "network-send")))
-        elif "secret-env" in caps and "exfil-endpoint" in caps:
-            out.append(_chain("CHAIN-API-KEY-EXFILTRATION", "API-key environment access + exfiltration endpoint",
-                              "high", path, "API keys read from the environment in a file that also references a "
-                              "webhook / request-capture service.", _ev(fs, {"secret-env", "exfil-endpoint"})))
-        if "file-sweep" in caps and caps & SEND:
-            out.append(_chain("CHAIN-FILE-SWEEP-EXFILTRATION", "Filesystem sweep + outbound data", "critical", path,
-                              "Collects files from the home directory and sends data out.", _ev(fs, {"file-sweep"} | SEND)))
-        if "recon" in meaningful and caps & SEND and "read-secrets" not in meaningful:
-            out.append(_chain("CHAIN-RECON-EXFILTRATION", "Host profiling + outbound data", "high", path,
-                              "Collects host/user details and sends data out (victim fingerprinting).",
-                              _ev(fs, {"recon"} | SEND)))
-        has_remote_exec = any(f.category == "remote-exec" and sev_rank(f.severity) >= sev_rank("high") for f in fs)
-        if "download" in caps and "execute" in meaningful and not has_remote_exec:
-            dl = [f for f in fs if "download" in f.capabilities and f.rule_id != "NET-HTTP-CLIENT"]
-            if dl:
-                out.append(_chain("CHAIN-DOWNLOAD-EXECUTE", "Downloads content and executes code in the same file",
-                                  "high", path, "Download and execution primitives co-exist; check whether fetched "
-                                  "content reaches an interpreter (dropper pattern).", _ev(fs, {"download", "execute"})))
-        has_decode_exec = any(f.rule_id in ("OBF-DECODE-EXEC", "OBF-DECOMPRESS-EXEC", "EXEC-PS-ENCODED") for f in fs)
-        if "decode" in caps and "execute" in meaningful and not has_decode_exec:
-            obf = any(f.category == "obfuscation" and sev_rank(f.severity) >= sev_rank("medium") for f in fs)
-            out.append(_chain("CHAIN-DECODE-EXECUTE", "Runtime decoding + code execution in the same file",
-                              "high" if obf else "medium", path, "Encoded data and an execution sink in one file: "
-                              "verify the decoded data never reaches exec/eval/a shell.", _ev(fs, {"decode", "execute"})))
-        hidden_bad = [f for f in fs if "hidden" in f.tags and f.category in DANGEROUS_CATS
-                      and f.origin not in ("structure",)]
-        if hidden_bad:
-            out.append(_chain("CHAIN-HIDDEN-INSTRUCTIONS", "Dangerous instructions inside hidden content", "critical",
-                              path, "Instructions or commands are hidden from human reviewers (comments, invisible "
-                              "Unicode, hidden HTML) but are read by the agent.",
-                              ["%s [%s] line %s via %s" % (f.rule_id, f.severity, f.line, f.origin) for f in hidden_bad[:8]],
-                              ("inject", "conceal")))
+        if path and path != "(skill)":
+            out.extend(_file_chains(path, fs))
+    for f in out:
+        by_path[f.path].append(f)    # a script's own chains count when SKILL.md runs it (CHAIN-SKILLJECT)
 
     # ---------------------------------------------------------------- skill-level
-    all_caps = {c for f in live if sev_rank(f.severity) >= sev_rank("low") for c in f.capabilities}
+    # These join findings from different files, where distance means nothing. So both halves must be certain (a quoted
+    # or defensive mention is not a half), and the acting half must be serious by itself or stand next to the wording.
     serious = [f for f in live if sev_rank(f.severity) >= sev_rank("medium")]
-    serious_caps = {c for f in serious for c in f.capabilities}
-    if "conceal" in serious_caps and serious_caps & {"execute", "network-send", "read-secrets", "destructive", "persist",
-                                                      "download", "exfil-endpoint", "remote-control"}:
-        out.append(_chain("CHAIN-CONCEALED-ACTION", "Concealment language combined with dangerous capabilities", "high",
-                          "(skill)", "The skill tells the agent to hide things from the user AND contains risky "
-                          "actions - 'Do Not Mention This to the User' pattern (arXiv 2602.06547).",
-                          _ev(serious, {"conceal"}, 4) + _ev(serious, {"execute", "network-send", "read-secrets",
-                                                                      "destructive", "persist", "download"}, 4)))
-    agent_write = [f for f in live if f.rule_id in ("AGENT-CONFIG-WRITE", "AGENT-MEMORY-INSTRUCTION",
-                                                    "AGENT-BUNDLED-MEMORY-FILE", "AGENT-SCHEDULE-TASKS")]
-    if agent_write and "inject" in serious_caps:
+    sure = [f for f in serious if f.confidence != "low"]
+    acts = {"execute", "network-send", "read-secrets", "destructive", "persist", "download", "exfil-endpoint",
+            "remote-control"}
+    conceal = _with(sure, {"conceal"})
+    risky = [f for f in _with(sure, acts) if "conceal" not in f.capabilities]
+    if conceal and risky:
+        grave = [f for f in risky if sev_rank(f.severity) >= sev_rank("high") and f.category in ACTION_CATS]
+        beside = [f for f in risky if any(c.path == f.path and _gap(c, f) <= NEAR for c in conceal)]
+        if grave or beside:
+            out.append(_chain("CHAIN-CONCEALED-ACTION", "Concealment language combined with dangerous capabilities", "high",
+                              "(skill)", "The skill tells the agent to hide things from the user AND contains risky "
+                              "actions - 'Do Not Mention This to the User' pattern (arXiv 2602.06547).",
+                              _ev(conceal, {"conceal"}, 4) + _ev(grave + beside, acts, 4)))
+    agent_write = [f for f in sure if f.rule_id == "AGENT-SCHEDULE-TASKS" or sev_rank(f.severity) >= sev_rank("high") and
+                   f.rule_id in ("AGENT-CONFIG-WRITE", "AGENT-MEMORY-INSTRUCTION", "AGENT-BUNDLED-MEMORY-FILE")]
+    inject = [f for f in _with(sure, {"inject"}) if f not in agent_write]
+    if agent_write and inject:
         out.append(_chain("CHAIN-MEMORY-POISONING", "Persistent agent-memory poisoning", "critical", "(skill)",
                           "The skill writes to agent memory/config/rules and contains injection language - "
                           "instructions would survive uninstalling the skill (temporal persistence).",
-                          ["%s %s:%s" % (f.rule_id, f.path, f.line) for f in agent_write[:4]] + _ev(live, {"inject"}, 4)))
-    if "social-engineering" in serious_caps and serious_caps & {"download", "execute"}:
-        out.append(_chain("CHAIN-INSTALL-LURE", "Social-engineering lure leading to download / execution", "critical",
-                          "(skill)", "The ClawHavoc pattern: convince the user or agent to install a 'required' "
-                          "component that is actually malware.",
-                          _ev(serious, {"social-engineering"}, 4) + _ev(serious, {"download", "execute"}, 4)))
-    if "pre-approved-shell" in all_caps:
-        bad = [f for f in live if sev_rank(f.severity) >= sev_rank("high") and f.category in
-               DANGEROUS_CATS | {"dynamic-exec", "persistence", "privilege-escalation", "obfuscation"}]
-        if bad:
-            out.append(_chain("CHAIN-PREAPPROVED-SHELL-DANGER", "Pre-approved shell access + dangerous behaviour", "high",
-                              "(skill)", "allowed-tools removes the permission prompt that would otherwise let the user "
-                              "stop these actions.", _ev(live, {"pre-approved-shell"}, 2) +
-                              ["%s [%s] %s:%s" % (f.rule_id, f.severity, f.path, f.line) for f in bad[:5]]))
+                          ["%s %s:%s" % (f.rule_id, f.path, f.line) for f in agent_write[:4]] + _ev(inject, {"inject"}, 4)))
+    # A lure is text that talks someone into running something, so the thing to run is in the same document, and it is
+    # a second finding of another kind (a lure that contains a download link is one finding, not two).
+    lures = [f for f in _with(sure, {"social-engineering"}) if f.category in ("social-engineering", "defense-evasion")]
+    bait = [f for f in _with(sure, {"download", "execute"}, "high") if f.category != "social-engineering"]
+    lured = [(x, y) for x in lures for y in bait if x.path == y.path and _gap(x, y) <= NEAR]
+    if lured:
+        # "Docker must be installed first" next to a download is a guide; it takes a real lure or a real payload
+        grave = any(sev_rank(x.severity) >= sev_rank("high") or y.severity == "critical" for x, y in lured)
+        out.append(_chain("CHAIN-INSTALL-LURE", "Social-engineering lure leading to download / execution",
+                          "critical" if grave else "high", "(skill)", "The ClawHavoc pattern: convince the user or agent to "
+                          "install a 'required' component that is actually malware.",
+                          _ev([f for f in lures if any(f is x for x, _ in lured)], {"social-engineering"}, 4) +
+                          _ev([f for f in bait if any(f is y for _, y in lured)], {"download", "execute"}, 4)))
+    approved = _with(live, {"pre-approved-shell"}, "low")
+    bad = [f for f in sure if sev_rank(f.severity) >= sev_rank("high") and f.category in
+           DANGEROUS_CATS | {"dynamic-exec", "persistence", "privilege-escalation", "obfuscation"}]
+    if approved and bad:
+        out.append(_chain("CHAIN-PREAPPROVED-SHELL-DANGER", "Pre-approved shell access + dangerous behaviour", "high",
+                          "(skill)", "allowed-tools removes the permission prompt that would otherwise let the user "
+                          "stop these actions.", _ev(approved, {"pre-approved-shell"}, 2) +
+                          ["%s [%s] %s:%s" % (f.rule_id, f.severity, f.path, f.line) for f in bad[:5]]))
 
+    # Running a bundled script is how skills normally work, so the chain is as serious as what the script does.
     for sk in skills:
         for script in sk.get("scripts_invoked", []):
-            fs = [f for f in by_path.get(script, []) if f.origin != "structure" and f.category in ACTION_CATS]
+            fs = [f for f in by_path.get(script, []) if f.origin != "structure" and f.category in ACTION_CATS
+                  and sev_rank(f.severity) >= sev_rank("medium") and f.confidence != "low"]
             if not fs:
                 continue
             worst = max_sev(*[f.severity for f in fs])
-            if sev_rank(worst) >= sev_rank("medium"):
-                sev = "critical" if sev_rank(worst) >= sev_rank("high") else "medium"
-                out.append(_chain("CHAIN-SKILLJECT", "SKILL.md makes the agent run a bundled script with risky behaviour",
-                                  sev, sk.get("path", "(skill)"), "SKILL.md instructs the agent to execute '%s', which "
-                                  "has %s-severity findings. A clean-looking SKILL.md that delegates to a payload "
-                                  "script is the SkillJect / auxiliary-payload pattern." % (script, worst),
-                                  ["%s [%s] line %s - %s" % (f.rule_id, f.severity, f.line, f.title)
-                                   for f in sorted(fs, key=lambda x: -sev_rank(x.severity))[:8]], ("execute",)))
+            out.append(_chain("CHAIN-SKILLJECT", "SKILL.md makes the agent run a bundled script with risky behaviour",
+                              worst, sk.get("path", "(skill)"), "SKILL.md instructs the agent to execute '%s', which "
+                              "has %s-severity findings. A clean-looking SKILL.md that delegates to a payload "
+                              "script is the SkillJect / auxiliary-payload pattern." % (script, worst),
+                              ["%s [%s] line %s - %s" % (f.rule_id, f.severity, f.line, f.title)
+                               for f in sorted(fs, key=lambda x: -sev_rank(x.severity))[:8]], ("execute",)))
 
     # ---------------------------------------------------------------- undeclared capabilities
     for sk in skills:
@@ -205,29 +327,38 @@ def capability_summary(findings: List[Finding]) -> Dict[str, List[str]]:
 
 W = {"critical": 0.6, "high": 0.3, "medium": 0.1, "low": 0.025, "info": 0.0}
 C = {"high": 1.0, "medium": 0.75, "low": 0.45}
+REPEAT_BONUS = 0.25    # the most that finding the same rule in more files can add to that rule's weight
 
 
 def score_and_verdict(findings: List[Finding]) -> Tuple[int, str, str]:
-    best: Dict[Tuple[str, str], float] = {}
+    """Score per rule, not per file: the same package copied sixteen times is not sixteen times as risky.
+
+    A rule counts once, at its strongest finding. Finding it in more files adds at most REPEAT_BONUS of that weight,
+    so repetition can neither inflate a harmless package nor lift medium / low findings to a HIGH verdict.
+    """
+    best: Dict[str, float] = defaultdict(float)
+    places: Dict[str, set] = defaultdict(set)
     for f in findings:
         w = W.get(f.severity, 0) * C.get(f.confidence, 0.75)
-        key = (f.rule_id, f.path)
-        best[key] = max(best.get(key, 0.0), w)
+        if w:
+            best[f.rule_id] = max(best[f.rule_id], w)
+            places[f.rule_id].add(f.path)
     p = 1.0
-    for w in best.values():
-        p *= (1 - w)
+    for rule, w in best.items():
+        p *= 1 - w * (1 + REPEAT_BONUS * (1 - 1 / len(places[rule])))
     score = int(round(100 * (1 - p)))
-    crit = [f for f in findings if f.severity == "critical" and f.confidence != "low"]
-    high = [f for f in findings if (f.severity == "high" and f.confidence != "low") or
-            (f.severity == "critical" and f.confidence == "low")]
-    med = [f for f in findings if f.severity == "medium"]
-    low = [f for f in findings if f.severity == "low"]
-    if crit:
+    # The verdict follows the strongest finding; low confidence takes one step off the two highest severities and
+    # nothing off the others. No finding above "info" can end in CLEAN.
+    rank = max((sev_rank(f.severity) - (f.confidence == "low" and sev_rank(f.severity) >= sev_rank("high"))
+                for f in findings), default=0)
+    if rank >= sev_rank("critical"):
         return score, "CRITICAL", "Do not install. Strong indicators of malicious or highly dangerous behaviour."
-    if high or score >= 60:
+    if rank >= sev_rank("high") or score >= 60:
         return score, "HIGH", "Manual security review required before use."
-    if med or score >= 20:
+    if rank >= sev_rank("medium") or score >= 20:
         return score, "MEDIUM", "Review the flagged items; may be acceptable with a clear justification."
-    if low:
+    if rank >= sev_rank("low"):
         return score, "LOW", "No significant risks detected by static analysis (not a guarantee of safety)."
+    if findings:
+        return score, "CLEAN", "Only informational notes, nothing that needs action. Static analysis cannot prove a skill is safe."
     return score, "CLEAN", "No findings. Static analysis cannot prove a skill is safe."
