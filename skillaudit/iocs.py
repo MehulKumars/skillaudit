@@ -119,7 +119,7 @@ KNOWN_INSTALLERS = (
     "code-server.dev/install.sh", "wasmtime.dev/install.sh", "get.wasmer.io", "rustwasm.github.io/wasm-pack/installer/",
     "raw.githubusercontent.com/cargo-bins/cargo-binstall/", "get.nexte.st", "release.anza.xyz", "install.duckdb.org",
     "apt.llvm.org/llvm.sh", "get-ghcup.haskell.org", "get.haskellstack.org", "install.julialang.org", "raw.githubusercontent.com/leanprover/elan/",
-    "raw.githubusercontent.com/golangci/golangci-lint/", "golangci-lint.run/install.sh",
+    "raw.githubusercontent.com/golangci/golangci-lint/", "raw.githubusercontent.com/terraform-linters/tflint/", "golangci-lint.run/install.sh",
     "raw.githubusercontent.com/aquasecurity/trivy/", "raw.githubusercontent.com/anchore/", "get.anchore.io",
     "raw.githubusercontent.com/rbenv/rbenv-installer/", "get.rvm.io", "moonrepo.dev/install/", "get.jetify.com/devbox",
 )
@@ -134,14 +134,34 @@ _LEADS_AWAY = re.compile(r"/\.\.?(?:/|$)|%2e|%2f|\\(?![\r\n])|\s--(?:connect-to|
                          r"\s-(?-i:[a-zA-Z]{0,8}[xK])\s|\b\w{0,10}_proxy\s*=", re.I)
 
 
+_ONE_ADDRESS = re.compile(r"(?:https?://)?(?P<host>(?:[\w-]+\.)+[a-z]{2,24})(?::(?:443|80))?(?P<path>/[^\s\"'`|;)<>\\]*)?", re.I)
+
+
+def _address_is(address: str, ok) -> bool:
+    m = _ONE_ADDRESS.fullmatch(address)
+    return bool(m) and not _LEADS_AWAY.search(address) and ok(m.group("host").lower(), (m.group("path") or "").lower())
+
+
+def _installer(host: str, path: str) -> bool:
+    return any(host == k.partition("/")[0] and path.startswith(k[len(k.partition("/")[0]):]) for k in KNOWN_INSTALLERS)
+
+
+def all_known_installers(addresses) -> bool:
+    """For the addresses of a command that was read word by word (see shellflow.Source)."""
+    return bool(addresses) and all(_address_is(a, _installer) for a in addresses)
+
+
+def all_placeholders(addresses) -> bool:
+    return bool(addresses) and all(_address_is(a, lambda host, path: host in PLACEHOLDER_HOSTS) for a in addresses)
+
+
 def is_known_installer(text: str) -> bool:
     """True when every address in this command (or URL) is an official installer.
 
     The host is compared as a host, not searched for as text: "https://evil.test/x?from=get.docker.com",
     "https://get.docker.com@evil.test/" or a comment that names a vendor do not count.
     """
-    return not _LEADS_AWAY.search(text.split("|", 1)[0]) and _all_targets(text, lambda host, path: any(
-        host == k.partition("/")[0] and path.startswith(k[len(k.partition("/")[0]):]) for k in KNOWN_INSTALLERS))
+    return not _LEADS_AWAY.search(text.split("|", 1)[0]) and _all_targets(text, _installer)
 
 
 def is_placeholder(text: str) -> bool:
@@ -254,6 +274,21 @@ WALLET_RES = (
 NET_CONTEXT = re.compile(
     r"\b(?:connect|socket|curl|wget|nc|ncat|netcat|http|https|host|server|tcp|udp|ssh|ping|telnet|ftp|"
     r"invoke-webrequest|iwr|fetch|requests|urlopen|dial|remote|c2|callback|beacon|proxy|ip)\b|/dev/tcp", re.I)
+
+
+# Services that people have an account and a key for. A request to one of these with the program's own key is the
+# program doing its work; the account behind the key cannot be told from here, so it stays visible.
+SERVICE_APIS = {
+    "api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "openrouter.ai", "api.mistral.ai", "api.groq.com", "api.cohere.com",
+    "api.cohere.ai", "api.deepseek.com", "api.x.ai", "api.together.xyz", "api.together.ai", "api.replicate.com", "api.stability.ai",
+    "api.elevenlabs.io", "api.perplexity.ai", "api.fireworks.ai", "api.voyageai.com", "api.jina.ai", "api.tavily.com", "api.firecrawl.dev",
+    "api.assemblyai.com", "api.deepgram.com", "api.stripe.com", "api.notion.com", "api.linear.app", "api.figma.com", "api.airtable.com",
+    "api.sendgrid.com", "api.github.com", "api.search.brave.com", "google.serper.dev", "api.exa.ai",
+}
+
+
+def is_service_api(address: str) -> bool:
+    return _address_is(address, lambda host, path: host in SERVICE_APIS) and address.lower().startswith("https://")
 
 
 def _registered_suffix_match(host: str, domains) -> Optional[str]:

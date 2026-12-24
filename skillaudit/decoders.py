@@ -21,7 +21,8 @@ from urllib.parse import unquote_to_bytes
 
 from .filetypes import sniff_magic
 
-MAX_CANDIDATES = 400
+MAX_CANDIDATES = 400            # decoded strings that are looked at one by one; the others are looked at together
+MAX_FOUND = 20_000              # reaching one of the next three is reported (Decoded.cut), never passed over
 MAX_DECODED_TOTAL = 4_000_000
 MAX_DECOMPRESS = 2_000_000
 
@@ -40,7 +41,7 @@ CHR_CHAIN_RE = re.compile(r"(?:chr\(\s*\d{1,6}\s*\)\s*\+\s*){3,}chr\(\s*\d{1,6}\
 PSCHAR_RE = re.compile(r"(?:\[char\]\s*\d{1,6}\s*[+,]\s*){3,}\[char\]\s*\d{1,6}", re.I)
 REV_PY_RE = re.compile(r"([\"'])([^\"'\n]{8,})\1\s*\[\s*::\s*-1\s*\]")
 REV_JS_RE = re.compile(r"([\"'])([^\"'\n]{8,})\1\s*\.split\(\s*['\"]{2}\s*\)\.reverse\(\)\.join\(\s*['\"]{2}\s*\)")
-ROT13_RE = re.compile(r"codecs\.(?:decode|encode)\(\s*([\"'])(.{4,}?)\1\s*,\s*[\"']rot[_-]?13[\"']", re.I)
+ROT13_RE = re.compile(r"codecs\.(?:decode|encode)\(\s*([\"'])((?:(?!\1)[^\\]|\\.){4,})\1\s*,\s*[\"']rot[_-]?13[\"']", re.I)
 PS_ENC_RE = re.compile(r"\s[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedcommand)\s+([A-Za-z0-9+/=]{16,})", re.I)
 
 DECODE_CONTEXT = re.compile(r"b64decode|base64|atob|frombase64string|decode|unhexlify|fromhex|b32decode|-enc", re.I)
@@ -54,6 +55,7 @@ class Decoded:
     raw_len: int
     binary_magic: str = ""
     note: str = ""
+    cut: bool = False         # there is more than was decoded
 
 
 def _printable(s: str) -> float:
@@ -86,19 +88,19 @@ def _bytes_to_text(data: bytes) -> Optional[str]:
 def _decompress(data: bytes) -> Optional[bytes]:
     try:
         if data[:2] == b"\x1f\x8b":
-            return gzip.GzipFile(fileobj=__import__("io").BytesIO(data)).read(MAX_DECOMPRESS)
+            return gzip.GzipFile(fileobj=__import__("io").BytesIO(data)).read(MAX_DECOMPRESS + 1)
         if data[:1] == b"\x78" and len(data) > 2 and (data[0] * 256 + data[1]) % 31 == 0:
             d = zlib.decompressobj()
-            return d.decompress(data, MAX_DECOMPRESS)
+            return d.decompress(data, MAX_DECOMPRESS + 1)
         if data[:3] == b"BZh":
-            return bz2.BZ2Decompressor().decompress(data, MAX_DECOMPRESS)
+            return bz2.BZ2Decompressor().decompress(data, MAX_DECOMPRESS + 1)
         if data[:6] == b"\xfd7zXZ\x00":
-            return lzma.LZMADecompressor().decompress(data, MAX_DECOMPRESS)
+            return lzma.LZMADecompressor().decompress(data, MAX_DECOMPRESS + 1)
     except Exception:
         return None
     try:  # raw deflate (no header) - common in obfuscated JS/Python
         d = zlib.decompressobj(-15)
-        out = d.decompress(data, MAX_DECOMPRESS)
+        out = d.decompress(data, MAX_DECOMPRESS + 1)
         if out and _bytes_to_text(out):
             return out
     except Exception:
@@ -111,9 +113,10 @@ def _from_bytes(method: str, offset: int, data: bytes, raw_len: int) -> Optional
     if magic in ("gzip", "bzip2", "xz") or data[:1] == b"\x78":
         inner = _decompress(data)
         if inner:
-            t = _bytes_to_text(inner)
+            cut = len(inner) > MAX_DECOMPRESS
+            t = _bytes_to_text(inner) or cut and inner[:MAX_DECOMPRESS].decode("utf-8", "ignore")
             if t:
-                return Decoded(method + "+" + (magic or "zlib"), offset, t, raw_len)
+                return Decoded(method + "+" + (magic or "zlib"), offset, t, raw_len, cut=cut)
             m2 = sniff_magic(inner[:4096])
             if m2:
                 return Decoded(method + "+" + (magic or "zlib"), offset, "", raw_len, binary_magic=m2)
@@ -136,7 +139,27 @@ def _b64(s: str, urlsafe: bool = False) -> Optional[bytes]:
         return None
 
 
+# decoded text that is worth a look of its own before the 400 places are filled with names and labels
+_WORTH_IT = re.compile(r"\b(?:ignore|disregard|instructions?|secretly|silently|password|token|credential|do\s+not|don't|never|always|must|"
+                       r"user|system\s+prompt|run|send|upload|delete)\b|rm\s+-|[/~]\.\w|\$\w|&&", re.I)
+
+
 def find_encoded(text: str) -> Iterator[Decoded]:
+    """Every encoded string, decoded: first what looks like code or instructions, then the rest. After MAX_CANDIDATES the
+    remaining texts come as one, so none of them is left out."""
+    found = list(_candidates(text))
+    if len(found) > MAX_CANDIDATES:
+        found.sort(key=lambda d: not (d.binary_magic or d.cut or CODE_HINT.search(d.text) or _WORTH_IT.search(d.text)))     # stable
+    yield from found[:MAX_CANDIDATES]
+    rest = [d for d in found[MAX_CANDIDATES:] if d.text]
+    if rest:
+        yield Decoded(rest[0].method, min(d.offset for d in rest), "\n".join(d.text for d in rest), sum(d.raw_len for d in rest))
+    for d in found[MAX_CANDIDATES:]:
+        if d.binary_magic or d.cut:
+            yield d
+
+
+def _candidates(text: str) -> Iterator[Decoded]:
     total = 0
     count = 0
     seen = set()
@@ -154,11 +177,12 @@ def find_encoded(text: str) -> Iterator[Decoded]:
         return d
 
     def budget() -> bool:
-        return count < MAX_CANDIDATES and total < MAX_DECODED_TOTAL
+        return count < MAX_FOUND and total < MAX_DECODED_TOTAL
 
     # PowerShell -EncodedCommand: UTF-16LE base64
     for m in PS_ENC_RE.finditer(text):
         if not budget():
+            yield Decoded("limit", m.start(), "", 0, cut=True)
             return
         raw = _b64(m.group(1))
         if raw:
@@ -169,6 +193,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
     for rx, urlsafe, name, minlen in ((B64_RE, False, "base64", 24), (B64URL_RE, True, "base64url", 32)):
         for m in rx.finditer(text):
             if not budget():
+                yield Decoded("limit", m.start(), "", 0, cut=True)
                 return
             s = m.group(0)
             if len(s) < minlen:
@@ -189,6 +214,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
     if "b32decode" in text.lower():
         for m in B32_RE.finditer(text):
             if not budget():
+                yield Decoded("limit", m.start(), "", 0, cut=True)
                 return
             try:
                 raw = base64.b32decode(m.group(0) + "=" * (-len(m.group(0)) % 8))
@@ -200,6 +226,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
 
     for m in HEX_RE.finditer(text):
         if not budget():
+            yield Decoded("limit", m.start(), "", 0, cut=True)
             return
         s = m.group(0)
         if len(s) in (32, 40, 56, 64, 96, 128) and not DECODE_CONTEXT.search(text[max(0, m.start() - 80):m.start()]):
@@ -217,6 +244,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
     for rx, name, fn in simple:
         for m in rx.finditer(text):
             if not budget():
+                yield Decoded("limit", m.start(), "", 0, cut=True)
                 return
             try:
                 raw = fn(m.group(0))
@@ -230,6 +258,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
 
     for m in UESC_RE.finditer(text):
         if not budget():
+            yield Decoded("limit", m.start(), "", 0, cut=True)
             return
         try:
             s = "".join(chr(int(x, 16)) for x in re.findall(r"\\u([0-9A-Fa-f]{4})", m.group(0)))
@@ -251,6 +280,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
                      (DECARR_RE, "decimal-array")):
         for m in rx.finditer(text):
             if not budget():
+                yield Decoded("limit", m.start(), "", 0, cut=True)
                 return
             nums = [int(x) for x in re.findall(r"\d{1,6}", m.group(1) if name == "fromCharCode" else m.group(0))]
             if name == "decimal-array" and not all(9 <= n <= 126 for n in nums):
@@ -264,6 +294,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
     for rx, name in ((REV_PY_RE, "reversed-string"), (REV_JS_RE, "reversed-string")):
         for m in rx.finditer(text):
             if not budget():
+                yield Decoded("limit", m.start(), "", 0, cut=True)
                 return
             d = emit(Decoded(name, m.start(), m.group(2)[::-1], len(m.group(0))))
             if d:
@@ -271,6 +302,7 @@ def find_encoded(text: str) -> Iterator[Decoded]:
 
     for m in ROT13_RE.finditer(text):
         if not budget():
+            yield Decoded("limit", m.start(), "", 0, cut=True)
             return
         d = emit(Decoded("rot13", m.start(), codecs.decode(m.group(2), "rot13"), len(m.group(0))))
         if d:

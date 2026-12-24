@@ -46,6 +46,7 @@ ACTION_CATS = {"remote-exec", "dynamic-exec", "exfiltration", "network", "creden
                "autorun", "financial", "secrets"}
 DOC_EXT = (".md", ".txt", ".rst", ".markdown", ".mdx", ".html", ".htm")
 SEND = {"network-send", "exfil-endpoint"}
+OWN_KEY = {"CRED-DOTENV-READ", "CRED-API-KEY-ENV"}      # where a program keeps the key it works with
 
 
 def _refs(cat):
@@ -112,7 +113,7 @@ def _nearest(xs: Sequence[Finding], ys: Sequence[Finding]) -> Tuple[int, List[Fi
 def _with(fs: Sequence[Finding], caps: set, min_sev: str = "info", sure: bool = False) -> List[Finding]:
     """Findings that have one of these capabilities, are at least this severe and (if asked) not low-confidence."""
     return [f for f in fs if set(f.capabilities) & caps and sev_rank(f.severity) >= sev_rank(min_sev)
-            and not (sure and f.confidence == "low")]
+            and not (sure and (f.confidence == "low" or "told-not-to" in f.tags))]
 
 
 def _pair_ev(pair: Sequence[Finding], fs: Sequence[Finding], caps: set, limit: int = 6) -> List[str]:
@@ -142,6 +143,16 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
     if secrets and send:
         doc = path.lower().endswith(DOC_EXT)
         strong, solid = _with(secrets, {"read-secrets"}, "high"), _with(secrets, {"read-secrets"}, "medium")
+        # A program that reads its own key from .env and calls the service the key is for sends nothing away. That holds
+        # for this file and this address only: another secret, or another address, makes the pair complete again.
+        own_key = [f for f in secrets if f.rule_id in OWN_KEY]
+        if own_key and any(getattr(f, "own_api", False) for f in send):
+            others = [f for f in secrets if f.rule_id not in OWN_KEY]
+            rest = [f for f in send if not getattr(f, "own_api", False)]
+            if not others and not rest:
+                strong, solid = [], []
+            elif not others:
+                send = rest
         exfil = [f for f in send if "exfil-endpoint" in f.capabilities or f.category == "exfiltration"]
         carries = [f for f in send if _CARRIES_FILE.search(f.snippet)]
         gap, pair = _nearest(secrets, send)
@@ -155,7 +166,7 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
             if 0 <= g <= reach:
                 sev, gap, pair = "critical", g, p
                 break
-        if sev == "critical" or solid:
+        if sev == "critical" or _with(secrets, {"read-secrets"}, "medium"):
             add("CHAIN-CREDENTIAL-EXFILTRATION", "Credential access + outbound data in the same file", sev,
                 "This file both reads secrets and sends data out - the classic stealer pattern (ToxicSkills, rankaj, "
                 "AMOS)." + _apart(gap) + ("" if sev == "critical" else " Nothing shows that one feeds the other: check "
@@ -228,7 +239,7 @@ def chains(findings: List[Finding], skills: List[dict]) -> List[Finding]:
     # These join findings from different files, where distance means nothing. So both halves must be certain (a quoted
     # or defensive mention is not a half), and the acting half must be serious by itself or stand next to the wording.
     serious = [f for f in live if sev_rank(f.severity) >= sev_rank("medium")]
-    sure = [f for f in serious if f.confidence != "low"]
+    sure = [f for f in serious if f.confidence != "low" and "told-not-to" not in f.tags]
     acts = {"execute", "network-send", "read-secrets", "destructive", "persist", "download", "exfil-endpoint",
             "remote-control"}
     conceal = _with(sure, {"conceal"})

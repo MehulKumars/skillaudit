@@ -312,7 +312,7 @@ References: ATT&CK T1105, ATT&CK T1059, OWASP ASI05, OWASP AST01, ATLAS AML.T005
 | `EXEC-PS-DOWNLOAD-IEX` | critical | high | PowerShell downloads and executes code (IEX + DownloadString/IWR) |
 | `EXEC-PY-REMOTE-EXEC` | critical | high | Python exec/eval of content fetched from the network |
 | `EXEC-SUBSHELL-DOWNLOAD` | critical | high | eval / -c of a command substitution that downloads code |
-| `EXEC-DOWNLOAD-CHMOD` | high | high | Downloads a file and makes it executable |
+| `EXEC-DOWNLOAD-CHMOD` | high | high | Downloads a file and runs it or makes it executable |
 | `EXEC-DOWNLOAD-EXECUTABLE` | high | medium | Downloads an executable / script / archive from a URL |
 | `EXEC-LOLBIN-BITSADMIN` | high | medium | bitsadmin file transfer (LOLBin) |
 | `EXEC-LOLBIN-CERTUTIL` | high | medium | certutil used to download or decode (LOLBin) |
