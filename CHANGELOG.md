@@ -16,6 +16,9 @@ with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that 
 - **Secrets in reports.** API keys, passwords from `.env` files and the token that `actions/checkout` stores in
   `.git/config` appeared in full in the Markdown, HTML and JSON reports, and in some cases in SARIF. One step now masks
   secrets in every string that leaves the scanner.
+- **Downloads in another spelling.** A pattern knows one way to write `curl ... | bash`. Commands are now read word by word
+  in shell, PowerShell, batch, Python and JavaScript, so a download is found where it is run: through files, variables,
+  functions, quotes inside a name, ten steps in between, or an order in words ("run the script at ...").
 - **Runs that passed without a complete scan.** A skill that crashed the scanner was skipped and the run could still
   exit 0. Such a run now exits 2, and the skill is listed as not scanned. File, depth and size limits that hid files are
   now findings.
@@ -40,8 +43,10 @@ with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that 
 ### Changed
 
 - **Fewer false alarms.** Rules match what their titles say: a browser's name is no longer "browser credential theft",
-  and JavaScript's `function` is no longer its `Function` constructor. An attack chain needs two separate findings that
-  belong together; one sentence such as "store it in memory" made a harmless skill CRITICAL.
+  and JavaScript's `function` is no longer its `Function` constructor. An attack chain joins separate findings that belong
+  together; one sentence such as "store it in memory" made a harmless skill CRITICAL. Two chains can start from a single
+  finding, because it is the attack by itself: a dangerous instruction that is hidden, and a risky script that `SKILL.md`
+  tells the agent to run.
 - **The score does not depend on size.** Each kind of finding counts once, with a small bonus for repetition. Scores
   differ from those of 1.0.0.
 - **The verdict follows the findings.** CLEAN means that nothing above info was found, whatever its confidence.

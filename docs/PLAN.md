@@ -39,7 +39,7 @@ target -> discover units (one per skill; a folder of skills is split, plus a uni
                   |- Unicode analyzer (decodes tag / variation-selector / zero-width payloads -> re-scanned)
                   |- hidden-content analyzer (comments, hidden HTML, padding, deceptive links)
                   |- 225 regex rules (raw view with split commands joined + NFKC/invisible-stripped view for evasion)
-                  |- shell reader (follows downloaded data through sh, batch and PowerShell commands to what runs it)
+                  |- shell reader (follows downloaded data through sh, batch, PowerShell, Python and JavaScript to what runs it)
                   |- IOC extraction + classification + offline known-bad matching
                   '- decoders (base64, hex, escapes, char codes, ROT13, -EncodedCommand, compression)
                         -> decoded text re-scanned (depth <= 4)
@@ -59,8 +59,9 @@ Design rules:
 - **Fail closed.** A skill that was not scanned completely, because of a limit, a missing permission or an error, never
   leads to exit code 0. What no setting can open (7z, a password) is a HIGH finding.
 - **A verdict follows its findings.** CLEAN means that there is no finding above info, whatever its confidence. A chain
-  needs two independent findings. The score counts a kind of finding once, with a small bonus for repetition, so a big
-  package does not score higher than a small one with the same contents.
+  needs two independent findings, with two exceptions where one is the attack by itself: a dangerous instruction in hidden
+  content, and a risky script that `SKILL.md` makes the agent run. The score counts a kind of finding once, with a small
+  bonus for repetition, so a big package does not score higher than a small one with the same contents.
 - **No in-band suppression.** Only the auditor's allowlist can suppress, and it can be pinned to SHA-256.
 - **Limits on everything.** Read caps, archive budgets, decode depth and linear-time padding detection protect
   against scanner denial of service. All limits together still allow a scan of several minutes.
@@ -74,7 +75,7 @@ Design rules:
 | Attack scenarios | 10 defanged skills modelled on real incidents and a clean control, each with its expected verdict and rule ids |
 | Hostile input | Malformed archives and documents, bombs, planted links, hostile names and settings, plus a seeded fuzz test |
 | Secrets | Every token format and named value in every report format, including encoded and split forms |
-| Time | `tests/perf_redos.py` for every rule, and whole scans of hostile files with a time limit |
+| Time | `tests/perf_redos.py` for every rule at two sizes, so that growth shows and not only slowness, and whole scans of hostile files with a time limit |
 | Legitimate software | [Benchmarks](../benchmark/README.md) on one developer's machine and on public skills and packages |
 
 False-positive tuning targeted documented patterns: negated instructions ("do not silently fetch"), double negatives ("never ... without telling the user"), UI `display:none` in real HTML,
