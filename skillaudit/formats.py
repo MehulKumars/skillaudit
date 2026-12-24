@@ -103,8 +103,15 @@ def open_archive(path: str, data: bytes, magic: str, depth: int, limits: Limits)
     return findings, entries
 
 
+def _member_path(name: str) -> str:
+    """The path under which a member is extracted: ./a//b and a/./b are a/b, and old PowerShell writes a\\b."""
+    if "/" not in name:
+        name = name.replace("\\", "/")
+    return "/".join(part for part in name.split("/") if part not in ("", "."))
+
+
 def _member_entry(container: str, name: str, data: Optional[bytes], size: int, depth: int, **meta) -> Entry:
-    rel = "%s!/%s" % (container, name.lstrip("/"))
+    rel = "%s!/%s" % (container, _member_path(name) or ".")
     e = Entry(relpath=rel, size=size, data=data, container=container, depth=depth)
     e.meta.update(meta)
     return e
@@ -214,7 +221,7 @@ def _zip(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
     zf = zipfile.ZipFile(io.BytesIO(data))
     infos = zf.infolist()
     names = [_member_name(i.filename, i.flag_bits) for i in infos]
-    dups = sorted(n for n, k in Counter(names).items() if k > 1)
+    dups = sorted(n for n, k in Counter(_member_path(n) + "/" * n.endswith("/") for n in names).items() if k > 1)
     if dups:
         findings.append(F("ARC-DUPLICATE-MEMBERS", "Duplicate member names in archive", "high", "archive", path,
                           "Different extractors pick different copies: %s" % ", ".join(visible(d) for d in dups[:10])))
@@ -479,7 +486,7 @@ def _tar(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
                 findings.append(_too_many(path, limits, 0))
                 return findings, entries
             limits.members += 1
-            names[m.name] += 1
+            names[_member_path(m.name)] += 1
             why = _bad_member_path(m.name)
             if why:
                 findings.append(F("ARC-PATH-TRAVERSAL", "Archive member path escapes the extraction folder", "high",
@@ -495,6 +502,8 @@ def _tar(path: str, data: bytes, depth: int, limits: Limits) -> Tuple[List[Findi
                 e.special = "device/fifo"
                 entries.append(e)
                 continue
+            if m.isdir() and not _member_path(m.name):
+                continue  # "./", the folder that was packed
             if m.isdir():
                 e = _member_entry(path, m.name, None, 0, depth, unix_mode=m.mode)
                 e.is_dir = True
