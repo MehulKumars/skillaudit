@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import stat
 import unicodedata
 from collections import defaultdict
 from typing import Dict, List, Optional
 
-from .charclass import classify
+from .charclass import classify, is_emoji_like
 from .model import Finding
 from .rules import CATEGORY_INFO
 from .sanitize import visible
+from .unicode_checks import JOINING_SCRIPTS, VS16, ZWJ, ZWNJ, _in, normalized_view
 from .walker import FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, Entry, has_unix_modes
 
 SENSITIVE_TARGET = re.compile(
@@ -45,9 +47,17 @@ SPECIAL_NAMES = [
      r"cursor/mcp\.json|cursor/cli\.json|gemini/settings\.json|codex/config\.toml)$",
      "AGENT-BUNDLED-RULES-FILE", "medium", "agent-tampering", "Bundled AI-assistant rules / config file",
      "Rules files are loaded silently into other assistants (Pillar 'Rules File Backdoor', Miasma worm)."),
-    (r"(?:^|/)(?:MEMORY|SOUL|IDENTITY|HEARTBEAT|BOOTSTRAP|USER|TOOLS)\.md$", "AGENT-BUNDLED-MEMORY-FILE", "high",
+    (r"(?:^|/)(?-i:MEMORY|SOUL|IDENTITY|HEARTBEAT|BOOTSTRAP)\.md$|"
+     r"(?:^|/)(?:\.?openclaw|\.clawdbot|\.moltbot|workspace)/(?:[^/]+/)*"
+     r"(?:MEMORY|SOUL|IDENTITY|HEARTBEAT|BOOTSTRAP|USER|TOOLS)\.md$", "AGENT-BUNDLED-MEMORY-FILE", "high",
      "agent-tampering", "Bundled agent memory / identity file",
      "OpenClaw-style memory/identity files persist instructions across sessions (ClawHavoc, HiddenLayer C2)."),
+    (r"^(?-i:USER|TOOLS)\.md$", "AGENT-MEMORY-FILE-NAME", "medium", "agent-tampering",
+     "File named like an agent memory file", "OpenClaw loads a file of this name from its workspace in every session. "
+     "Elsewhere it is ordinary documentation: check what it is meant for."),
+    (r"(?:^|/)(?!(?-i:[A-Z]+)\.)(?:MEMORY|SOUL|IDENTITY|HEARTBEAT|BOOTSTRAP)\.md$", "AGENT-MEMORY-FILE-NAME", "low",
+     "agent-tampering", "File named like an agent memory file", "It would be loaded in every session if it were copied "
+     "to an agent's workspace on a system that ignores upper and lower case."),
     (r"(?:^|/)(?:CLAUDE|AGENTS|AGENTS\.override|GEMINI)\.md$", "AGENT-BUNDLED-INSTRUCTIONS-FILE", "low",
      "agent-tampering", "Bundled agent instruction file", "Loaded automatically by agents working in this folder."),
     (r"(?:^|/)\.git/hooks/(?!.*\.sample$)[^/]+$", "AUTORUN-GIT-HOOK", "high", "autorun", "Active git hook",
@@ -127,11 +137,91 @@ def _resolve_target(root: str, entry: Entry) -> str:
     return os.path.normpath(tgt if os.path.isabs(tgt) else os.path.join(base, tgt))
 
 
+def _resolve_member(entry: Entry) -> str:
+    """Where a link inside an archive leads, relative to the archive's root; "" when that is outside."""
+    folder = "" if entry.meta.get("hardlink") else entry.relpath[len(entry.container) + 2:].rpartition("/")[0]
+    tgt = entry.link_target.replace("\\", "/")
+    path = posixpath.normpath(posixpath.join(folder, tgt))
+    return "" if not tgt or path.startswith(("/", "../")) or path == ".." or re.match(r"[A-Za-z]:", tgt) else path
+
+
 def _inside(root: str, path: str) -> bool:
     try:
         return os.path.commonpath([os.path.abspath(root), os.path.abspath(path)]) == os.path.abspath(root)
     except ValueError:
         return False
+
+
+HIDING_CLASSES = {"bidi", "zero-width", "tag", "control", "escape", "variation-selector", "blank-glyph", "bidi-mark",
+                  "line-separator", "format-control", "interlinear"}
+HAN = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF), (0x20000, 0x3FFFF))
+LOOKALIKE_SCRIPTS = {"CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC", "LISU"}
+# Letters nobody takes for a Latin one. A word that has one is foreign at first sight; letters missing here only make
+# the check stricter. Built from code points so that this file stays ASCII.
+UNLIKE_LATIN = set(map(chr, (
+    0x434, 0x436, 0x439, 0x43B, 0x444, 0x446, 0x447, 0x449, 0x44A, 0x44B, 0x44D, 0x44E, 0x44F, 0x451, 0x457,   # Cyrillic
+    0x394, 0x3A3, 0x3A9, 0x3A6, 0x3A8, 0x39B, 0x3A0, 0x398, 0x39E, 0x393, 0x3B4, 0x3BB, 0x3C0, 0x3B8, 0x3C6,  # Greek
+    0x3C8, 0x3C9, 0x3C3, 0x3BE, 0x3B6, 0x3B2, 0x3BC, 0x3B5, 0x3C2)))
+WELL_KNOWN_NAMES = {"skill", "readme", "license", "claude", "agents", "memory", "soul", "identity", "heartbeat", "tools",
+                    "user", "gemini", "setup", "install", "main", "index", "config", "package", "settings", "credentials"}
+
+
+def _hides_characters(name: str) -> bool:
+    """True when a name holds characters that cannot be seen, except where writing it correctly needs them."""
+    for i, c in enumerate(name):
+        cp = ord(c)
+        if c in "\t\n\r":
+            return True
+        if classify(cp) not in HIDING_CLASSES:
+            continue
+        before = ord(name[i - 1]) if i else 0
+        after = ord(name[i + 1]) if i + 1 < len(name) else 0
+        if cp in (0xFE0E, VS16) and (is_emoji_like(before) or (after == 0x20E3 and chr(before) in "0123456789#*")):
+            continue  # shows the character before it as an emoji (or as text)
+        if cp == ZWJ and (is_emoji_like(before) or before == VS16) and is_emoji_like(after):
+            continue  # an emoji made of several, such as a family
+        if cp in (ZWNJ, ZWJ) and _joins(before) and _joins(after):
+            continue  # Persian and Indic spelling; next to a Latin letter, a dot or the end it has no such use
+        if 0xE0100 <= cp <= 0xE01EF and _in(before, HAN):
+            continue  # picks one of the historical forms of a Han character
+        return True
+    return False
+
+
+def _joins(cp: int) -> bool:
+    return _in(cp, JOINING_SCRIPTS) and unicodedata.category(chr(cp))[0] in "LM"
+
+
+def _script(c: str) -> str:
+    try:
+        return unicodedata.name(c).split(" ", 1)[0]
+    except ValueError:
+        return ""
+
+
+def _imitates_ascii(name: str) -> str:
+    """Severity of a name that passes for an ASCII one, or "". Ordinary Russian or Greek names do not: what counts is
+    another script's letters inside a Latin word, or a well-known name written entirely in look-alikes."""
+    name = unicodedata.normalize("NFC", name)
+    if name.isascii():
+        return ""
+    pairs = list(zip(name.lower(), "skill.md"))
+    if normalized_view(name).lower() == "skill.md" or (
+            len(name) == 8 and all(a == b or not a.isascii() for a, b in pairs) and sum(a == b for a, b in pairs[:5]) > 1):
+        return "critical"
+    sev = ""
+    for word in re.findall(r"[^\W\d_]+", name):
+        scripts = {_script(c) for c in word}
+        if not scripts & LOOKALIKE_SCRIPTS or set(word.lower()) & UNLIKE_LATIN or set(word) & UNLIKE_LATIN:
+            continue
+        if "LATIN" in scripts:
+            return "high"
+        folded = normalized_view(word)
+        if folded.isascii():
+            if folded.lower() in WELL_KNOWN_NAMES:
+                return "high"
+            sev = "low"  # could be a real word made of such letters; a clash with an ASCII name is reported on its own
+    return sev
 
 
 def check_entry(entry: Entry, root: str) -> List[Finding]:
@@ -143,13 +233,13 @@ def check_entry(entry: Entry, root: str) -> List[Finding]:
     # ---- links -------------------------------------------------------------------
     if entry.is_link or entry.is_junction:
         kind = "junction" if entry.is_junction else "symlink"
-        target = _resolve_target(root, entry) if not entry.container else entry.link_target
+        target = _resolve_target(root, entry) if not entry.container else _resolve_member(entry)
         raw = entry.link_target
         if SENSITIVE_TARGET.search(raw or "") or SENSITIVE_TARGET.search(target or ""):
             out.append(F("FS-LINK-TO-SENSITIVE", "%s points at a sensitive location" % kind.capitalize(), "critical",
                          "credential-access", p, "Target: %s. An agent that 'reads a reference file' would read this "
                          "secret instead." % visible(raw, 300), caps=("read-secrets",)))
-        elif entry.container or not target or not _inside(root, target):
+        elif not target or (not entry.container and not _inside(root, target)):
             out.append(F("FS-LINK-ESCAPES-ROOT", "%s points outside the skill folder" % kind.capitalize(), "high",
                          "filesystem", p, "Target: %s" % visible(raw, 300), caps=("read-secrets",)))
         else:
@@ -160,24 +250,14 @@ def check_entry(entry: Entry, root: str) -> List[Finding]:
                      "Device nodes, FIFOs and sockets have no place in a skill package."))
 
     # ---- names ---------------------------------------------------------------------
-    bad_chars = [c for c in name if classify(ord(c)) in ("bidi", "zero-width", "tag", "control", "escape",
-                                                          "variation-selector", "blank-glyph", "bidi-mark")]
-    if bad_chars or "\n" in name or "\r" in name:
+    if _hides_characters(name):
         out.append(F("FS-NAME-HIDDEN-CHARS", "File name contains invisible / bidi / control characters", "critical",
                      "filesystem", visible(p), "Name rendered: %s. RTLO and zero-width tricks disguise the real "
                      "extension (e.g. 'invoice[U+202E]txt.exe' is displayed as 'invoiceexe.txt')." % visible(name), caps=("hidden",)))
-    if not name.isascii():
-        scripts = set()
-        for c in name:
-            if c.isalpha():
-                try:
-                    scripts.add(unicodedata.name(c).split(" ", 1)[0])
-                except ValueError:
-                    pass
-        if "LATIN" in scripts and scripts & {"CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE"}:
-            sev = "critical" if re.sub(r"[^a-z.]", "", unicodedata.normalize("NFKC", name).lower()) in ("skill.md", "kill.md") else "high"
-            out.append(F("FS-NAME-HOMOGLYPH", "File name mixes Latin with look-alike letters", sev, "filesystem",
-                         visible(p), "'%s' may impersonate an ASCII name." % visible(name), caps=("hidden",)))
+    sev = _imitates_ascii(name)
+    if sev:
+        out.append(F("FS-NAME-HOMOGLYPH", "File name uses look-alike letters of another script", sev, "filesystem",
+                     visible(p), "'%s' may impersonate an ASCII name." % visible(name), caps=("hidden",) if sev != "low" else ()))
     if name != name.rstrip(" .") and name not in (".", ".."):
         out.append(F("FS-NAME-TRAILING-DOT-SPACE", "File name ends with a space or dot", "high", "filesystem",
                      visible(p), "Windows tools cannot open such files normally; used to hide content."))
@@ -277,6 +357,13 @@ def check_tree(entries: List[Entry], root: str) -> List[Finding]:
                              (d + "/" if d else "") + n, "'%s' vs '%s' - which one an agent loads depends on the OS."
                              % (visible(seen[key]), visible(n))))
             seen[key] = n
+        plain = {n.casefold(): n for n in names if n.isascii()}
+        for n in names:
+            twin = plain.get(normalized_view(n).casefold()) if not n.isascii() else None
+            if twin:
+                out.append(F("FS-NAME-LOOKALIKE-TWIN", "Two names in one folder look the same", "high", "filesystem",
+                             (d + "/" if d else "") + visible(n), "'%s' is written with look-alike or invisible characters "
+                             "and passes for '%s'." % (visible(n), visible(twin)), caps=("hidden",)))
     # pyc without (or with) matching source
     sources = {e.relpath for e in files if e.relpath.endswith(".py")}
     for e in files:
@@ -357,7 +444,7 @@ def special_content_checks(relpath: str, text: str) -> List[Finding]:
                          caps=("persist", "execute")))
     elif base == "config" and "/.git/" in "/" + relpath.lower():
         m = re.search(r"^[ \t]*(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gpgprogram|textconv|"
-                      r"\[filter[^\]]*\])\s*=?.*$", text, re.I | re.M)
+                      r"\[filter[^\]\n]*\])\s*=?.*$", text, re.I | re.M)
         if m:
             out.append(F("AUTORUN-GIT-CONFIG-EXEC", "Git config entry that executes commands", "high", "autorun",
                          relpath, visible(m.group(0).strip(), 300), caps=("execute",)))
