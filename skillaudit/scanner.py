@@ -17,8 +17,8 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from . import TOOL_NAME, __version__, correlate, iocs, redaction, skillmd, structure
 from .engine import ContentEngine, IOCSink
-from .filetypes import (ARCHIVE_MAGICS, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
-                        OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for,
+from .filetypes import (ARCHIVE_MAGICS, JsonTooDeep, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
+                        OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, load_json,
                         other_reading, sniff_magic, surface_for)
 from .formats import Limits, analyze_binary, embedded_archive, office_text, open_archive, rtf_checks, svg_html_checks
 from .formats import _pickle as pickle_findings
@@ -607,7 +607,9 @@ class Scanner:
         if ext in (".pkl", ".pickle", ".joblib", ".dill", ".pck"):  # protocol-0 pickles are plain ASCII
             findings.extend(self._guard(ctx, e.relpath, "the pickle reader", pickle_findings, e.relpath, data))
         if kind == "notebook":
-            cells = self._guard(ctx, e.relpath, "the notebook reader", self._notebook_cells, text)
+            cells, problems = self._guard(ctx, e.relpath, "the notebook reader", self._notebook_cells, e.relpath, text,
+                                          default=("", ()))
+            findings.extend(problems)
             if cells:
                 self._scan_text(ctx, TextUnit(e.relpath + "#cells", cells, "python", origin="notebook-cells"))
         self._keep_source(ctx, e.relpath, text)
@@ -718,12 +720,14 @@ class Scanner:
             s["content"] = redact_home(s.get("content", ""))
 
     @staticmethod
-    def _notebook_cells(text: str) -> str:
+    def _notebook_cells(path: str, text: str) -> Tuple[str, Sequence[Finding]]:
         """Cell sources and text outputs. The file is hostile, so every level may have any JSON type."""
         try:
-            nb = json.loads(text)
+            nb = load_json(text)
+        except JsonTooDeep as exc:
+            return "", [structure.json_too_deep(path, exc)]
         except (ValueError, RecursionError):
-            return ""  # the raw text has been scanned already
+            return "", ()  # the raw text has been scanned already
 
         def items(obj, key):
             v = obj.get(key) if isinstance(obj, dict) else None
@@ -740,7 +744,7 @@ class Scanner:
                 if isinstance(out, dict):
                     data = out.get("data")
                     parts.append(joined(out.get("text") or (data.get("text/plain") if isinstance(data, dict) else "")))
-        return "\n".join(parts)
+        return "\n".join(parts), ()
 
     @staticmethod
     def _dedupe(findings: List[Finding]) -> List[Finding]:

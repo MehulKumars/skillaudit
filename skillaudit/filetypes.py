@@ -1,6 +1,7 @@
 """File-type detection: magic bytes, text decoding, language kind, entropy."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -194,6 +195,24 @@ def _ascii_lines(data: bytes, text: str) -> Tuple[Dict[int, str], bool]:
             out[i] = " ".join(found if whole else new)
             sure = sure or whole and bool(new) and b"\0" not in raw
     return out, sure
+
+
+MAX_JSON_DEPTH = 200
+_JSON_NESTING = re.compile(r'"(?:[^"\\]|\\.)*\\?(?:"|\Z)|([\[{])|([\]}])', re.S)
+
+
+class JsonTooDeep(ValueError):
+    pass
+
+
+def load_json(text: str):
+    """json.loads, but text nested too deeply is refused first: in a browser it would end Python itself, not only the call."""
+    depth = 0
+    for m in _JSON_NESTING.finditer(text):
+        depth += (m.group(1) is not None) - (m.group(2) is not None)
+        if depth > MAX_JSON_DEPTH:
+            raise JsonTooDeep("nested more than %d levels deep" % MAX_JSON_DEPTH)
+    return json.loads(text)
 
 
 def decode_text(data: bytes) -> Tuple[Optional[str], str]:

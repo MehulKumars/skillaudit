@@ -1,7 +1,6 @@
 """Filesystem / structural anomaly checks and special-file content checks."""
 from __future__ import annotations
 
-import json
 import os
 import posixpath
 import re
@@ -11,6 +10,7 @@ from collections import defaultdict
 from typing import Dict, List, Optional
 
 from .charclass import classify, is_emoji_like
+from .filetypes import JsonTooDeep, load_json
 from .model import Finding
 from .rules import CATEGORY_INFO
 from .sanitize import visible
@@ -396,14 +396,23 @@ def check_tree(entries: List[Entry], root: str) -> List[Finding]:
 
 # ------------------------------------------------------------------ content checks for special files
 
+def json_too_deep(relpath: str, exc: Exception) -> Finding:
+    """npm and notebook programs read such a file, so its scripts or cells count as not checked."""
+    return F("COVERAGE-PARTIAL", "File only partially scanned", "medium", "filesystem", relpath,
+             "The JSON is %s, which no ordinary file is. It was searched as text, but not read as a document." % exc)
+
+
 def special_content_checks(relpath: str, text: str) -> List[Finding]:
     out: List[Finding] = []
     base = relpath.rsplit("/", 1)[-1].lower()
     low = text.lower()
     if base == "package.json":
         try:
-            doc = json.loads(text)
-        except (ValueError, RecursionError):  # not JSON, or nested deeply on purpose
+            doc = load_json(text)
+        except JsonTooDeep as exc:
+            doc = None
+            out.append(json_too_deep(relpath, exc))
+        except (ValueError, RecursionError):  # not JSON
             doc = None
         if isinstance(doc, dict):
             scripts = doc.get("scripts") or {}

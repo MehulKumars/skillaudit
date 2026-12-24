@@ -25,6 +25,9 @@ from typing import Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 MAX_NESTING = 40            # brackets, groups and strings of code inside each other
 MAX_STEPS = 60_000          # commands followed per file, counting every round of a loop and every call of a function
 MAX_VALUE = 8_000           # characters kept of a variable or of known output
+# `python3 -c '...'` is given to Python's parser only up to this size. Longer chains of operators can crash the
+# interpreter itself: Python 3.9 at about 200,000, and Python in a browser, with its small stack, at about 1,500.
+MAX_PROGRAM, MAX_OPERATORS = 4_000, 500
 
 # --------------------------------------------------------------------------
 # Does a small program only read its input? (`curl ... | python3 -c '<program>'`)
@@ -44,6 +47,8 @@ OTHER_RUNS = re.compile(r"\b(?:exec\w*|eval|ee|system|spawn\w*|popen|open|child_
 @lru_cache(maxsize=256)
 def python_reads_data(code: str) -> str:
     """"data" if the program can do nothing with its input but read it, "medium" if it also writes a file, else ""."""
+    if len(code) > MAX_PROGRAM or len(re.findall(r"[-+~.(\[]", code)) > MAX_OPERATORS:
+        return ""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
