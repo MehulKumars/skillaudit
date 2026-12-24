@@ -6,8 +6,9 @@ so the correlation engine can escalate hidden instructions.
 """
 from __future__ import annotations
 
+import bisect
 import re
-from typing import List, Tuple
+from typing import Callable, List, Tuple
 from urllib.parse import urlsplit
 
 from .model import Finding, TextUnit
@@ -47,6 +48,45 @@ def _finding(unit, rid, title, sev, cat, offset, message, evidence=(), caps=("hi
                    tags=list(tags))
 
 
+_FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\n]*)$", re.M)
+
+
+def _shown_as_code(text: str) -> Callable[[int], bool]:
+    """Is this offset inside a fenced block or an inline code span, where Markdown shows "<!--" and tags as text?
+
+    Strict on purpose. A fence counts only if it is closed and does not stand in a paragraph of raw HTML (there the
+    backticks are plain text and a comment really is hidden); a code span needs its closing backtick on the same line.
+    """
+    blocks: List[Tuple[int, int]] = []
+    open_at, mark = -1, ""
+    raw = re.search(r"^ {0,3}<(?:pre|script|style|textarea)\b", text, re.M | re.I)   # raw HTML that blank lines do not end
+    for m in _FENCE_LINE.finditer(text):
+        if open_at < 0:
+            if "`" in m.group(2) and m.group(1)[0] == "`":
+                continue
+            para = text[max(0, text.rfind("\n\n", 0, m.start())):m.start()]
+            if not re.search(r"^\s*<", para, re.M) and not (raw and raw.start() < m.start()):
+                open_at, mark = m.end(), m.group(1)
+        elif m.group(1).startswith(mark) and not m.group(2).strip():
+            blocks.append((open_at, m.start()))
+            open_at = -1
+
+    def inside(pos: int) -> bool:
+        i = bisect.bisect_right(blocks, (pos, len(text))) - 1
+        if i >= 0 and blocks[i][0] <= pos < blocks[i][1]:
+            return True
+        a = text.rfind("\n", 0, pos) + 1
+        b = text.find("\n", pos)
+        line, col = text[a:b if b >= 0 else len(text)], pos - a
+        if len(line) > 20_000 or "`" not in line[:col]:
+            return False
+        for m in re.finditer(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", line):
+            if m.start(2) <= col < m.end(2):
+                return True
+        return False
+    return inside
+
+
 def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str]]]:
     text = unit.text
     findings: List[Finding] = []
@@ -54,6 +94,7 @@ def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str
     if unit.kind not in ("markdown", "text", "html", "svg", "hidden", "decoded") and not unit.is_skill_md:
         return findings, spans
     low = text.lower()
+    code = _shown_as_code(text) if unit.kind in ("markdown", "text") and ("`" in text or "~~~" in text) else lambda pos: False
 
     # ---- HTML comments ------------------------------------------------------------
     if "<!--" in text:
@@ -63,6 +104,8 @@ def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str
             n += 1
             if n > 300:
                 break
+            if code(m.start()):
+                continue
             body = m.group(1).strip()
             spans.append((m.start(), m.end(), "html-comment"))
             if m.group(2) == "":
@@ -115,6 +158,8 @@ def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str
             for k, m in enumerate(rx.finditer(text)):
                 if k >= 20:
                     break
+                if code(m.start()):
+                    continue
                 inner = re.sub(r"<[^>]+>", " ", m.group(2)).strip()
                 spans.append((m.start(), m.end(), "hidden-html"))
                 if not inner:
@@ -137,6 +182,8 @@ def scan_hidden(unit: TextUnit) -> Tuple[List[Finding], List[Tuple[int, int, str
             host = (urlsplit(url).hostname or "").lower()
             if dm and host:
                 shown = dm.group(1).lower()
+                if shown.endswith((".sh", ".so")) and urlsplit(url).path.lower().endswith("/" + shown):
+                    continue  # "[install.sh](https://host/x/install.sh)" names the file, not a site
                 if not (host == shown or host.endswith("." + shown) or shown.endswith("." + host)):
                     k += 1
                     if k > 10:
