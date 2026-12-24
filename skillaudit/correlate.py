@@ -309,6 +309,7 @@ def chains(findings: List[Finding], skills: List[dict]) -> List[Finding]:
             hits = [f for f in serious if set(f.capabilities) & capset and
                     (not f.path.lower().endswith(DOC_EXT) or f.path.lower().endswith("skill.md"))]
             if hits and not re.search(words, desc):
+                sev = min(sev, max_sev(*[f.severity for f in hits]), key=sev_rank)  # never worse than what is behind it
                 out.append(_chain(rid, title, sev, sk.get("path", "(skill)"),
                                   "Description: \"%s\". A mismatch between stated purpose and actual capability is a key "
                                   "malicious-skill signal (e.g. a weather skill that reads .env)." % (sk.get("description")

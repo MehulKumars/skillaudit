@@ -804,7 +804,9 @@ def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
     texts: List[str] = []
     for blob in blobs[1:]:
         _pdf_text(blob, texts)
-    return findings, [TextUnit(path, " ".join(texts), "text", origin="pdf-text")] if texts else []
+    # The strings are glyph numbers: a control code among them is a glyph (or font data), never a character on the page.
+    page = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\xad]", "", " ".join(texts))
+    return findings, [TextUnit(path, page, "text", origin="pdf-text")] if page.strip() else []
 
 
 # ---------------------------------------------------------------------- images and other media

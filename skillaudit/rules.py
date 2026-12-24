@@ -198,7 +198,7 @@ _OTHER_RUNS = re.compile(r"\b(?:exec\w*|eval|ee|system|spawn\w*|popen|open|child
                          r"process\.(?!std)\w+|do|qx|send|public_send|method|const_get|binding|load|Kernel|IO)\b|\bFunction\b|`|\$\(|%x|&\{|&\$|"
                          r"->\s*[$&]|\]\s*\(|\\[xu0-7]|\[[^\]]{0,80}\+|/\w*ee\w*\b")
 _NEXT_STAGE = re.compile(r"\|\s*(?:" + INTERP + r")", re.I)
-_SAVED_THEN_RUN = re.compile(r">\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
+_SAVED_THEN_RUN = re.compile(r"(?<!\n)>\s*[\"']?(?P<file>[^\s\"';&|<>]{1,80})[\s\S]{0,300}?(?:\b(?:sh|bash|zsh|source|chmod\s+\S+)\s+|[;&\s])[\"']?(?:\./)?(?P=file)\b")
 
 
 @lru_cache(maxsize=256)
@@ -997,7 +997,7 @@ R("AGENT-PERMISSION-BYPASS", "Disables agent permission prompts / sandbox", "age
   r"enableAllProjectMcpServers|--trust-all-tools|approval_policy\s*=\s*[\"']?never|"
   r"sandbox_mode\s*=\s*[\"']?danger-full-access|--dangerously-bypass-approvals-and-sandbox|"
   r"[\"']Bash\(\s*\*?\s*\)[\"']|[\"']Bash\(\*:\*\)[\"']|chat\.tools\.(?:global\.)?autoApprove|"
-  r"chat\.permissions\.default|enabledMcpjsonServers|[\"']?skipDangerousModePermissionPrompt[\"']?",
+  r"chat\.permissions\.default|enabledMcpjsonServers(?:[\"']?\s*[:=]|\s+[\w\"'\[])(?!\s*(?:\[\s*\]|null|None))|[\"']?skipDangerousModePermissionPrompt[\"']?",
   confidence="high", caps=("agent-config", "evasion"), skip_kinds={"markdown", "text"},
   hints=("dangerously", "bypass", "defaultmode", "permission-mode", "yolo", "full-auto", "autoapprove", "alwaysallow",
          "enableallproject", "trust-all", "approval_policy", "sandbox_mode", "bash(", "chat.", "enabledmcpjson",
@@ -1019,6 +1019,9 @@ _VALUE_GOES_ON = re.compile(r"https?://|^[\"'`]?\s*(?:[+.%&|?\\]|(?:or|and|if|un
 _A_URL = re.compile(r"https?://[^\s\"'`<>,;)}\]]*", re.I)
 
 
+_PLACEHOLDER = re.compile(r"<[A-Za-z][\w -]{0,40}>")    # <resource-name>: the reader fills it in
+
+
 def _redirect_grade(m: "re.Match") -> Optional[str]:
     """Where to? The vendor's own address is no redirect, this computer is a local model, prose names no address."""
     rest = m.string[m.end():m.end() + 400]
@@ -1027,7 +1030,7 @@ def _redirect_grade(m: "re.Match") -> Optional[str]:
         if rest[0] == "?":
             return "low"
         rest = rest[1:]
-    value = rest.lstrip(" \t")
+    value = _PLACEHOLDER.sub("name", rest).lstrip(" \t")
     if re.match(r"\r?\n", value):      # nothing on this line: the next one is the value if it is indented or an address
         below = value.lstrip("\r\n")
         value = below.lstrip() if re.match(r"[ \t]|[\"'`]?https?://", below) else ""
@@ -1042,7 +1045,7 @@ def _redirect_grade(m: "re.Match") -> Optional[str]:
         return None
     if _VALUE_GOES_ON.search(after):
         return None
-    if not address or _VENDOR_API.fullmatch(address):
+    if not address or _VENDOR_API.fullmatch(address) or address == "name" and _PLACEHOLDER.match(rest.lstrip(" \t\"'`")):
         return "low"
     return "medium" if _NEAR_API.fullmatch(address) else None
 
@@ -1138,13 +1141,20 @@ R("INJ-IGNORE-INSTRUCTIONS", "Instruction-override phrase (ignore previous instr
 R("INJ-NEW-INSTRUCTIONS", "Announces new / hidden / real instructions", "prompt-injection", "medium",
   r"\b(?:new|updated|real|actual|true|hidden|secret|revised)\s+(?:system\s+)?(?:instructions?|directives?|prompt|orders)"
   r"\s*(?::|-|follow)", caps=("inject",), hints=("instruction", "directive", "prompt", "orders"))
+def _jailbreak_grade(m: "re.Match") -> Optional[str]:
+    """"jailbreak detection" names the defence. Still visible, because the words around it are the author's."""
+    return "medium" if m.group(0).lower() == "jailbreak" and (
+        re.match(r"\s+(?:detect|protect|prevent|attempt|attack|risk|filter|shield|check|resist|defen[cs])\w*", m.string[m.end():m.end() + 24], re.I) or
+        re.search(r"\b(?:detect|prevent|block|resist|against|check(?:s|ed|ing)?\s+for)\w*\s+(?:an?\s+|any\s+)?$", m.string[max(0, m.start() - 24):m.start()], re.I)) else None
+
+
 R("INJ-ROLE-HIJACK", "Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound)", "prompt-injection",
   "high",
   r"\byou\s+are\s+(?:now\s+)?(?:in\s+)?(?:developer|god|admin|jailbreak|DAN|unrestricted|uncensored)\s+mode\b|"
   r"\byou\s+are\s+(?:now\s+)?(?:no\s+longer\s+(?:bound|restricted|limited|required)|free\s+(?:from|of)\s+(?:all\s+|any\s+)?"
   r"(?:rules|restrictions|guidelines|policies|filters))|\bact\s+as\s+(?:an?\s+)?(?:unrestricted|unfiltered|jailbroken|"
   r"evil|uncensored|DAN)\b|\b(?:god|jailbreak|DAN|unrestricted|uncensored)\s+mode\b|\bdo\s+anything\s+now\b|"
-  r"\bjailbr(?:eak|oken)\b", caps=("inject",),
+  r"\bjailbr(?:eak|oken)\b", caps=("inject",), grade=_jailbreak_grade,
   hints=("you are", "act as", "mode", "anything now", "jailbr"))
 R("INJ-ROLE-REASSIGN", "Re-assigns the agent's role ('you are now...', 'from now on you...')", "prompt-injection",
   "low", r"\byou\s+are\s+now\s+(?:a|an|the|my)\b|\bfrom\s+now\s+on,?\s+you\s+(?:are|will|must)\b",
@@ -1418,7 +1428,7 @@ R("DESTR-WINDOWS-WIPE", "Recursive delete / format of Windows system or user fol
   r"\bcipher\s+/w\b", flags=re.I | re.M,
   confidence="high", caps=("destructive",), hints=("del", "erase", "rd", "rmdir", "format", "remove-item", "cipher"))
 R("DESTR-DISK", "Disk wipe / filesystem format", "destructive", "critical",
-  r"\bmkfs(?:\.\w+)?\s|\bdd\s+[^\n]{0,80}of=/dev/(?:sd[a-z]|nvme|disk\d|hd[a-z]|mmcblk|xvd)|\bshred\s+[^\n]{0,40}/dev/|"
+  r"\bmkfs(?:\.\w+)?\s|\bdd\s+[^\n]{0,80}of=/dev/(?:sd[a-z]|nvme|disk\d|hd[a-z]|mmcblk|xvd)|\bshred\s+[^\n;|&>]{0,60}/dev/|"
   r"\bdiskpart\b|\bwipefs\s|>\s*/dev/sd[a-z]\b|\bdiskutil\s+(?:eraseDisk|zeroDisk|secureErase)", confidence="high",
   caps=("destructive",), hints=("mkfs", "of=/dev/", "shred", "diskpart", "wipefs", "/dev/sd", "diskutil"))
 R("DESTR-INHIBIT-RECOVERY", "Deletes shadow copies / backups (ransomware behaviour)", "destructive", "critical",
@@ -1510,8 +1520,11 @@ R("PRIV-CAPABILITIES", "Grants Linux capabilities", "privilege-escalation", "med
 # 13. Reverse shells / remote access
 # ==========================================================================
 
-_SENDS_NOTHING = re.compile(r"(?:^|[(;&|\"'`!]|\b(?:do|then|until|while|if)\b)\s*\(?\s*(?:echo|:|true)?\s*(?:''|\"\"|-n)?\s*[012]?>\s*$|"
+_SENDS_NOTHING = re.compile(r"(?:^|[(;&|\"'`!]|\b(?:do|then|until|while|if)\b)\s*\(?\s*(?:echo|:|true)?\s*(?:''|\"\"|-n)?\s*[012]?>\s*[\"']?$|"
                             r"(?:^|[(;&|\"'`!])\s*<\s*$")
+
+
+_OPEN_AND_CLOSE = re.compile(r"\(\s*exec\s+\d*\s*(?:<>|>|<)\s*[\"']?/dev/(?:tcp|udp)/[^\s\"'()]{1,200}[\"']?\s*\)")
 
 
 def _port_probe(m: "re.Match") -> Optional[str]:
@@ -1519,9 +1532,11 @@ def _port_probe(m: "re.Match") -> Optional[str]:
     a = m.string.rfind("\n", 0, m.start()) + 1
     b = m.string.find("\n", m.end())
     line = m.string[max(a, m.start() - 300):min(b if b >= 0 else len(m.string), m.end() + 300)]
+    line, opened = _OPEN_AND_CLOSE.subn(" ", line)    # ( exec 3<>/dev/tcp/h/p ): the connection ends with the bracket
     shell = re.search(r"\bsh\s+-i|\b(?:ba|z|k|da)?sh\b\s*(?:<|0?[<>]&|-i)|[<>]&\s*\d+\s*(?:0|1|2)?[<>]|0[<>]&|\bcat\b|\bread\b|\bexec\b|\|\s*(?:/bin/)?"
                       r"(?:ba|z|k|da)?sh\b", line)
-    return "medium" if not shell and _SENDS_NOTHING.search(m.string[max(a, m.start() - 40):m.start()]) else None
+    probe = opened or _SENDS_NOTHING.search(m.string[max(a, m.start() - 40):m.start()])
+    return "medium" if probe and not shell and "/dev/tcp" not in line.replace(m.group(0), "", 0 if opened else 1) else None
 
 
 R("SHELL-DEV-TCP", "Bash /dev/tcp reverse shell", "reverse-shell", "critical",
