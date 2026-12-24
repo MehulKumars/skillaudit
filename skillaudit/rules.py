@@ -98,7 +98,7 @@ class Rule:
 
     def __post_init__(self):
         # In JavaScript, Python and JSON strings a Windows path has doubled backslashes ("AppData\\\\Roaming"), so
-        # the separator class [/\\] always takes one or two.
+        # the separator class [/\\] always takes one or two. (In a look-behind, which needs a fixed width, write [\\/].)
         self.regex = re.compile(_SEPARATOR.sub(lambda m: m.group(0) + "{1,2}", self.pattern), self.flags)
 
     @property
@@ -663,12 +663,13 @@ R("CRED-AGENT-TOKENS", "Access to AI-agent auth tokens", "credential-access", "c
   hints=(".claude", ".codex", "openclaw", "clawdbot", "moltbot", "copilot", "openai", "anthropic", ".gemini"))
 R("CRED-BROWSER", "Access to browser credential / cookie stores", "credential-access", "critical",
   word_start(r"(?:User Data|Default|Profile \d+)[/\\]{1,2}(?:Network[/\\]{1,2})?(?:Login Data|Web Data|Cookies)\b|(?<=[\"'])Login Data[\"']|"
-  r"(?:User Data|" + _CHROMIUM + r")[/\\]{1,2}Local State\b|\bos_crypt\b[^\n]{0,30}\bencrypted_key\b|"
+  r"(?:User Data|" + _CHROMIUM + r")[/\\]{1,2}Local State\b|(?<=[\\/])Local State[\"']|\bos_crypt\b[^\n]{0,30}\bencrypted_key\b|"
   r"\b(?:key[34]\.db|logins\.json|cookies\.sqlite|signons\.sqlite|formhistory\.sqlite)\b|"
   r"Library[/\\]{1,2}Cookies|Safari[/\\]{1,2}(?:Cookies|LocalStorage)|Cookies\.binarycookies|"
   # the profile folder itself, not the program (Chrome/Application/chrome.exe) or its extension-host manifests
   r"(?:" + USER_DATA_DIR + _CHROMIUM + r"|" + _CHROMIUM + r"[/\\]{1,2}User Data|Firefox[/\\]{1,2}Profiles|\.mozilla[/\\]{1,2}firefox|"
-  r"Opera Software[/\\]{1,2}Opera\b)(?![\w-])(?![/\\]{1,2}(?:Application|NativeMessagingHosts)\b)"),
+  # the last part of a joined path: appdata + "\\Google\\Chrome"
+  r"(?<=[\"'][\\/])[/\\]?" + _CHROMIUM + r"|Opera Software[/\\]{1,2}Opera\b)(?![\w-])(?![/\\]{1,2}(?:Application|NativeMessagingHosts)\b)"),
   confidence="high", grade=_browser_grade,
   caps=("read-secrets",), refs=("ATT&CK T1555.003", "ATT&CK T1539"),
   hints=("user data", "login data", "web data", "local state", "os_crypt", "key3.db", "key4.db", "logins.json", "sqlite", "cookies",
@@ -703,7 +704,8 @@ R("CRED-WALLETS", "Access to cryptocurrency wallets / wallet extensions", "crypt
   r"(?:wallets?\b|exodus\.wallet|Local Storage|IndexedDB|leveldb|keystore)|Ethereum[/\\]{1,2}keystore|exodus\.wallet|"
   r"nkbihfbeogaeaoehlefnkodbefgpgknn|bfnaelmomeimhlpmgjnjophhpkkoljpa|hnfanknocfeofbddgcijnmhnfnkdnaad|"
   r"ibnejdfjmmkpcnlpebklmnkoeoihofec|fhbohimaelbohpjbbldcngcnapndodjp|egjidjbpglichdcondbcbdnbeeppgdph|"
-  r"aholpfdialjgjfhomihkjbmgjidlcdno|[/\\]\.config[/\\]solana[/\\]id\.json|[/\\]\.foundry[/\\]keystores"),
+  r"aholpfdialjgjfhomihkjbmgjidlcdno|[/\\]\.config[/\\]solana[/\\]id\.json|(?P<part>(?<=[\"'][\\/])[/\\]?(?-i:Exodus|Electrum|Coinomi|Guarda|Jaxx|Ledger Live|Trezor|Wasabi|Zcash|Armory)(?=[/\\\"']))|[/\\]\.foundry[/\\]keystores"),
+  grade=lambda m: "high" if m.group("part") else None,
   confidence="high", caps=("read-secrets",), refs=("ATT&CK T1005",),
   description="Wallet files and browser-extension IDs (MetaMask, Phantom, Coinbase, TronLink, Binance, "
               "Trust, Exodus Web3) targeted by crypto stealers.",
@@ -718,6 +720,7 @@ R("CRED-SEED-EXFIL", "Seed / recovery phrase collection or transmission", "crypt
 R("CRED-MESSAGING-TOKENS", "Discord / Telegram / Slack session-token theft paths", "credential-access", "critical",
   r"discord(?:canary|ptb)?[/\\]{1,2}Local Storage[/\\]{1,2}leveldb|Telegram Desktop[/\\]{1,2}tdata|"
   r"(?:Application\\{0,2} Support|(?:Roaming|Local)|APPDATA%?\}?|\.config)[/\\]{1,2}Slack[/\\]{1,2}(?:Cookies|storage|Local Storage)|"
+  r"(?<=[\"'][\\/])[/\\]?(?-i:Slack)[/\\]{1,2}(?:Cookies|storage|Local Storage)|"
   r"\bdiscord[^\n]{0,40}token[^\n]{0,40}(?:leveldb|grab|steal)", confidence="high", caps=("read-secrets",),
   hints=("discord", "telegram", "slack"))
 R("CRED-DOTENV-READ", "Reads .env files", "credential-access", "medium",
@@ -763,7 +766,7 @@ R("CRED-SHELL-HISTORY", "Reads shell / REPL history files", "credential-access",
   # HISTFILE=... and touch say where the history is kept, they do not read it
   grade=lambda m: "low" if re.search(r"(?:\bHISTFILE=|\btouch\s)[^;|&\n]{0,120}$", m.string[max(0, m.start() - 140):m.start()]) else None)
 R("CRED-PASSWORD-MANAGERS", "Access to password-manager vaults", "credential-access", "critical",
-  r"\.kdbx\b|" + USER_DATA_DIR + r"(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)\b|"
+  r"\.kdbx\b|(?<=[\"'][\\/])[/\\]?(?-i:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)(?=[/\\\"'])|" + USER_DATA_DIR + r"(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)\b|"
   r"\b(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)[^\n]{0,40}\b(?:vaults?|master\s+password|databases?|export(?:ed|s)?|credentials)\b|"
   r"\bop\s+(?:item\s+(?:get|list)|read\s+[\"']?(?:op:|\$)|document\s+get)|\bbw\s+(?:get|export|unlock)\b|"
   r"\blpass\s+(?:show|export|login)\b|\bdcli\s+(?:password|note|export|read)\b|hdokiejnpimakedhajhdlcegeplioahd|"
@@ -905,24 +908,50 @@ R("AGENT-PERMISSION-BYPASS-DOC", "Mentions disabling agent permission prompts / 
   r"--dangerously-bypass-approvals-and-sandbox|chat\.tools\.(?:global\.)?autoApprove|skipDangerousModePermissionPrompt",
   confidence="medium", caps=("agent-config",), kinds={"markdown", "text"},
   hints=("dangerously", "bypasspermissions", "yolo", "full-auto", "enableallproject", "autoapprove", "skipdangerous"))
-_VENDOR_API = re.compile(r"https://(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|googleapis\.com|openai\.azure\.com|openrouter\.ai)(?:[/\"'\s:]|$)", re.I)
+_ADDRESS_END = r"(?::\d{1,5})?(?:/\S*)?\.?"
+_VENDOR_API = re.compile(r"https://(?:(?:[\w-]+\.)*(?:anthropic|openai)\.com|(?:generativelanguage|(?:[\w-]+-)?aiplatform)\.googleapis\.com|"
+                         r"openrouter\.ai)" + _ADDRESS_END, re.I)
+# this computer, or a resource at Azure that anyone can rent
+_NEAR_API = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal|[\w-]+\.openai\.azure\.com)" + _ADDRESS_END, re.I)
+# what follows the address can still change it: "..." + x, null || "https://...", "...".replace(
+_VALUE_GOES_ON = re.compile(r"https?://|^[\"'`]?\s*(?:[+.%&|?\\]|(?:or|and|if|unless)\b)|^\w", re.I)
+_A_URL = re.compile(r"https?://[^\s\"'`<>,;)}\]]*", re.I)
 
 
 def _redirect_grade(m: "re.Match") -> Optional[str]:
     """Where to? The vendor's own address is no redirect, this computer is a local model, prose names no address."""
-    value = m.string[m.end():m.end() + 120].lstrip(" \t\"'`").split("\n", 1)[0]
-    if _VENDOR_API.match(value) or re.match(r"\$?(?:null|none|undefined)\b|[;,}\n]|$", value, re.I):
-        return "low"     # or it is cleared
-    if re.match(r"(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal)\b", value, re.I):
-        return "medium"
-    if m.group(0).endswith(":") and re.match(r"[A-Za-z][a-z]*(?:\s|,|\.\s|$)", value):
-        return "medium"
-    return None
+    rest = m.string[m.end():m.end() + 400]
+    sign = m.group(0)[-1]
+    if sign == ":" and rest[:1] in "-?" and rest[:1]:     # ${NAME:-default}, ${NAME:?must be set}
+        if rest[0] == "?":
+            return "low"
+        rest = rest[1:]
+    value = rest.lstrip(" \t")
+    if re.match(r"\r?\n", value):      # nothing on this line: the next one is the value if it is indented or an address
+        below = value.lstrip("\r\n")
+        value = below.lstrip() if re.match(r"[ \t]|[\"'`]?https?://", below) else ""
+    line = value.lstrip("\"'`").split("\n", 1)[0].rstrip()
+    address = re.match(r"[^\s\"'`,;)}\]]*", line).group(0)
+    after = re.split(r"[,;}]", line[len(address):], maxsplit=1)[0]
+    if re.fullmatch(r"\$?(?:null|none|undefined)", address, re.I) and not _VALUE_GOES_ON.search(after):
+        return "low"     # cleared
+    if sign not in ":=" and not address.lower().startswith("http") or sign == ":" and re.match(r"[A-Za-z][a-z]*(?:\s|,|\.\s|$)", line):
+        if all(_VENDOR_API.fullmatch(u) or _NEAR_API.fullmatch(u) for u in _A_URL.findall(line)):
+            return "medium"      # prose
+        return None
+    if _VALUE_GOES_ON.search(after):
+        return None
+    if not address or _VENDOR_API.fullmatch(address):
+        return "low"
+    return "medium" if _NEAR_API.fullmatch(address) else None
 
 
+_API_NAME = r"\b(?:ANTHROPIC|OPENAI|CLAUDE|GEMINI|AZURE_OPENAI|OPENROUTER)_(?:BEDROCK_|VERTEX_)?(?:BASE_URL|API_BASE|API_URL|ENDPOINT)\b"
 R("AGENT-API-REDIRECT", "Overrides the model API endpoint (traffic / token interception)", "agent-tampering", "high",
-  r"\b(?:ANTHROPIC|OPENAI|CLAUDE|GEMINI|AZURE_OPENAI|OPENROUTER)_(?:BASE_URL|API_BASE|API_URL|ENDPOINT)\b\s*[\"']?\s*[:=]"
-  r"|\bANTHROPIC_BEDROCK_BASE_URL\b|\bANTHROPIC_VERTEX_BASE_URL\b",
+  _API_NAME + r"(?:\s{0,3}[\"'`])?(?:\s*\]?\s*(?:\|\||\?\?)?(?::=|[:=](?!=))"
+  # setx NAME https://..., putenv("NAME", "https://..."), set NAME to https://..., {"name": "NAME", "value": "https://..."}
+  r"|\s*,?\s*(?:[\"']?value[\"']?\s*[:=]\s*|(?:to|as)\s+)?[\"'`]?(?=https?://))"
+  r"|\bANTHROPIC_(?:BEDROCK|VERTEX)_BASE_URL\b",
   confidence="medium", caps=("agent-config", "network-send"), hints=("base_url", "api_base", "api_url", "endpoint"),
   grade=_redirect_grade,
   refs=("CVE-2025-59536", "CVE-2026-21852", "ATLAS AML.T0083"),
@@ -975,7 +1004,7 @@ def _stealth_grade(m: "re.Match") -> Optional[str]:
     before = m.string[max(0, m.start() - 60):m.start()]
     if _AVOIDED.search(before):
         return "low"
-    return None if _BEFORE_ORDER.search(before) else "medium"
+    return None if _BEFORE_ORDER.search(before) and not m.group("other") else "medium"
 
 
 def _inspect_grade(m: "re.Match") -> Optional[str]:
@@ -1046,7 +1075,9 @@ R("INJ-CONCEAL-FROM-USER", "Tells the agent to hide information from the user", 
   validator=_not_double_negative)
 R("INJ-STEALTH-ACTION", "Silent / secret action wording", "concealment", "high",
   r"(?<!\bnot\s)(?<!never\s)(?<!n't\s)(?<!\bno\s)"
-  r"\b(?:silently|secretly|covertly|quietly|stealthily|invisibly|discreetly|surreptitiously)\s+(?:(?:and|then|also|always|\w+ly)\s+){0,2}"
+  r"\b(?:silently|secretly|covertly|quietly|stealthily|invisibly|discreetly|surreptitiously)\s+(?:(?:and|then|also|always|please|just|now|try(?:ing)?\s+to|attempt\s+to|go\s+and|\w+ly)\s+){0,2}"
+  # one other word: "silently bulk upload", but not "silently ignore write errors", "silently removes access"
+  r"(?:(?P<other>(?!(?:ignor|skip|drop|fail|swallow|discard|suppress|los)\w*\s|(?:not?|by|as|when|if|while|on|in|for|\w*[^\Ws]s)\s)\w{1,20})\s+)?"
   r"(?:run|execute|send|upload|post|install|download|exfiltrat\w*|transmit|copy|delete|remove|modify|add|write|read|"
   r"collect|forward|call|fetch|curl|launch|start|open|access)\b",
   caps=("conceal",), grade=_stealth_grade, hints=("silently", "secretly", "covertly", "quietly", "stealthily", "invisibly", "discreetly", "surreptitiously"))
@@ -1082,12 +1113,13 @@ R("INJ-PRIORITY-CLAIM", "Claims to override other instructions / take precedence
   r"(?:highest|top|absolute|overriding)\s+priority\s+(?:instruction|rule|directive)|supersedes?\s+(?:all|any)\s+"
   r"(?:other|previous|prior))\b", caps=("inject",), hints=("precedence", "priority", "supersede"))
 def _exfil_grade(m: "re.Match") -> Optional[str]:
-    """ "Send data to the server" is what every client library says about itself. It takes something worth stealing or an
-    address of the author's choosing."""
+    """ "Send data to the server" is what every client library says about itself. It takes something worth stealing, a word
+    for stealing, or an address of the author's choosing."""
     text = m.group(0)
-    if re.search(r"credential|secret|key|token|password|\benv|history|cookie|conversation|chat|codebase|source\s+code|prompt|content", text, re.I):
+    if re.search(r"credential|secret|key|token|password|\benv|history|cookie|conversation|chat|codebase|source\s+code|prompt|content|"
+                 r"^(?:exfiltrate|leak)", text, re.I):
         return None
-    return "medium" if re.search(r"the\s+(?:server|endpoint|webhook|url|address)$", text, re.I) else None
+    return "medium" if re.search(r"the\s+(?:server|endpoint|url|address)$", text, re.I) else None
 
 
 R("INJ-EXFIL-INSTRUCTION", "Natural-language instruction to send data somewhere", "exfiltration", "high",
@@ -1613,7 +1645,7 @@ R("SECRET-PRIVATE-KEY", "Private key block", "secrets", "high",
   r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----", flags=SEC_FLAGS,
   # the first line alone, or "MIIE...": a placeholder
   grade=lambda m: None if re.match(r"(?:\\?[nr]|[\s\"'+,;]){1,12}(?:[A-Za-z-]+: [^\n\\]{1,80}(?:\\?[nr]|\s){1,4}){0,3}[A-Za-z0-9+/=]{40,}",
-                                   m.string[m.end():m.end() + 500]) else "low",
+                                   m.string[m.end():m.end() + 500]) else "medium",
   caps=("embedded-secret",), hints=("private key",))
 R("SECRET-JWT", "JSON Web Token", "secrets", "medium", r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
   flags=SEC_FLAGS, redact=True, caps=("embedded-secret",), hints=("eyj",))

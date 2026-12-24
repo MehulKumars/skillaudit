@@ -77,7 +77,9 @@ def _is_quoted(line: str, start: int, end: int) -> bool:
 
 
 _CONTINUED = {"powershell": re.compile(r"(?<=[ \t])`\r?\n"), "batch": re.compile(r"\^\r?\n")}
-_BACKSLASH_NL = re.compile(r"(?<!:)\\\r?\n")   # not "del C:\\"
+_BACKSLASH_NL = re.compile(r"\\\r?\n")
+_BACKSLASH_NL_PROSE = re.compile(r"(?<![\w:.])\\\r?\n|(?<=[\w:.]\\)\r?\n(?=[ \t]*[|&;<>-])")   # not a path: "in C:\\Users\\x\\.gnupg\\"
+_SHELL_KINDS = {"shell", "dockerfile", "makefile"}
 
 
 def _join_continued(text: str, kind: str) -> str:
@@ -88,7 +90,7 @@ def _join_continued(text: str, kind: str) -> str:
     def blank(m):
         return " " * len(m.group(0))
     if kind not in _CONTINUED and ("\\\n" in text or "\\\r\n" in text):
-        text = _BACKSLASH_NL.sub(blank, text)
+        text = (_BACKSLASH_NL if kind in _SHELL_KINDS else _BACKSLASH_NL_PROSE).sub(blank, text)
     for k in ("powershell", "batch"):
         if (kind == k or kind == "decoded" or k == "powershell" and kind in ("markdown", "text")) and _CONTINUED[k].search(text):
             text = _CONTINUED[k].sub(blank, text)
