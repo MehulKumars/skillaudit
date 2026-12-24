@@ -181,6 +181,13 @@ class Verdicts(ActionCase):
         left = [f for _, _, files in os.walk(res.reports) for f in files if f.endswith(".sarif")]
         self.assertEqual(left, ["skillaudit.sarif"])
 
+    def test_sarif_keeps_paths_with_spaces_and_signs(self):
+        self.put(".claude/skills/bad skill #1/SKILL.md", SKILL % "s")
+        self.put(".claude/skills/bad skill #1/my 100% script.sh", PIPE_TO_SHELL)
+        res = self.action()
+        uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in res.sarif()["runs"][0]["results"]}
+        self.assertIn(".claude/skills/bad%20skill%20%231/my%20100%25%20script.sh", uris)
+
     def test_fail_on_none_reports_the_verdict_and_passes(self):
         self.put("s/SKILL.md", SKILL % "s" + PIPE_TO_SHELL)
         res = self.action(path="s", fail_on="none", formats="md")

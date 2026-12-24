@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO_URL = "https://github.com/MehulKumars/skillaudit"
@@ -33,8 +33,8 @@ MAX_SARIF_RESULTS = 5000    # GitHub shows 5,000 results per run and rejects the
 
 # Scanner options that have an input of their own, or that make the scanner exit 0 without scanning.
 OWNED_OPTIONS = {"paths": "path", "output": "output", "format": "formats", "fail_on": "fail-on",
-                 "allowlist": "allowlist", "baseline": "baseline", "check_lock": "lock", "discover": "path",
-                 "stdout": None, "dry_run": None, "list_rules": None, "list_rules_md": None}
+                 "allowlist": "allowlist", "baseline": "baseline", "check_lock": "lock", "sarif": "formats",
+                 "discover": "path", "stdout": None, "dry_run": None, "list_rules": None, "list_rules_md": None}
 
 
 class ActionError(Exception):
@@ -299,7 +299,7 @@ def merge_sarif(scanned, workspace):
             rules.setdefault(rule["id"], rule)
         for result in run["results"]:
             place = result["locations"][0]["physicalLocation"]
-            name, member = place["artifactLocation"]["uri"], ""
+            name, member = unquote(place["artifactLocation"]["uri"], errors="surrogateescape"), ""
             if not os.path.lexists(os.path.join(home, name)):
                 name, _, member = name.partition("!/")
             text = result["message"]["text"]
