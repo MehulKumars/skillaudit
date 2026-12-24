@@ -16,7 +16,7 @@ import zlib
 from collections import Counter
 from typing import List, Optional, Tuple
 
-from .filetypes import TEXT_EXTS, decode_text, entropy, extract_strings, sniff_magic
+from .filetypes import MEDIA_MAGICS, decode_text, entropy, extract_strings, sniff_magic
 from .model import Finding, TextUnit
 from .rules import CATEGORY_INFO
 from .sanitize import visible
@@ -561,7 +561,6 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
     units: List[TextUnit] = []
     subs: List[Entry] = []
     lname = name.lower()
-    want_strings = False
 
     if magic in EXECUTABLE:
         desc = {"pe": "Windows PE executable/DLL", "elf": "Linux ELF binary", "macho": "macOS Mach-O binary",
@@ -569,16 +568,13 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
         findings.append(F("BIN-NATIVE-EXECUTABLE", "Native executable bundled (%s)" % desc, "high", "binary", path,
                           "Skills rarely need native binaries; this code cannot be reviewed. Verify its origin and "
                           "hash, or rebuild from source.", caps=("execute",)))
-        want_strings = True
     elif magic in ("java-class", "wasm"):
         findings.append(F("BIN-COMPILED-CODE", "Compiled bytecode bundled (%s)" % magic, "high", "binary", path,
                           "Compiled code cannot be reviewed as text.", caps=("execute",)))
-        want_strings = True
     elif magic == "pickle" or lname.endswith((".pkl", ".pickle", ".joblib", ".dill")):
         findings.extend(_pickle(path, data))
     elif magic == "ole":
         findings.extend(_ole(path, data))
-        want_strings = True
     elif magic == "pdf":
         f, u = _pdf(path, data)
         findings.extend(f)
@@ -591,22 +587,14 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
     elif magic == "sqlite":
         findings.append(F("BIN-SQLITE-DATABASE", "SQLite database bundled", "medium", "binary", path,
                           "Could contain harvested data (browser stores are SQLite). Inspect its tables."))
-        want_strings = True
-    elif magic == "lnk":
-        want_strings = True
     elif magic == "chm":
         findings.append(F("BIN-CHM", "Compiled HTML help file", "high", "binary", path, "CHM files can run scripts."))
-        want_strings = True
-    elif magic in ("pyc",) or lname.endswith((".pyc", ".pyo")):
-        want_strings = True
-    elif magic in ("", "binary") or magic not in ("mp4", "mp3", "wav", "ogg", "flac", "webm", "avi", "woff", "woff2",
-                                                    "ttf", "webp", "bmp", "ico", "tiff", "ds_store"):
+    elif magic not in MEDIA_MAGICS | {"lnk", "pyc", "ds_store"} and not lname.endswith((".pyc", ".pyo")):
         ent = entropy(data[:1_000_000])
         if ent > 7.6 and len(data) > 4096:
             findings.append(F("BIN-HIGH-ENTROPY-UNKNOWN", "Unidentified high-entropy binary (encrypted / packed?)",
                               "medium", "binary", path, "Entropy %.2f bits/byte and no known file signature." % ent,
                               caps=("obfuscation",)))
-        want_strings = True
 
     if magic in ("png", "jpeg", "gif", "webp", "bmp", "ico", "mp4", "mp3", "wav", "ttf", "woff", "woff2", "pdf"):
         poly = _polyglot(data)
@@ -615,22 +603,35 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
                               "obfuscation", path, "The file is also another file type - a common smuggling trick.",
                               caps=("obfuscation", "hidden")))
 
-    if want_strings:
-        limit = len(data) if os.path.splitext(lname)[1] in TEXT_EXTS else STRINGS_CAP
-        s = extract_strings(data, limit)
+    if magic != "pdf":  # the whole file: a command in the middle of a song is a command
+        s = extract_strings(data[:len(data) - sum(len(e.data) for e in subs)])  # appended data is scanned as a file of its own
+        if units:  # without the metadata that has been read already
+            known = {x for u in units for x in extract_strings(u.text.encode("utf-8", "replace")).split("\n")}
+            known |= {x.partition(": ")[2] for x in known}
+            s = "\n".join(x for x in s.split("\n") if x not in known)
+        if magic in MEDIA_MAGICS and len(s) > MEDIA_STRINGS:
+            s = _readable(s)
         if s:
-            units.append(TextUnit(path, s, "binary-strings", origin="strings"))
-        if len(data) > limit:
-            findings.append(F("BIN-STRINGS-TRUNCATED", "Only the beginning of a large binary was searched", "low", "binary",
-                              path, "Text was extracted from the first %d of %d bytes." % (limit, len(data)), conf="high"))
-    elif magic in ("mp4", "mp3", "ogg", "flac", "webm", "tiff", "ico", "woff", "woff2", "ttf"):
-        s = extract_strings(data if len(data) <= 131072 else data[:65536] + b"\0" + data[-65536:])
-        if s:  # tags at the beginning, appended text at the end
             units.append(TextUnit(path, s, "binary-strings", origin="strings"))
     return findings, units, subs
 
 
-STRINGS_CAP = 2_000_000
+MEDIA_STRINGS = 1_000_000
+READABLE = re.compile(r"(?:[A-Za-z]{2,20}[ \t/.:|=_-]{1,5}){3}|(?!(.)\1{5})[A-Za-z0-9+/=_-]{20}")
+
+
+def _readable(text: str) -> str:
+    """The pixels of a dark photo and the samples of a quiet song are printable, so uncompressed media can hold megabytes of
+    "text". Of that much, only the surroundings of three words in a row or of a long token are searched."""
+    out, pos = [], 0
+    for m in READABLE.finditer(text):
+        lo, hi = max(pos, m.start() - 200), min(len(text), m.end() + 200)
+        if lo > pos:
+            out.append("\n")
+        if hi > lo:
+            out.append(text[lo:hi])
+            pos = hi
+    return "".join(out)
 
 
 def _polyglot(data: bytes) -> str:
@@ -811,12 +812,26 @@ def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
 
 # ---------------------------------------------------------------------- images and other media
 
-META_CAP = 4_000_000      # characters of metadata taken from one image
+class _Texts(list):
+    """The metadata text of one image, up to a limit."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.room, self.cut = 4_000_000, False
+
+    def add(self, text: str) -> None:
+        self.cut = self.cut or len(text) > self.room
+        if text and self.room:
+            self.append(text[:self.room])
+            self.room -= len(self[-1])
+
+    def inflate(self, data: bytes) -> bytes:
+        return _inflate(data, "zlib", self.room + 1)[0]  # one more than fits, so that add() notices
 
 
-def _png(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
+def _png(data: bytes, texts: "_Texts") -> Tuple[Optional[int], int]:
     """Collect metadata text; return (end of the image or None, where reading stopped)."""
-    pos, room = 8, META_CAP
+    pos = 8
     while pos + 8 <= len(data):
         length = int.from_bytes(data[pos:pos + 4], "big")
         ctype = data[pos + 4:pos + 8]
@@ -827,17 +842,17 @@ def _png(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
         if ctype in (b"tEXt", b"zTXt", b"iTXt"):
             key, _, rest = body.partition(b"\0")
             if ctype == b"zTXt":
-                rest = _inflate(rest[1:], "zlib", min(1_000_000, max(1, room)))[0]
+                rest = texts.inflate(rest[1:])
             elif ctype == b"iTXt":
                 packed, rest = rest[:1] == b"\x01", rest[2:].partition(b"\0")[2].partition(b"\0")[2]
                 if packed:
-                    rest = _inflate(rest, "zlib", min(1_000_000, max(1, room)))[0]
+                    rest = texts.inflate(rest)
             text = "%s: %s" % (key.decode("latin-1"), rest.decode("utf-8" if ctype == b"iTXt" else "latin-1", "replace"))
-        elif ctype not in (b"IHDR", b"PLTE", b"IDAT", b"fdAT", b"IEND", b"iCCP"):
+        elif ctype == b"iCCP":
+            text = _long_strings(texts.inflate(body.partition(b"\0")[2][1:]))
+        elif ctype not in (b"IHDR", b"PLTE", b"IDAT", b"fdAT", b"IEND"):
             text = _long_strings(body)
-        if text and room > 0:
-            texts.append(text[:room])
-            room -= len(text)
+        texts.add(text)
         pos += 12 + length
         if ctype == b"IEND":
             return min(pos, len(data)), pos
@@ -846,12 +861,12 @@ def _png(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
 
 def _long_strings(data: bytes) -> str:
     """Readable text in a metadata block, without the short codes that binary metadata is full of."""
-    found = extract_strings(data, 200_000).splitlines()
+    found = extract_strings(data).splitlines()
     return "\n".join(x for x in found if len(x) >= 12 and not re.fullmatch(r"[\W\d_]+", x))
 
 
-def _jpeg(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
-    pos, room = 2, META_CAP
+def _jpeg(data: bytes, texts: "_Texts") -> Tuple[Optional[int], int]:
+    pos = 2
     while pos + 4 <= len(data) and data[pos] == 0xFF:
         marker = data[pos + 1]
         if marker == 0xD9:  # end of image; phones append previews, which are complete JPEGs of their own
@@ -867,9 +882,7 @@ def _jpeg(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
             return None, pos
         seg = data[pos + 4:pos + 2 + length]
         text = seg.decode("latin-1") if marker == 0xFE else _long_strings(seg) if 0xE0 <= marker <= 0xEF else ""
-        if text and room > 0:
-            texts.append(text[:room])
-            room -= len(text)
+        texts.add(text)
         pos += 2 + max(2, length)
         if marker == 0xDA:  # compressed pixels run up to the next real marker
             m = JPEG_MARKER.search(data, pos)
@@ -884,10 +897,10 @@ def _jpeg(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
 JPEG_MARKER = re.compile(rb"\xff[^\x00\xff\xd0-\xd7]")
 
 
-def _gif(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
+def _gif(data: bytes, texts: "_Texts") -> Tuple[Optional[int], int]:
     if len(data) < 13:
         return None, len(data)
-    pos, room, steps = 13, META_CAP, 0
+    pos, steps = 13, 0
     if data[10] & 0x80:
         pos += 3 << ((data[10] & 7) + 1)
     while pos < len(data):
@@ -903,9 +916,8 @@ def _gif(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
             break
         blocks = []
         while at < len(data) and data[at]:
-            if is_text and room > 0:
+            if is_text:
                 blocks.append(data[at + 1:at + 1 + data[at]])
-                room -= data[at]
             at += 1 + data[at]
             steps += 1
             if steps > 2_000_000:
@@ -915,13 +927,12 @@ def _gif(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
         text = b"".join(blocks)
         if kind == 0x21 and data[pos + 1] == 0xFF:
             text = _long_strings(text).encode("latin-1", "replace")
-        if text:
-            texts.append(text.decode("latin-1"))
+        texts.add(text.decode("latin-1"))
         pos = at + 1
     return None, pos
 
 
-def _riff(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
+def _riff(data: bytes, texts: "_Texts") -> Tuple[Optional[int], int]:
     """WebP, WAV, AVI. A stream of unknown length has size 0 or -1, a long AVI is several RIFF blocks in a row."""
     pos = 0
     while data[pos:pos + 4] == b"RIFF":
@@ -930,18 +941,18 @@ def _riff(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
             return None, pos + 12
         pos += 8 + size + (size & 1)
     for m in itertools.islice(re.finditer(rb"EXIF|XMP |LIST", data[:pos]), 20):
-        texts.append(_long_strings(data[m.start():m.start() + 200_000]))
+        texts.add(_long_strings(data[m.start():m.start() + 200_000]))
     return min(pos, len(data)), pos
 
 
-def _bmp(data: bytes, texts: List[str]) -> Tuple[Optional[int], int]:
+def _bmp(data: bytes, texts: "_Texts") -> Tuple[Optional[int], int]:
     size = int.from_bytes(data[2:6], "little")
     return (size if size <= len(data) else None), 14
 
 
 def _image(path: str, data: bytes, magic: str) -> Tuple[List[Finding], List[TextUnit], List[Entry]]:
     findings: List[Finding] = []
-    texts: List[str] = []
+    texts = _Texts()
     end, stopped = {"png": _png, "jpeg": _jpeg, "gif": _gif, "bmp": _bmp}.get(magic, _riff)(data, texts)
     units: List[TextUnit] = []
     subs: List[Entry] = []
@@ -952,12 +963,12 @@ def _image(path: str, data: bytes, magic: str) -> Tuple[List[Finding], List[Text
             findings.append(F("BIN-IMAGE-METADATA-TEXT", "Image metadata contains instruction-like text", "medium",
                               "hidden-content", path, "Metadata is invisible in image viewers but readable by tools "
                               "and multimodal agents.", [visible(meta, 400)], caps=("hidden",), tags=("hidden",)))
+    if texts.cut:
+        findings.append(F("COVERAGE-PARTIAL", "File only partially scanned", "medium", "filesystem", path,
+                          "The metadata unpacks to more than the scanner reads; the rest was NOT scanned.", origin="coverage"))
     if end is None and len(data) - stopped > 16:
         findings.append(F("BIN-IMAGE-DAMAGED", "Image file is damaged or cut short", "low", "binary", path,
                           "Its structure ends at byte %d of %d; the rest was searched for text." % (stopped, len(data))))
-        s = extract_strings(data[stopped:], STRINGS_CAP)
-        if s:
-            units.append(TextUnit(path, s, "binary-strings", origin="strings"))
     if end is not None and end < len(data):
         trailing = data[end:]
         if len(trailing) > 16 and trailing.strip(b"\x00\r\n ") != b"":

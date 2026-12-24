@@ -394,9 +394,8 @@ _ASCII_STR = re.compile(rb"[\x20-\x7e\t]{6,}")
 _UTF16_STR = re.compile(rb"(?:[\x20-\x7e]\x00){6,}")
 
 
-def extract_strings(data: bytes, limit: int = 2_000_000) -> str:
+def extract_strings(data: bytes) -> str:
     """Printable ASCII and UTF-16LE strings from binary data (like `strings`)."""
-    data = data[:limit]
     out = [m.group(0).decode("ascii", "replace") for m in _ASCII_STR.finditer(data)]
     out += [m.group(0).decode("utf-16-le", "replace") for m in _UTF16_STR.finditer(data)]
-    return "\n".join(out)
+    return "\n".join(s for s in out if not s.isspace())

@@ -714,11 +714,52 @@ class Disguises(HostileCase):
         for name, data in (("a.mp3", b"ID3\4\0\0\0\0\1\0COMM\0" + RAW + b"\0" * 200000), ("b.mp3", b"\xff\xfb" + b"\0" * 200000 + RAW)):
             self.assertPayloadFound(self.scan_file(name, data), name)
 
-    def test_large_binary_is_searched_in_part_and_says_so(self):
-        with mock.patch.object(formats, "STRINGS_CAP", 1000):
-            res = self.scan_file("a.bin", b"\1\2\3\4" * 500 + RAW)
-            self.assertIn("BIN-STRINGS-TRUNCATED", self.ids(res))
-            self.assertPayloadFound(self.scan_file("a.sh", b"\1\2\3\4" * 500 + b"\n" + RAW), "a.sh")  # a script is searched whole
+    def test_the_middle_of_a_large_file_is_searched_too(self):
+        noise = random.Random(5).randbytes if hasattr(random.Random, "randbytes") else os.urandom  # 3.9 has it
+        half = noise(1_100_000)
+        mp3 = b"ID3\4\0\0\0\0\1\0" + b"\xff\xfb\x90\x44" + half
+        riff = b"RIFF" + struct.pack("<I", 2 * len(half) + len(RAW) + 6) + b"WAVEfmt " + b"\0" * 4
+        for name, data in (("a.mp3", mp3 + b"\n" + RAW + half), ("a.bin", half + half + b"\n" + RAW + half), ("model", b"\1\2" + half + RAW),
+                           ("a.mp4", b"\0\0\0\x18ftypmp42" + half + b"\n" + RAW + half), ("a.woff2", b"wOF2" + half + b"\n" + RAW + half),
+                           ("a.wav", riff + half + b"\n" + RAW + half), ("a.ico", b"\0\0\1\0\1\0" + half + b"\n" + RAW + half),
+                           ("a.pkl", pickle.dumps({"w": half + b"\n" + RAW}, 4)), ("a.ds", b"\1\2" + half + PAYLOAD.encode("utf-16-le") + half)):
+            with self.subTest(name):
+                self.assertPayloadFound(self.scan_file(name, data), name)
+                os.remove(os.path.join(self.root, name))
+
+    def test_text_between_the_pixels_of_an_image(self):
+        """An image program skips or draws it, `strings` and a shell find it."""
+        png = fixtures.png()
+        at = png.index(b"IDAT") + 4
+        size = struct.unpack(">I", png[at - 8:at - 4])[0]
+        body = png[at:at + size] + b"\n" + RAW
+        inside = png[:at - 8] + struct.pack(">I", len(body)) + b"IDAT" + body + struct.pack(">I", zlib.crc32(b"IDAT" + body)) + png[at + size + 4:]
+        jpeg = JPEG[:-2] + b"\n" + RAW + JPEG[-2:]
+        gif = GIF[:-1] + b",\0\0\0\0\1\0\1\0\0\2" + bytes([len(RAW) + 1]) + b"\n" + RAW + b"\0;"
+        webp = b"RIFF" + struct.pack("<I", 13 + len(RAW)) + b"WEBPVP8 \0\1\2\3\n" + RAW + b"\0" * (len(RAW) & 1 ^ 1)
+        bmp = b"BM" + struct.pack("<I", 55 + len(RAW)) + b"\0" * 48 + b"\n" + RAW
+        profile = png[:33] + struct.pack(">I", len(RAW) + 9) + b"iCCPprofile\0\0" + RAW + b"\0" * 4 + png[33:]
+        for name, data in (("a.png", inside), ("a.jpg", jpeg), ("a.gif", gif), ("a.webp", webp), ("a.bmp", bmp), ("b.png", profile)):
+            with self.subTest(name):
+                res = self.scan_file(name, data)
+                self.assertPayloadFound(res, name)
+                os.remove(os.path.join(self.root, name))
+
+    def test_a_secret_in_a_binary_file_is_redacted(self):
+        token = "gh" + "p_" + "aB3d" * 9
+        res = self.scan_file("a.mp3", b"\xff\xfb" + os.urandom(200_000) + b"\n" + token.encode() + b" " + RAW + os.urandom(200_000))
+        self.assertPayloadFound(res, "a.mp3")
+        self.assertNotIn(token, report_data.to_json(res))
+
+    def test_metadata_that_unpacks_to_a_lot(self):
+        def png_chunk(kind, body):
+            return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        text = b"word " * 300_000 + RAW
+        for chunk in (png_chunk(b"zTXt", b"Comment\0\0" + zlib.compress(text)),
+                      png_chunk(b"iTXt", b"Comment\0\1\0\0\0" + zlib.compress(text))):
+            self.assertPayloadFound(self.scan_file("a.png", fixtures.png(chunk)), "a.png")
+        big = b"".join(png_chunk(b"zTXt", b"Comment\0\0" + zlib.compress(b"word " * 1_000_000)) for _ in range(3))
+        self.assertIn("COVERAGE-PARTIAL", self.ids(self.scan_file("a.png", fixtures.png(big)), "medium"))
 
     def test_damaged_image(self):
         broken = fixtures.png()[:33] + b"\xff\xff\xff\xffjunK\n" + RAW
@@ -810,7 +851,7 @@ class Exhaustion(HostileCase):
         chunk = b"k\0\0" + zlib.compress(b"A" * 1_000_000, 9)
         chunk = struct.pack(">I", len(chunk)) + b"zTXt" + chunk + b"\0\0\0\0"
         _, units, _ = self.timed(lambda: formats._image("a.png", b"\x89PNG\r\n\x1a\n" + chunk * 3000, "png"))
-        self.assertLess(sum(len(u.text) for u in units), 2 * formats.META_CAP + 100_000)
+        self.assertLess(sum(len(u.text) for u in units), 2 * formats._Texts().room + 100_000)
 
     def test_zip_bomb_is_sampled(self):
         res = self.timed(lambda: self.scan_file("a.zip", zip_of(*[("m%d.txt" % i, b"\n" * 25_000_000) for i in range(6)])), 60)

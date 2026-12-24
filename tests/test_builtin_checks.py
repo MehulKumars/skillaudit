@@ -572,7 +572,6 @@ NOT_FROM_DISK = OrderedDict([
     ("FS-MANY-FILES", "more than 1,000 files"),
     ("HIDE-PADDED-FILE", "a million blanks"),
     ("META-OVERSIZED", "a SKILL.md of 200,000 characters"),
-    ("BIN-STRINGS-TRUNCATED", "a binary file of more than 2 MB"),
     ("IOC-KNOWN-BAD-HASH", "a file with a listed hash would be the malware itself"),
     ("COVERAGE-UNREADABLE", "root and Windows ignore the read permission"),
     ("COVERAGE-ANALYZER-ERROR", "an error in the scanner itself"),
@@ -811,12 +810,6 @@ class NotFromDisk(BuiltinCase):
         with mock.patch("skillaudit.scanner.MANIFEST_CAP", 500):
             self.check("META-OVERSIZED", "high", self.scan(files).findings)
         self.assertNotIn("META-OVERSIZED", self.reported(files, {}))
-
-    def test_bin_strings_truncated(self):
-        files = {"a.bin": b"\1\2\3\4" * 500}
-        with mock.patch("skillaudit.formats.STRINGS_CAP", 1000):
-            self.check("BIN-STRINGS-TRUNCATED", "low", self.scan(files).findings)
-        self.assertNotIn("BIN-STRINGS-TRUNCATED", self.reported(files, {}))
 
     def test_ioc_known_bad_hash(self):
         content = b"harmless stand-in for a listed file\n"

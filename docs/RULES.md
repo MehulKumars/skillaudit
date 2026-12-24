@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-225 regex rules, by category. The 264 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+225 regex rules, by category. The 263 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -485,7 +485,6 @@ Several severities mean that it depends on what was found.
 | `BIN-RTF-REMOTE-TEMPLATE` | high | RTF remote template |
 | `BIN-SCRIPT-BINARY-PAYLOAD` | high | Script followed by unidentified binary data |
 | `BIN-SQLITE-DATABASE` | medium | SQLite database bundled |
-| `BIN-STRINGS-TRUNCATED` | low | Only the beginning of a large binary was searched |
 | `BIN-SVG-FOREIGNOBJECT` | medium | SVG <foreignObject> (embedded HTML) |
 | `BIN-SVG-HTML-EVENT-HANDLER` | medium | Inline event handlers in an SVG image |
 | `BIN-SVG-HTML-JS-URL` | high | javascript: URL |

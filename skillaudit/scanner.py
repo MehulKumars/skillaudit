@@ -48,7 +48,8 @@ LIMITATIONS = [
     "rug pulls, time/condition-triggered logic) cannot be observed.",
     "Natural-language attacks have no fixed syntax; novel phrasing can evade the injection rules.",
     "Compiled code (.pyc, native binaries, wasm) is only inspected via printable strings.",
-    "Text inside images (pixels) is not OCR'd; only image metadata and appended data are inspected.",
+    "Pictures are not looked at: text drawn in an image, or hidden in its pixel values, is not found. Metadata, appended "
+    "data and readable text between the pixels are searched.",
     "7z/rar/cab/dmg/iso archives and encrypted zip members cannot be opened offline with the standard library.",
     "Packed git history (.pack files) is not decompressed; loose git objects are.",
     "A clean result is not proof of safety. Pair this report with a sandboxed test run and author verification.",
@@ -369,7 +370,7 @@ class Scanner:
         res.capabilities = correlate.capability_summary(kept)
         res.risk_score, res.verdict, res.verdict_detail = correlate.score_and_verdict(kept)
         cov["files"] = len(records)
-        cov["incomplete"] = sorted({f.rule_id for f in kept if f.rule_id.startswith("COVERAGE-") or f.rule_id in LIMIT_IDS} |
+        cov["incomplete"] = sorted({f.rule_id for f in kept if f.rule_id.startswith("COVERAGE") or f.rule_id in LIMIT_IDS} |
                                    ({"COVERAGE-ANALYZER-ERROR"} if res.error else set()))
         cov["limitations"] = LIMITATIONS
         res.coverage = cov
@@ -647,7 +648,7 @@ class Scanner:
         ctx.findings.extend(found)
         if whole:  # mostly text, so search all of it and not only the parts where this format keeps text
             units = [u for u in units if u.origin != "strings"] + [
-                TextUnit(e.relpath, extract_strings(data, len(data)), "binary-strings", origin="strings")]
+                TextUnit(e.relpath, extract_strings(data), "binary-strings", origin="strings")]
         for u in units:
             self._scan_text(ctx, u)
         return any(f.rule_id == "BIN-IMAGE-DAMAGED" for f in found), list(subs)
