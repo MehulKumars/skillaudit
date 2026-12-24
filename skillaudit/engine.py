@@ -119,6 +119,29 @@ def _flow_sink(name: str) -> "re.Pattern":
         r"\$\{?" + sh + r"\}?[\"']?\s*\|\s*(?:" + INTERP + r")", re.I)
 
 
+def _raw_offset(pos: int, unit: TextUnit, view: TextUnit) -> int:
+    """The place in the file for a place in the view of it that was searched (they differ in the normalised view)."""
+    if view is unit:
+        return pos
+    line, col = view.line_col(pos)
+    starts = unit._line_starts()
+    return starts[min(line, len(starts)) - 1] + col - 1
+
+
+def _changed_lines(text: str, norm: str, around: int = 5) -> str:
+    """The normalised view, blank wherever nothing changed for several lines: those lines were searched already, and a
+    large bundle with a few accented letters should not be searched twice."""
+    old, new = text.split("\n"), norm.split("\n")
+    if len(old) != len(new):
+        return norm
+    keep = bytearray(len(new))
+    for i, (a, b) in enumerate(zip(old, new)):
+        if a != b:
+            for j in range(max(0, i - around), min(len(new), i + around + 1)):
+                keep[j] = 1
+    return "\n".join(ln if k else "" for ln, k in zip(new, keep))
+
+
 def _command_around(text: str, m) -> str:
     """The command a match belongs to: some rules match only its first word ("bash <(curl") or its end ("| iex")."""
     start = max(0, m.start() - 300)
@@ -199,10 +222,11 @@ class ContentEngine:
         out.extend(rf)
 
         if not work.text.isascii():
-            norm = normalized_view(code)
-            if norm and norm != code:
+            norm = normalized_view(work.text)
+            if norm and norm != work.text:
                 seen = {(f.rule_id, f.line) for f in rf}
-                out.extend(self._apply_rules(work, norm, spans, normalized=True, seen=seen))
+                view = TextUnit(work.path, _changed_lines(work.text, norm), work.kind, work.origin, work.depth, work.parent_line)
+                out.extend(self._apply_rules(work, _join_continued(view.text, work.kind), spans, view, seen))
 
         out.extend(self._flow_findings(work, code, {(f.rule_id, f.line) for f in rf}))
         out.extend(self._ioc_findings(work))
@@ -220,10 +244,12 @@ class ContentEngine:
         return out
 
     # ------------------------------------------------------------------ rules
-    def _apply_rules(self, unit: TextUnit, text: str, spans, normalized: bool = False,
+    def _apply_rules(self, unit: TextUnit, text: str, spans, view: Optional[TextUnit] = None,
                      seen: Optional[Set[Tuple[str, int]]] = None) -> List[Finding]:
+        """Search `text`, which has the offsets of `view`: the file itself, or its normalised form with the same lines."""
         low = text.lower()
-        view = unit if not normalized else TextUnit(unit.path, text, unit.kind, unit.origin, unit.depth, unit.parent_line)
+        normalized = view is not None
+        view = view or unit
         out: List[Finding] = []
         is_doc = unit.kind in ("markdown", "text")
         for rule in self.rules:
@@ -262,7 +288,7 @@ class ContentEngine:
                                                                   -CONF_RANK.get(judged[i][1][1], 1), i))
                 keep = set(order[:limit])
                 shown = [judged[i] for i in sorted(keep)]
-                rest = [judged[i][0].start() for i in range(len(judged)) if i not in keep]
+                rest = [_raw_offset(judged[i][0].start(), unit, view) for i in range(len(judged)) if i not in keep]
             else:
                 shown, rest = judged, []
             for idx, (m, (sev, conf, tags, origin, notes)) in enumerate(shown):
@@ -283,9 +309,10 @@ class ContentEngine:
                     message=" ".join(notes + ([rule.description] if rule.description else [])), origin=origin,
                     remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps), tags=tags,
                 )
-                out.append(_at(f, m.start()))
+                at = _raw_offset(m.start(), unit, view)
+                out.append(_at(f, at))
                 if idx == len(shown) - 1 and rest:
-                    _at(f, m.start(), *rest)  # the matches that are not shown still count for the chains
+                    _at(f, at, *rest)  # the matches that are not shown still count for the chains
                     if len(matches) >= MAX_MATCHES and sev_rank(sev) < sev_rank(rule.severity):
                         # nobody looked at the matches after the last one, so they get no benefit of the doubt
                         f.severity, f.confidence = rule.severity, rule.confidence
@@ -312,8 +339,9 @@ class ContentEngine:
                 pass
         tags: List[str] = []
         notes: List[str] = []
+        pos = _raw_offset(m.start(), unit, view)
         for a, b, label in spans:
-            if a <= m.start() < b:
+            if a <= pos < b:
                 origin = label
                 tags.append("hidden")
                 break

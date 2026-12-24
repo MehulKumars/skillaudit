@@ -180,7 +180,7 @@ def _inside_call(m: "re.Match", _line: str) -> bool:
 
 _STDIN_IS_DATA = re.compile(r"\s+(?:-\w+\s+)*(?:-m\s*json\.tool\b|-[a-zA-Z]*[ce]\s*(?P<q>['\"])(?P<code>[^\n]{0,400}))|\s+(?:-m\s+)?"
                             r"[\w./-]+\.(?:py|js|mjs|rb|pl)\b")
-_RUNS_STDIN = re.compile(r"\b(?:exec|eval|system|popen|source|bash|sh|compile|iex|runIn\w*)\b|\bFunction\b|/dev/stdin|\$\(|`|"
+_RUNS_STDIN = re.compile(r"\b(?:exec|eval|system|popen|Popen|subprocess|spawn|pickle|marshal|__import__|source|bash|sh|compile|iex|runIn\w*)\b|\bFunction\b|/dev/stdin|\$\(|`|"
                          r"\bcat\b|<\(")
 
 
