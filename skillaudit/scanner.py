@@ -18,7 +18,8 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from . import TOOL_NAME, __version__, correlate, iocs, redaction, skillmd, structure
 from .engine import ContentEngine, IOCSink
 from .filetypes import (ARCHIVE_MAGICS, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
-                        OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, sniff_magic, surface_for)
+                        OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for,
+                        other_reading, sniff_magic, surface_for)
 from .formats import Limits, analyze_binary, embedded_archive, office_text, open_archive, rtf_checks, svg_html_checks
 from .formats import _pickle as pickle_findings
 from .model import CONFIDENCES, SEVERITIES, FileRecord, Finding, ScanResult, TextUnit, max_sev, sev_rank
@@ -569,18 +570,20 @@ class Scanner:
                                     message="Encoding %s. grep-based reviews and many scanners miss UTF-16 content "
                                             "(decoded and scanned here)." % enc))
 
+        other, sure = other_reading(data, text, enc) if is_text else ("", False)
         if disguised:
             findings.append(Finding(rule_id="FS-DISGUISED-TEXT", title="Text file disguised by a binary signature",
                                     severity="high", category="obfuscation", path=e.relpath, confidence="high",
                                     origin="structure", capabilities=["hidden"],
                                     message="It starts like a %s file, but it is text. Tools that trust the first bytes "
                                             "skip it, while a shell or an agent reads it. It was scanned as text." % magic))
-        elif enc == DAMAGED_TEXT and (manifest or ext in TEXT_EXTS or magic == "shebang"):
+        elif sure or enc == DAMAGED_TEXT and (manifest or ext in TEXT_EXTS or magic == "shebang"):
             findings.append(Finding(rule_id="FS-TEXT-BROKEN-BYTES", title="Text file with NUL or invalid bytes",
                                     severity="medium", category="obfuscation", path=e.relpath, confidence="high",
                                     origin="structure", capabilities=["hidden"],
                                     message="grep and many scanners take such a file for binary and skip it. It was "
-                                            "scanned as text."))
+                                            "scanned as text%s." % (", and a second time the way a shell or another decoder "
+                                                                    "reads the same bytes" if other else "")))
         if not is_text:
             cov["binary_files"] += 1
             return rec, subs, None
@@ -590,6 +593,8 @@ class Scanner:
         origin = "ads" if e.meta.get("ads") else "file"
         unit = TextUnit(e.relpath, text, kind, origin=origin, is_skill_md=manifest)
         self._scan_text(ctx, unit)
+        if other:
+            self._scan_text(ctx, TextUnit(e.relpath, other, kind, origin="other-encoding", is_skill_md=manifest))
         findings.extend(self._guard(ctx, e.relpath, "the special-file check", structure.special_content_checks, e.relpath,
                                     text))
         if kind in ("svg", "html"):

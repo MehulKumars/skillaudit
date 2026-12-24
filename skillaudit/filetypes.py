@@ -5,7 +5,7 @@ import math
 import os
 import re
 from collections import Counter
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 # --------------------------------------------------------------------------
 # Magic bytes
@@ -157,10 +157,53 @@ def _damaged_text(data: bytes) -> Tuple[Optional[str], str]:
     return data.decode("utf-8", "replace"), DAMAGED_TEXT
 
 
+_RUN = re.compile(r"[\x20-\x7e\t]{4,}")
+
+
+def other_reading(data: bytes, text: str, encoding: str) -> Tuple[str, bool]:
+    """(what the same bytes say to a program that decodes them another way, is that surely meant to be read), or ("", False).
+
+    decode_text() has to choose, but a shell runs the ASCII lines of a file whatever its byte order mark says, and skips
+    NUL bytes. Lines keep their numbers; a line that reads the same both ways is just a dot."""
+    sure = True
+    if encoding.startswith(("utf-16", "utf-32")):
+        out, sure = _ascii_lines(data, text)
+    elif data.startswith((b"\xff\xfe", b"\xfe\xff")):  # decode_text() did not believe the mark
+        other = data[2:len(data) & ~1].decode("utf-16-le" if data[0] == 0xFF else "utf-16-be", "replace")
+        return (other, True) if _control_ratio(other) < 0.05 else ("", False)
+    else:
+        out = {i: line.replace("\0", "") for i, line in enumerate(text.split("\n")) if "\0" in line} if "\0" in text else {}
+    out = {i: line for i, line in out.items() if line.strip()}
+    return ("\n".join(out.get(i, ".") for i in range(max(out) + 1)), sure) if out else ("", False)
+
+
+def _ascii_lines(data: bytes, text: str) -> Tuple[Dict[int, str], bool]:
+    """ASCII in 16-bit text. The two bytes of a Chinese character can be ASCII as well, so a few letters prove nothing: only
+    a whole line of them without a NUL does. A character that ends in such a byte adds one letter to the ASCII text next to it."""
+    lines = {line.strip("\r") for line in text.split("\n")}
+    runs = set(_RUN.findall(text))
+    out, sure = {}, False
+    for i, raw in enumerate(data.split(b"\n")):
+        line = raw.replace(b"\0", b"").strip(b"\r").decode("latin-1")
+        if line in lines or not line:
+            continue
+        whole = bool(_RUN.fullmatch(line))
+        found = [r for r in _RUN.findall(line) if len(r) >= 10]
+        new = [r for r in found if not {r, r[1:], r[:-1], r[1:-1]} & runs]
+        if new or whole and found:
+            out[i] = " ".join(found if whole else new)
+            sure = sure or whole and bool(new) and b"\0" not in raw
+    return out, sure
+
+
 def decode_text(data: bytes) -> Tuple[Optional[str], str]:
     """Return (text, encoding) or (None, 'binary')."""
     if not data:
         return "", "empty"
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff") and b"\0" not in data[:32768]:  # 16-bit text has NULs, or is not ASCII
+        text, label = _damaged_text(data[2:])
+        if text is not None:
+            return text, label
     for bom, codec, label in _BOMS:
         if data.startswith(bom):
             try:
