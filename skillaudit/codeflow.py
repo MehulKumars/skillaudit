@@ -10,6 +10,7 @@ objects, imports from other files and most of the libraries are unknown to it, a
 """
 from __future__ import annotations
 
+import bisect
 import re
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
@@ -25,7 +26,7 @@ _REST = {"\"": re.compile(r"(?:[^\"\\\n]|\\[\s\S])*\""), "'": re.compile(r"(?:[^
          "\"\"\"": re.compile(r"(?:[^\"\\]|\\[\s\S]|\"(?!\"\"))*\"\"\""), "'''": re.compile(r"(?:[^'\\]|\\[\s\S]|'(?!''))*'''")}
 _REGEX = re.compile(r"/(?:[^/\\\n\[]|\\.|\[(?:[^\]\\\n]|\\.){0,200}\]){1,500}/[a-z]{0,8}")
 _OPEN, _CLOSE = {"(": ")", "[": "]", "{": "}"}, {")", "]", "}"}
-_LOOKS_PYTHON = re.compile(r"(?m)^[ \t]*(?:from[ \t]+[\w.]+[ \t]+import\b|import[ \t]+[\w., \t]+$|(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(|(?:with|if|for|while|class|elif|try|except|else)\b[^\n{]*:[ \t]*(?:#[^\n]*)?$)|"
+LOOKS_PYTHON = re.compile(r"(?m)^[ \t]*(?:from[ \t]+[\w.]+[ \t]+import\b|import[ \t]+[\w., \t]+$|(?:async[ \t]+)?def[ \t]+\w+[ \t]*\(|(?:with|if|for|while|class|elif|try|except|else)\b[^\n{]*:[ \t]*(?:#[^\n]*)?$)|"
                            r"\b(?:subprocess|urllib|os\.system|sys\.executable)\b")
 _LOOKS_JS = re.compile(r"\b(?:const|let|var)[ \t]+[\w{\[]|\brequire[ \t]*\(|=>|\bfunction\b[^\n:]{0,200}\{|\bawait[ \t]+(?:fetch|import)\b|;[ \t]*$", re.M)
 
@@ -751,7 +752,7 @@ def follow(flow: Flow, text: str, shift: int = 0, fixed: bool = False) -> None:
     flow.mode = "sh"
     try:
         # What it looks like decides, and what looks like both is read as both: a word in a comment must not hide the rest.
-        python, script = bool(_LOOKS_PYTHON.search(text)), bool(_LOOKS_JS.search(text))
+        python, script = bool(LOOKS_PYTHON.search(text)), bool(_LOOKS_JS.search(text))
         for language in [True] * (python or not script) + [False] * script:
             reader = Reader(flow, text, shift, fixed, language)
             reader.run(0, len(reader.t))
@@ -759,3 +760,203 @@ def follow(flow: Flow, text: str, shift: int = 0, fixed: bool = False) -> None:
         flow.incomplete = True
     finally:
         flow.mode, flow.cwd = keep
+
+
+# --------------------------------------------------------------------------
+# Decoded text that a function hands back and the same file runs: exec(compile(_decode(), "<x>", "exec"))
+# --------------------------------------------------------------------------
+
+_DECODES = re.compile(
+    r"(?<![\w$])(?:(?:[\w$]+\.){0,4}(?:(?:urlsafe_|standard_)?b(?:16|32|64|85)decode|a85decode|unhexlify|a2b_(?:base64|hex|uu)|fromhex|decompress|"
+    r"inflateSync|gunzipSync|unzipSync|brotliDecompressSync|atob)|marshal\.loads|codecs\.decode)\s{0,9}\(|"
+    r"\bBuffer\.from\s{0,9}\([^()\n]{0,200}[\"'](?:base64|hex)[\"']|(?:\bbytes(?:array)?|\bchr|\bfromCharCode)\s{0,9}\([^\n]{0,200}?[\w)\]]\s?\^\s?[\w(]")
+_RUNS_TEXT = re.compile(r"(?<![\w.$])(?:builtins\.|__builtins__\.)?(?:exec|eval)\s{0,9}\(|\bos\.(?:system|popen)\s{0,9}\(|"
+                        r"\bsubprocess\.(?:run|call|Popen|check_call|check_output|getoutput)\s{0,9}\(")
+_RUNS_TEXT_JS = re.compile(r"(?<![\w.$])(?:window\.|globalThis\.|global\.)?(?:eval|Function)\s{0,9}\(")
+_PY_DEF = re.compile(r"(?m)^([ \t]{0,80})(?:async[ \t]{1,9})?def[ \t]{1,9}(\w{1,80})[ \t]{0,9}\(")
+_JS_DEF = re.compile(r"\bfunction\s{0,9}\*?\s{0,9}([\w$]{1,80})\s{0,9}\(|(?<![\w.$])([\w$]{1,80})\s{0,9}=\s{0,9}(?:async\s{0,9})?(?:function\b|\([^()\n]{0,200}\)\s{0,9}=>|[\w$]{1,80}\s{0,9}=>)")
+_GIVES = re.compile(r"(?<![\w.$])((?:self\.|this\.)?[A-Za-z_$][\w$]{0,80})(?:\s{0,9}:\s{0,9}[\w.\[\], ]{1,60})?\s{0,9}(?:=(?![=>])|\+=|:=)")
+_USED = re.compile(r"(?<![\w.$])(?:(?:self|this)\.)?[A-Za-z_$][\w$]{0,80}(\s{0,9}\()?|(?<=\)\.)[A-Za-z_$][\w$]{0,80}(\s{0,9}\()")
+
+
+def _bare(text: str, python: bool) -> str:
+    """The text with its comments and the insides of its strings blanked, every character still in its place."""
+    out, at = [], 0
+    for t in tokens(text, python) + [Token("line", "", len(text))]:
+        gap = text[at:t.at]
+        out.append(re.sub(r"[^\n]", " ", gap) if ("#" if python else "/") in gap else gap)
+        if t.kind == "string" and t.text.strip("\"'`") not in ("base64", "hex"):
+            out.append("\"" + re.sub(r"[^\n]", " ", t.text[1:-1]) + "\"" if len(t.text) > 1 else t.text)
+        else:
+            out.append(t.text)
+        at = t.at + len(t.text)
+    return "".join(out)
+
+
+def _closing(code: str, at: int, end: int, budget: "Budget") -> Tuple[int, int]:
+    """(end of the first argument, end of the list) of the brackets that open just before `at`."""
+    depth, first = 0, -1
+    for i in range(at, min(end, at + 4000)):
+        c = code[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                budget.spend(i - at)
+                return (i if first < 0 else first), i
+        elif c == "," and depth == 0 and first < 0:
+            first = i
+    budget.spend(4000)
+    return (first if first >= 0 else min(end, at + 4000)), min(end, at + 4000)
+
+
+class Budget:
+    """Characters that decoded_programs may look at. Ordinary files need a few times their length."""
+    def __init__(self, text: str):
+        self.left = 40 * len(text) + 200_000
+
+    def spend(self, count: int) -> None:
+        self.left -= count
+        if self.left < 0:
+            raise TooDeep
+
+
+def decoded_programs(text: str, python: bool) -> Optional[List[Tuple[int, int, str]]]:
+    """[(place of the call that runs it, place of the decoding, name of the function or variable)], or None when the file
+    is built so that following its names would take too long.
+
+    Names are followed inside their own function and at the top of the file; a function counts as decoding when what it
+    returns comes from a decoder, or from another function that does."""
+    if not _DECODES.search(text) or not (_RUNS_TEXT if python else _RUNS_TEXT_JS).search(text):
+        return []
+    try:
+        return _decoded_programs(_bare(text, python), python, Budget(text))
+    except TooDeep:
+        return None
+
+
+def _decoded_programs(code: str, python: bool, budget: Budget) -> List[Tuple[int, int, str]]:
+    scopes: List[Tuple[int, int, str]] = []
+    if python:
+        for m in _PY_DEF.finditer(code):
+            line = code.find("\n", _closing(code, m.end(), len(code), budget)[1])
+            end = line = len(code) if line < 0 else line
+            while line < len(code):
+                after = code.find("\n", line + 1)
+                after = len(code) if after < 0 else after
+                body = code[line + 1:after]
+                budget.spend(len(body) + 1)
+                if body.strip() and len(body) - len(body.lstrip()) <= len(m.group(1)):
+                    break
+                end = line = after
+            scopes.append((m.start(), end, m.group(2)))
+    else:
+        closing: Dict[int, int] = {}
+        opened: List[int] = []
+        for m in re.finditer(r"[{}]", code):
+            if m.group(0) == "{":
+                opened.append(m.start())
+            elif opened:
+                closing[opened.pop()] = m.end()
+        for m in _JS_DEF.finditer(code):
+            brace, line = code.find("{", m.end()), code.find("\n", m.end())
+            line = len(code) if line < 0 else line
+            block = 0 <= brace < line or m.group(1) and brace >= 0
+            scopes.append((m.start(), closing.get(brace, len(code)) if block else line, m.group(1) or m.group(2)))
+
+    # Which function is a place in? The innermost one: functions come in the order in which they start.
+    order: List[int] = []
+    owner: List[Tuple[int, int]] = [(0, -1)]
+    for k, (a, b, _) in enumerate(scopes):
+        while order and scopes[order[-1]][1] <= a:
+            gone = order.pop()
+            owner.append((scopes[gone][1], order[-1] if order else -1))
+        order.append(k)
+        owner.append((a, k))
+    while order:
+        gone = order.pop()
+        owner.append((scopes[gone][1], order[-1] if order else -1))
+    starts = [a for a, _ in owner]
+
+    def scope(at: int) -> int:
+        return owner[bisect.bisect_right(starts, at) - 1][1]
+
+    decoded: Dict[Tuple[int, str], int] = {}      # (function or -1, variable) -> place of the decoding
+    decoding: Dict[str, int] = {}                 # function -> place of the decoding
+
+    def source(a: int, b: int, where: int) -> Tuple[int, str]:
+        """Where the decoded text in code[a:b] comes from, and under which name; (-1, "") when there is none."""
+        budget.spend(b - a + 1)
+        m = _DECODES.search(code, a, b)
+        if m:
+            return m.start(), ""
+        for u in _USED.finditer(code, a, b):
+            word = re.sub(r"\s*\($", "", u.group(0))
+            if u.group(0).endswith("("):
+                plain = word.split(".")[-1]
+                if plain in decoding:
+                    return decoding[plain], plain
+            for key in ((where, word), (-1, word)):
+                if key in decoded:
+                    return decoded[key], word
+        return -1, ""
+
+    def statement(at: int) -> int:
+        end = _end_of_statement(code, at)
+        budget.spend(end - at + 1)
+        return end
+
+    gives = [(m.group(1), m.end(), statement(m.end())) for m in _GIVES.finditer(code)]
+    returns = [(m.end(), statement(m.end())) for m in re.finditer(r"(?<![\w.$])(?:return|yield)\b", code)]
+    # x => atob(x) has no "return"
+    arrows = [] if python else [(k, a, b) for k, (a, b, _) in enumerate(scopes) if "return" not in code[a:min(b, a + 4000)]]
+    for _ in range(4):      # a function that calls a function that decodes, a few times over
+        before = len(decoded) + len(decoding)
+        for name, a, b in gives:
+            where = scope(a)
+            if (where, name) not in decoded:
+                at, _name = source(a, b, where)
+                if at >= 0:
+                    if re.match(r"\s*lambda\b", code[a:b]):
+                        decoding.setdefault(name, at)
+                    else:
+                        decoded[(where, name)] = at
+        for a, b in returns:
+            where = scope(a)
+            if where >= 0 and scopes[where][2] not in decoding:
+                at, _name = source(a, b, where)
+                if at >= 0:
+                    decoding[scopes[where][2]] = at
+        for k, a, b in arrows:
+            if scopes[k][2] not in decoding:
+                at, _name = source(a, b, k)
+                if at >= 0:
+                    decoding[scopes[k][2]] = at
+        if len(decoded) + len(decoding) == before:
+            break
+    out = []
+    for m in (_RUNS_TEXT if python else _RUNS_TEXT_JS).finditer(code):
+        end = _closing(code, m.end(), len(code), budget)[1 if "Function" in m.group(0) else 0]      # new Function("a", body)
+        if "subprocess" in m.group(0) and code[m.end():end].lstrip()[:1] in ("[", "("):
+            continue        # a list: the decoded text is an argument or the input, not the command
+        at, name = source(m.end(), end, scope(m.start()))
+        if at >= 0:
+            out.append((m.start(), at, name))
+    return out
+
+
+def _end_of_statement(code: str, at: int) -> int:
+    """The end of the line or of the statement; brackets hold it together."""
+    depth = 0
+    for i in range(at, min(len(code), at + 4000)):
+        c = code[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                return i
+        elif c in "\n;" and depth == 0:
+            return i
+    return min(len(code), at + 4000)

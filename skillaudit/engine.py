@@ -5,7 +5,7 @@ import re
 from collections import defaultdict
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-from . import iocs
+from . import codeflow, iocs
 from .decoders import find_encoded, looks_like_code
 from .filetypes import str_entropy
 from .hidden import reading_view, scan_hidden
@@ -758,6 +758,30 @@ class ContentEngine:
                     "The decoded text" if src.lastgroup == "dec" else "The download", visible(hit[0], 60), unit.report_line(unit.line_col(at)[0]),
                     visible(unit.line_text(unit.line_col(at)[0]).strip()[:120], 160)), rule.description) if x),
                 remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps)), src.start(), at))
+        return out + self._decoded_programs(unit, text, seen)
+
+    def _decoded_programs(self, unit: TextUnit, text: str, seen: Set[Tuple[str, int]]) -> List[Finding]:
+        """Decoded text that comes out of a function and is run: exec(compile(_decode(), "<runtime>", "exec"))."""
+        rule, out = self.by_id.get("OBF-DECODE-EXEC"), []
+        python = unit.kind == "python" or unit.kind not in ("javascript", "markdown") and bool(codeflow.LOOKS_PYTHON.search(text))
+        if rule is None or not python and unit.kind != "javascript":
+            return out
+        found = codeflow.decoded_programs(text, python)
+        if found is None:
+            return [self._not_followed(unit, 0, "The names in this file are nested or repeated so often that the scanner stopped following where its "
+                                                "decoded text goes. The other checks looked at the whole file.")]
+        for runs, decodes, name in found[:50]:
+            line, col = unit.line_col(runs)
+            here, there = unit.report_line(line), unit.report_line(unit.line_col(decodes)[0])
+            if (rule.id, here) in seen or (rule.id, there) in seen:
+                continue
+            seen.add((rule.id, here))
+            out.append(_at(Finding(
+                rule_id=rule.id, title=rule.title, severity=rule.severity, category=rule.category, path=unit.path, line=here,
+                column=0 if unit.parent_line else col, confidence="high", origin=unit.origin,
+                snippet=visible(clip_around(unit.line_text(line), col - 1, col + 40), 400),
+                message=("This line runs text that was decoded in line %d%s. " % (there, " and handed over by '%s'" % visible(name, 60) if name else "")) + rule.description,
+                remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps)), min(runs, decodes), max(runs, decodes)))
         return out
 
     # ------------------------------------------------------------------ IOCs

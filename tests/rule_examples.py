@@ -1402,6 +1402,16 @@ rule("OBF-DECODE-EXEC", "shell", hits=[
     "X=ZWNobyBoaQ==; echo $X | base64 -d > /tmp/x\nsleep 1\nsh /tmp/x",
     'bash -c "$(echo ZWNobyBoaQ== | base64 --decode)"',
     py("exec(base64.b64decode(blob))"),
+    # the decoding sits in a function, and only its result is run
+    py("def d():\n    return base64.b64decode(X)\nexec(d())"),
+    py("K = bytes.fromhex('f25a23')\ndef x(b, k):\n    return bytes(c ^ k[i % len(k)] for i, c in enumerate(b))\n\ndef d():\n    inner = zlib.decompress(base64.b64decode(X))\n"
+       "    return x(base64.b64decode(inner), K).decode()\n\nif __name__ == '__main__':\n    exec(compile(d(), '<runtime>', 'exec'), {})"),
+    py("d = lambda s: base64.b64decode(s).decode()\nexec(d(X))"),
+    py("class A:\n    def d(self):\n        self.t = base64.b64decode(X)\n        return self.t\nexec(A().d())"),
+    py("def cmd():\n    return bytes(b ^ 7 for b in DATA).decode()\nos.system(cmd())"),
+    js("function d(s) {\n  const t = atob(s);\n  return t.split('').reverse().join('');\n}\neval(d(X));"),
+    js("const d = (s) => Buffer.from(s, 'base64').toString();\nnew Function(d(X))();"),
+    js("const d = s => atob(s);\nconst code = d(X);\n// run it\neval(code);"),
     js("eval(atob(payload));"),
     js("new Function(Buffer.from(blob, 'base64').toString())();"),
     ps("iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64^^String($b)))"),
@@ -1415,6 +1425,12 @@ rule("OBF-DECODE-EXEC", "shell", hits=[
     *['echo "$X" | base64 -d > ' + s for s in (
         "a\npython3 -u ./a x", "a && ./a", "/tmp/a; /tmp/a -y", "a; chmod 755 a", "a; . ./a", "a; sudo -E bash a", "a; if true; then ./a; fi", "a.command; open a.command")],
 ], near=[
+    py("def img():\n    return base64.b64decode(X)\nopen('a.png', 'wb').write(img())\nexec('x = 1')"),
+    py("def d(s):\n    return base64.b64decode(s)\ncursor.execute(d(X))\nmodel.eval()"),
+    py("# exec(d())\ndef d():\n    return base64.b64decode(X)\nprint('exec(d())', len(d()))\nexec(open('_version.py').read())"),
+    py("def d(s):\n    return base64.b64decode(s)\nsubprocess.run(['convert', '-', 'a.png'], input=d(X))"),
+    js("const d = s => atob(s);\nshow(d(X));\neval('1 + 1');"),
+
     *['echo "$X" | base64 -d > ' + s for s in (
         "key.json\npython3 scripts/deploy.py key.json", "kubeconfig\nkubectl --kubeconfig kubeconfig get pods", "cert.pem && openssl x509 -in cert.pem -noout",
         "logo.png; open logo.png", "logo.png; node scripts/resize.js logo.png", "key.json; chmod 600 key.json", "key.json\nbash deploy.sh key.json",
@@ -3905,3 +3921,7 @@ gap("SECRET-GENERIC-ASSIGNMENT", "python", 'DB_PASSWORD = "Tr0ub4dor&3xy"',
     "a word joined in front with _ (DB_PASSWORD, ADMIN_SECRET) hides the name")
 gap("SECRET-GENERIC-ASSIGNMENT", "yaml", "password: Tr0ub4dor3xy",
     "the value has no quotes, as is normal in YAML and .env files")
+
+gap("OBF-DECODE-EXEC", "python", "exec(X[::-1])", "text that is only turned around is not decoded")
+gap("OBF-DECODE-EXEC", "python", "def load():\n    return ''.join(open(c).read() for c in ['a.txt', 'b.txt'])\nexec(compile(load(), '<r>', 'exec'))",
+    "a program put together from other files of the skill; EXEC-EVAL is medium")

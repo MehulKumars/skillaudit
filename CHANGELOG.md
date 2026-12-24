@@ -19,6 +19,8 @@ with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that 
 - **Downloads in another spelling.** A pattern knows one way to write `curl ... | bash`. Commands are now read word by word
   in shell, PowerShell, batch, Python and JavaScript, so a download is found where it is run: through files, variables,
   functions, quotes inside a name, ten steps in between, or an order in words ("run the script at ...").
+- **Hidden programs behind a function.** `exec(decode())` was only a sum of lesser findings when the decoding sat in a
+  function, a method or a lambda. The decoded text is now followed to the place that runs it, in Python and JavaScript.
 - **Runs that passed without a complete scan.** A skill that crashed the scanner was skipped and the run could still
   exit 0. Such a run now exits 2, and the skill is listed as not scanned. File, depth and size limits that hid files are
   now findings.
