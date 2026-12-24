@@ -577,9 +577,10 @@ def analyze_binary(path: str, data: bytes, magic: str, name: str) -> Tuple[List[
     elif magic == "ole":
         findings.extend(_ole(path, data))
     elif magic == "pdf":
-        f, u = _pdf(path, data)
+        f, u, s = _pdf(path, data)
         findings.extend(f)
         units.extend(u)
+        subs.extend(s)
     elif magic in ("png", "jpeg", "gif", "webp", "bmp", "wav", "avi"):
         f, u, s = _image(path, data, magic)
         findings.extend(f)
@@ -726,7 +727,7 @@ def _ole(path: str, data: bytes) -> List[Finding]:
               "Binary office/installer format; cannot be reviewed as text.")]
 
 
-def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
+def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit], List[Entry]]:
     findings: List[Finding] = []
     doc = pdf.Pdf(data)
     if not doc.complete:
@@ -749,7 +750,8 @@ def _pdf(path: str, data: bytes) -> Tuple[List[Finding], List[TextUnit]]:
         if n:
             findings.append(F(rid, title, sev, "binary", path, "%d occurrence(s)." % n,
                               caps=("execute",) if sev in ("high", "critical") else ()))
-    return findings, [TextUnit(path, text, "text", origin="pdf-text") for text in doc.texts]
+    files = [Entry(relpath="%s!/%s" % (path, name), size=len(content), data=content, container=path) for name, content in doc.files]
+    return findings, [TextUnit(path, text, "text", origin="pdf-text") for text in doc.texts], files
 
 
 # ---------------------------------------------------------------------- images and other media

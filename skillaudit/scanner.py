@@ -650,6 +650,13 @@ class Scanner:
         found, units, subs = self._guard(ctx, e.relpath, "the binary-format analyzer", analyze_binary, e.relpath, data,
                                          magic, e.name, default=((), (), ()))
         ctx.findings.extend(found)
+        size = sum(len(s.data or b"") for s in subs)
+        if subs and (e.relpath.count("!/") >= self.opts.max_archive_depth + 2 or ctx.limits.used + size > ctx.limits.total_cap):
+            ctx.findings.append(Finding(rule_id="ARC-NESTING-LIMIT", title="Nested archive depth limit reached", severity="high",
+                                        category="archive", path=e.relpath, confidence="high", origin="coverage",
+                                        message="The files inside it were NOT scanned: too many levels, or too much in all."))
+            subs = ()
+        ctx.limits.used += size
         if whole:  # mostly text, so search all of it and not only the parts where this format keeps text
             units = [u for u in units if u.origin != "strings"] + [
                 TextUnit(e.relpath, extract_strings(data), "binary-strings", origin="strings")]
