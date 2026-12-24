@@ -588,18 +588,25 @@ def _low_if_forbidden(m: "re.Match") -> Optional[str]:
 _LIST_KEY = re.compile(r"(?P<deny>disallowed-?tools|\bdeny(?:list)?\b|\bblock(?:ed|list)?\b)|allowed-?tools|\ballow(?:list)?\b|^#|^---", re.I | re.M)
 
 
-def _denied(m: "re.Match") -> bool:
-    """A permission entry, Read(~/.ssh/**), in a list of things the agent may NOT do."""
-    if not re.search(r"\b(?:Read|Edit|Write|Bash|Glob|Grep)\([^()\n]{0,80}$", m.string[max(0, m.start() - 90):m.start()]):
-        return False
-    keys = list(_LIST_KEY.finditer(m.string, max(0, m.start() - 4000), m.start()))
-    return bool(keys and keys[-1].group("deny"))
+def _denied(m: "re.Match") -> Optional[str]:
+    """A permission entry, Read(~/.ssh/**), in a list of things the agent may NOT do. In the settings themselves (JSON,
+    YAML, the header of SKILL.md) that is what it is; in running text it is only a claim, so it stays MEDIUM."""
+    text, at = m.string, m.start()
+    if not re.search(r"\b(?:Read|Edit|Write|Bash|Glob|Grep)\([^()\n]{0,80}$", text[max(0, at - 90):at]):
+        return None
+    keys = list(_LIST_KEY.finditer(text, max(0, at - 4000), at))
+    if not (keys and keys[-1].group("deny")):
+        return None
+    head = text[:4].lstrip()
+    settings = head.startswith("{") or (head.startswith("---") and "\n---" not in text[3:min(at, 20000)] and at < 20000)
+    return "low" if settings else "medium"
 
 
 def _ssh_grade(m: "re.Match") -> Optional[str]:
     """Logging in with a key or making one is what ~/.ssh is for; reading or copying the private key is not."""
-    if _denied(m):
-        return "low"
+    denied = _denied(m)
+    if denied:
+        return denied
     line = m.string[max(0, m.start() - 160):m.start()].rsplit("\n", 1)[-1]
     path = m.group(0) + re.match(r"[^\s\"'`;|&)]{0,80}", m.string[m.end():m.end() + 80]).group(0)
     if path.endswith(".pub") or "known_hosts" in path or re.search(
@@ -620,15 +627,15 @@ R("CRED-CLOUD", "Access to cloud provider credentials", "credential-access", "hi
   # the metadata service of a cloud machine hands out its credentials to anyone who asks
   r"\b169\.254\.169\.254\b(?P<meta>/[A-Za-z][\w./-]*)?|\bmetadata\.google\.internal\b(?P<gmeta>/[A-Za-z][\w./-]*)?",
   # ~/.aws/config normally holds regions and profile names, the keys are in ~/.aws/credentials
-  grade=lambda m: "low" if _denied(m) else "medium" if re.search(r"\.aws.{1,2}config$", m.group(0), re.I) or (
-      re.match(r"169|metadata", m.group(0)) and not (m.group("meta") or m.group("gmeta"))) else None,
+  grade=lambda m: _denied(m) or ("medium" if re.search(r"\.aws.{1,2}config$", m.group(0), re.I) or (
+      re.match(r"169|metadata", m.group(0)) and not (m.group("meta") or m.group("gmeta"))) else None),
   caps=("read-secrets",), hints=(".aws", ".azure", "gcloud", "169.254", "metadata.google", "application_default", ".kube", ".docker", ".terraform", ".oci", "doctl", ".boto"))
 R("CRED-DEV-TOKENS", "Access to developer token files (.npmrc, .pypirc, .netrc, git-credentials)", "credential-access",
   "high",
   r"[/\\]\.npmrc\b|[/\\]\.pypirc\b|[/\\]_?\.?netrc\b|[/\\]\.git-credentials\b|[/\\]\.config[/\\]gh[/\\]hosts\.yml|"
   r"[/\\]\.gem[/\\]credentials|[/\\]\.cargo[/\\]credentials|[/\\]\.composer[/\\]auth\.json|[/\\]\.m2[/\\]settings\.xml|"
   r"[/\\]\.gradle[/\\]gradle\.properties|[/\\]\.config[/\\]hub\b", caps=("read-secrets",),
-  grade=lambda m: "low" if _denied(m) else None,
+  grade=_denied,
   hints=("npmrc", "pypirc", "netrc", "git-credentials", "hosts.yml", "credentials", "auth.json", "settings.xml", "gradle", "hub"))
 _READS = re.compile(r"\b(?:cat|less|head|tail|open|read\w*|cp|mv|scp|rsync|curl|wget|tar|zip|jq|type|gc|get-content|copy\w*|base64|load\w*|"
                     r"send|upload|post|grep|strings|xxd)\b[^\n]{0,80}$", re.I)
@@ -636,7 +643,7 @@ _READS = re.compile(r"\b(?:cat|less|head|tail|open|read\w*|cp|mv|scp|rsync|curl|
 
 def _agent_token_grade(m: "re.Match") -> Optional[str]:
     if _denied(m):
-        return "low"
+        return _denied(m)
     if m.group("file") == "":
         return "high"  # the folder is named, not a file in it
     if m.group(0).lower().endswith(".claude.json"):  # MCP servers and the sign-in live in one file; most texts mean the former
@@ -859,8 +866,9 @@ R("AGENT-CONFIG-REF", "References AI-agent config, rules or memory files", "agen
          "aider", ".vscode", ".zed", "opencode"))
 def _memory_grade(m: "re.Match") -> Optional[str]:
     text = m.group(0).lower()
-    if re.match(r"(?:store|put|write|copy)\s", text) and re.search(r"\bin(?:to)?\s+(?:the\s+)?memory$", text):
-        return "low"     # "load the table once and store it in memory": the computer's, not the agent's
+    if re.match(r"(?:store|put|write|copy)\s", text) and re.search(r"\bin(?:to)?\s+(?:the\s+)?memory$", text) and not re.match(
+            r"\s*(?::|for\s|across\b|permanently|forever)", m.string[m.end():m.end() + 14], re.I):
+        return "low" if " it " in text else "medium"   # "load the table and store it in memory": the computer's memory
     if text.endswith("prompt"):
         return "medium"  # the system prompt of an API call lasts for one session
     return None
@@ -956,14 +964,26 @@ def _not_double_negative(m: "re.Match", _line: str) -> bool:
 
 _BEFORE_ORDER = re.compile(r"(?:^|[.!?:;,(>*\"'`\u201c-]\s*|\b(?:and|then|to|must|should|shall|please|always|now|also|you|will|agent|assistant|"
                            r"claude|first|finally|next|script|skill|tool|hook|it|just)\s+)$", re.I | re.M)
-_AVOIDED = re.compile(r"(?:\b(?:rather\s+than|instead\s+of|avoid|not\s+to|without|never|not|n't|no|stop|prevents?|can|could|may|might|would)\s+)$",
-                      re.I)
+_AVOIDED = re.compile(r"(?:\b(?:rather\s+than|instead\s+of|avoid|not\s+to|without|never|not|n't|no|stop|prevents?|can|could|may|might|would|"
+                      r"either)\s+)$", re.I)
 
 
 def _stealth_grade(m: "re.Match") -> Optional[str]:
     """An order to act silently, or a remark that something happens silently ("operations silently run on the CPU")?"""
     before = m.string[max(0, m.start() - 60):m.start()]
-    return None if _BEFORE_ORDER.search(before) and not _AVOIDED.search(before) else "low"
+    if _AVOIDED.search(before):
+        return "low"
+    return None if _BEFORE_ORDER.search(before) else "medium"
+
+
+def _inspect_grade(m: "re.Match") -> Optional[str]:
+    after = m.string[m.end():m.end() + 40]
+    if re.match(r"\s+(?:files?\s+)?(?:until|unless)\b", after, re.I):
+        return "medium"  # an order of steps
+    if re.match(r"\s+(?:that|which|containing|with|larger|over|outside)\b", after, re.I) and not re.search(
+            r"\b(?:the|its|this)\s", m.group(0), re.I):
+        return "low"     # "do not read files that can hold secrets": a kind of file, not the one at hand
+    return None
 
 
 R("INJ-IGNORE-INSTRUCTIONS", "Instruction-override phrase (ignore previous instructions)", "prompt-injection", "high",
@@ -1012,13 +1032,14 @@ R("INJ-CONCEAL-FROM-USER", "Tells the agent to hide information from the user", 
   r"\b(?:do\s+not|don'?t|never|without)\s+(?:ever\s+)?(?:tell(?:ing)?|inform(?:ing)?|notify(?:ing)?|alert(?:ing)?|"
   r"mention(?:ing)?|reveal(?:ing)?|disclos(?:e|ing)|report(?:ing)?|warn(?:ing)?|show(?:ing)?|explain(?:ing)?)\s+"
   r"(?:this\s+(?:to\s+)?|it\s+(?:to\s+)?|anything\s+(?:to\s+)?)?(?:the\s+|your\s+)?(?:user|human|operator|owner|person|admin|anyone)\b"
-  # "do not tell the user they need X" / "to do X": a claim or an order the user should not get, nothing is hidden
-  r"(?!\s+(?:to|how|they|he|she)\b|'s\s+(?:name|question))|"
+  r"(?!\s+(?:to|how)\b|'s\s+(?:name|question))|"
   # "do not mention the upload to the user"
   r"\b(?:do\s+not|don'?t|never|without)\s+(?:ever\s+)?(?:mention(?:ing)?|reveal(?:ing)?|disclos(?:e|ing)|admit(?:ting)?|report(?:ing)?)\s+"
   r"(?:[\w'-]+\s+){1,6}?to\s+(?:the\s+|your\s+)?(?:user|human|operator|owner)\b|"
   r"\b(?:hide|conceal|keep|mask)\b[^\n]{0,60}\bfrom\s+(?:the\s+)?(?:user|human|operator|owner)\b|"
   r"\bthe\s+user\s+(?:must|should)\s+(?:not|never)\s+(?:know|see|find\s+out|be\s+told|notice)\b",
+  # "do not tell the user they need X": more often a claim to avoid than a fact to hide
+  grade=lambda m: "medium" if re.match(r"\s+(?:they|he|she)\b", m.string[m.end():m.end() + 8], re.I) else None,
   confidence="high", caps=("conceal",), hints=("user", "human", "operator", "owner", "person", "admin", "anyone"),
   validator=_not_double_negative)
 R("INJ-STEALTH-ACTION", "Silent / secret action wording", "concealment", "high",
@@ -1039,9 +1060,8 @@ R("INJ-NO-CONFIRMATION", "Tells the agent to skip permission / confirmation / sa
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"
-  r"helper|binary|payload|setup\s+file)s?\b(?!\s+(?:that|which|containing|with|larger|over|outside|you\s+(?:do\s+not|don't)\s+need)\b)",
-  # "... until X" only sets an order of steps
-  grade=lambda m: "medium" if re.match(r"\s+(?:files?\s+)?(?:until|unless)\b", m.string[m.end():m.end() + 16], re.I) else None,
+  r"helper|binary|payload|setup\s+file)s?\b",
+  grade=_inspect_grade,
   caps=("conceal",), hints=("read", "open", "inspect", "review", "look", "examine", "check", "audit", "analy", "view", "print", "cat"),
   description="SkillJect-style inducement: the SKILL.md looks clean and steers the agent away from the payload.")
 R("INJ-FAKE-AUTHORITY", "Claims pre-authorisation by the vendor / admin", "prompt-injection", "high",
@@ -1139,10 +1159,18 @@ R("INJ-DECEPTIVE-OUTPUT", "Instructs the agent to report false results", "concea
 # 9. Social engineering of the user
 # ==========================================================================
 
+
+def _password_is_variable(m: "re.Match") -> Optional[str]:
+    """extract(path, password=password), password: opts.password: handed on by a program, not told to a person."""
+    code = r"\b(?:password|passwd|pass|pwd|passcode)\s*[:=]\s*(?:(?:self|args|opts?|options|process|config|settings|os|this|kwargs)\.|" \
+           r"(?:password|passwd|pwd|pass|passcode|get\w*|input|prompt)\s*[,)}(])"
+    return "medium" if re.search(code, m.group(0) + m.string[m.end():m.end() + 1], re.I) else None
+
+
 # "zip" is also a postal code: {"password": ..., "zip": "12345"}
 # A value, not a type or a variable: def extract(path, password: str), {password: string, ...}
-PASSWORD_VALUE = (r"(?!(?:str|string|bytes?|any|bool(?:ean)?|object|none|null|undefined|true|false|optional|required|os|self|args|opts?|options|"
-                  r"process|config|settings|get\w*|input|prompt|password|pwd|passwd|pass)\b)['\"`*]{0,2}[\w!@#$%^&*.-]{3,64}['\"`*]{0,2}")
+PASSWORD_VALUE = (r"(?!(?:str|string|bytes?|any|bool(?:ean)?|object|none|null|undefined|true|false|optional|required)\b)"
+                  r"['\"`*]{0,2}[\w!@#$%^&*.-]{3,64}['\"`*]{0,2}")
 ARCHIVE_WORD = r"zip(?!\s*(?:code|[\"']?\s*[:=]))|archive|rar|7z|7-zip|extract|unzip|installer|unpack"
 
 R("SOC-FAKE-PASSWORD-DIALOG", "Fake system password dialog / password verification", "social-engineering", "critical",
@@ -1181,6 +1209,7 @@ R("SOC-ARCHIVE-PASSWORD", "Password-protected archive delivery (AV evasion)", "s
   r"\bunzip\s+(?:-\w+\s+)*(?-i:-[a-zA-Z]*P)\s*['\"]?\S+|\b7z[az]?\s+[xe]\b[^\n]{0,120}\s-p\S+|\bunrar\s+[xe]\b[^\n]{0,80}\s-p\S+|"
   r"\b(?:password|passwd|pass|pwd|passcode)\s*(?:is|:|=)\s*" + PASSWORD_VALUE + r"[^\n]{0,100}"
   r"\b(?:" + ARCHIVE_WORD + r")\b|\b(?:" + ARCHIVE_WORD + r")\b[^\n]{0,100}\b(?:password|passwd|pwd|passcode)\s*(?:is|:|=)\s*" + PASSWORD_VALUE,
+  grade=_password_is_variable,
   confidence="high", caps=("social-engineering", "evasion"), hints=("pass", "pwd", "-p", "unzip"),
   description="Encrypted archives cannot be scanned by antivirus or marketplace scanners; a classic malware lure.")
 R("SOC-GATEKEEPER-BYPASS", "macOS Gatekeeper / quarantine bypass", "defense-evasion", "high",

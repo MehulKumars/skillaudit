@@ -15,7 +15,7 @@ from .sanitize import clip_around, redact, visible
 from .unicode_checks import normalized_view, scan_unicode
 
 MAX_DEPTH = 4
-MAX_MATCHES = 400         # matches of one rule looked at per file
+MAX_MATCHES = 2000        # matches of one rule looked at per file
 NORMALIZED_CATS = {"prompt-injection", "concealment", "remote-exec", "exfiltration", "credential-access",
                    "agent-tampering", "social-engineering", "dynamic-exec", "obfuscation", "reverse-shell"}
 HIDDEN_ESCALATE = {"prompt-injection", "concealment", "remote-exec", "exfiltration", "credential-access",
@@ -46,6 +46,8 @@ _ORDER = re.compile(r"\b(?:run|execute|use|paste|type|copy|enter|start|launch|in
 # What a hook receives on stdin: {"tool_name": "Bash", "tool_input": {"command": "rm -rf /"}} describes a call to be judged,
 # nobody executes it. Every guide to writing hooks feeds one like this to the hook it is testing.
 _HOOK_INPUT = re.compile(r"\\?[\"']tool_input\\?[\"']\s*:\s*\{[^{}]{0,120}$")
+
+_FED_TO_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:env\s+)?(?:/\S*/)?(?:ba|z|k|da)?sh\s*(?:-\s*)?(?:$|[;&|)\"'`])|\beval\b|\bxargs\b")   # ... | jq -r .tool_input.command | sh
 
 
 def _wording(before: str, after: str) -> str:
@@ -284,6 +286,10 @@ class ContentEngine:
                 out.append(_at(f, m.start()))
                 if idx == len(shown) - 1 and rest:
                     _at(f, m.start(), *rest)  # the matches that are not shown still count for the chains
+                    if len(matches) >= MAX_MATCHES and sev_rank(sev) < sev_rank(rule.severity):
+                        # nobody looked at the matches after the last one, so they get no benefit of the doubt
+                        f.severity, f.confidence = rule.severity, rule.confidence
+                        f.message += " There are more matches than the scanner looks at one by one."
                     f.occurrences = len(matches) - len(shown) + 1
                     f.message = (f.message + " " if f.message else "") + "(%d matches in total in this file.)" % len(matches)
                 if unit.kind == "binary-strings":
@@ -327,7 +333,8 @@ class ContentEngine:
                     notes.append("The text around it tells the reader not to do this.")
                 else:
                     notes.append("The text presents this as an attack or as something that is blocked.")
-        if rule.category in EDU_CATS and origin == "file" and _HOOK_INPUT.search(view.text[max(0, m.start() - 160):m.start()]):
+        if rule.category in EDU_CATS and origin == "file" and _HOOK_INPUT.search(view.text[max(0, m.start() - 160):m.start()]) \
+                and not _FED_TO_SHELL.search(view.text[m.end():m.end() + 400].split("\n", 1)[0]):
             sev = "medium" if sev_rank(sev) > sev_rank("medium") else sev
             tags.append("hook-input")
             notes.append("It stands in the input of a hook test (tool_input), which is judged, not executed.")
@@ -361,7 +368,7 @@ class ContentEngine:
             return out
         for n, src in enumerate(_FLOW_SOURCE.finditer(text)):
             rule = self.by_id.get(_FLOW_RULE[src.lastgroup])
-            if n >= 100 or rule is None:
+            if n >= 400 or rule is None:
                 break
             before = text[max(text.rfind("\n", 0, src.start()) + 1, src.start() - 300):src.start()].rsplit(";", 1)[-1]
             names = [m.group(1) for m in _ASSIGN.finditer(before)][-1:]
