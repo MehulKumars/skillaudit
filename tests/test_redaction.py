@@ -302,6 +302,12 @@ class Spellings(unittest.TestCase):
                      "user | password\n---|---\nbob | `%s`"):
             self.assertMasked("markdown", line % PASSWORD)
 
+    def test_tokens_right_behind_a_letter(self):
+        for rule, token in TOKENS.items():
+            for text in ("print('x\\n%s')", '{"a": "b\\t%s"}', "K = '\x1b[2J%s'", "\x1b[1;31m%s\x1b[0m", "K = '[U+001B ESC][2J%s'"):
+                out = clean(text % token)
+                self.assertFalse([p for p in pieces(token) if p in out], "%s: %s" % (rule, out))
+
     def test_token_formats_without_a_rule(self):
         for token in ("xa" + "pp-1-A" + rnd(10, string.ascii_uppercase) + "-" + rnd(13, string.digits) + "-" + rnd(64, "0123456789abcdef"),
                       "gl" + "pat-" + rnd(27) + ".01." + rnd(9, string.ascii_lowercase + string.digits), "gl" + "dt-" + rnd(20),

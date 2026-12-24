@@ -28,9 +28,12 @@ from .rules import RULES
 # The formats of the rules for secrets, so that a new rule is redacted without a change here. Rules that match a whole
 # `name = value` are used for their value; the two that only know the context are replaced by the wider ones below.
 SECRET_RULES = {r.id: r for r in RULES if r.category == "secrets" and r.redact}
-FORMATS = [(r.regex, re.sub(r"\s*\(.*", "", r.title)) for i, r in SECRET_RULES.items()
+# A token also starts behind \n in a quoted string, and behind the letter that ends a terminal escape such as ESC[2J.
+START = r"(?:(?<![A-Za-z0-9_])|(?<=[\\\d;\[][A-Za-z]))"
+FORMATS = [(re.compile(re.sub(r"(^|\||\(\?:)\\b", lambda m: m.group(1) + START, r.regex.pattern), r.regex.flags),
+            re.sub(r"\s*\(.*", "", r.title)) for i, r in SECRET_RULES.items()
            if i not in ("SECRET-GENERIC-ASSIGNMENT", "SECRET-CONNECTION-STRING")]
-FORMATS += [(re.compile(r"(?<![A-Za-z0-9])(?:%s)" % rx), label) for rx, label in (  # secrets that no rule reports (yet)
+FORMATS += [(re.compile(START + "(?:%s)" % rx), label) for rx, label in (  # secrets that no rule reports (yet)
     (r"gl(?:pat|dt|rt|rtr|cbt|ptt|ft|imt|agent|oas|soat|ffct)-[A-Za-z0-9_-]{20,300}(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?", "GitLab token"),
     (r"xapp-\d-[A-Z0-9]{6,20}-\d{6,20}-[0-9a-f]{20,100}", "Slack token"), (r"pypi-AgE[A-Za-z0-9_-]{50,1000}", "PyPI token"),
     (r"dckr_pat_[A-Za-z0-9_-]{20,60}", "Docker token"), (r"do[opr]_v1_[0-9a-f]{64}", "DigitalOcean token"),
