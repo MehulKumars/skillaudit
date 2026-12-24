@@ -434,10 +434,8 @@ class ContentEngine:
                     longest, at = len(ln), i
             if longest > 3000:
                 lt = unit.line_text(at)
-                ws = sum(1 for c in lt if c.isspace()) / max(1, len(lt))
-                sev = "high" if ws < 0.02 else "medium"
                 out.append(Finding(rule_id="OBF-MINIFIED-CODE", title="Minified / single-line code (not reviewable)",
-                                   severity=sev, category="obfuscation", path=unit.path, line=at, confidence="medium",
+                                   severity="medium", category="obfuscation", path=unit.path, line=at, confidence="medium",
                                    snippet=visible(lt[:200], 260),
                                    message="A %d-character line. Minified or packed code hides behaviour from review; "
                                            "obtain the original source." % longest, origin=unit.origin,
