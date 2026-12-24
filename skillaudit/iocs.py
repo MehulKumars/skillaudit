@@ -129,19 +129,24 @@ _TARGET_RE = re.compile(r"(?P<out>(?:\s-o|\s--output|\s-OutFile|>)[ \t=]*[\"']?)
 _SCHEME_RE = re.compile(r"[a-z][a-z0-9+.-]*://", re.I)
 
 
+# "vendor.test/install/../../evil/x", or an option that sends the request somewhere else
+_LEADS_AWAY = re.compile(r"/\.\.?(?:/|$)|%2e|%2f|\\(?![\r\n])|\s--(?:connect-to|resolve|\w*proxy\w*|config|doh-url|interface|unix-socket|abstract-unix-socket)\b|"
+                         r"\s-(?-i:[a-zA-Z]{0,8}[xK])\s|\b\w{0,10}_proxy\s*=", re.I)
+
+
 def is_known_installer(text: str) -> bool:
     """True when every address in this command (or URL) is an official installer.
 
     The host is compared as a host, not searched for as text: "https://evil.test/x?from=get.docker.com",
     "https://get.docker.com@evil.test/" or a comment that names a vendor do not count.
     """
-    return _all_targets(text, lambda host, path: any(
+    return not _LEADS_AWAY.search(text.split("|", 1)[0]) and _all_targets(text, lambda host, path: any(
         host == k.partition("/")[0] and path.startswith(k[len(k.partition("/")[0]):]) for k in KNOWN_INSTALLERS))
 
 
 def is_placeholder(text: str) -> bool:
     """True when the command only names example.com and the like (documentation, nothing can be downloaded)."""
-    return _all_targets(text, lambda host, path: host in PLACEHOLDER_HOSTS)
+    return not _LEADS_AWAY.search(text.split("|", 1)[0]) and _all_targets(text, lambda host, path: host in PLACEHOLDER_HOSTS)
 
 
 def _all_targets(text: str, ok) -> bool:
