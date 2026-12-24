@@ -1,0 +1,75 @@
+name: release
+
+# Pushing a version tag is the only trigger. The pattern leaves out v1, the moving tag that users of the action pin.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Check that the tag is the package version and has release notes
+        run: |
+          version="$(python -c 'import skillaudit; print(skillaudit.__version__)')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but skillaudit/__init__.py says $version."
+            exit 1
+          fi
+          mkdir dist
+          awk -v head="## [$version] - 20" 'index($0, head) == 1 {on = 1; next} /^## |^\[/ {on = 0} on' \
+            CHANGELOG.md > dist/notes.md
+          if ! grep -q '[^[:space:]]' dist/notes.md; then
+            echo "::error::CHANGELOG.md has no text under a dated heading for $version, like '## [$version] - 2026-12-31'."
+            exit 1
+          fi
+      - name: Build skillaudit.pyz and its checksum
+        run: |
+          python build_pyz.py
+          cd dist
+          python skillaudit.pyz --version
+          sha256sum skillaudit.pyz | tee SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+
+  # The only job that can write. It runs no code from the repository.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # create the release
+      id-token: write       # sign the attestation
+      attestations: write   # store the attestation
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - run: sha256sum --check SHA256SUMS
+        working-directory: dist
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/skillaudit.pyz
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/skillaudit.pyz dist/SHA256SUMS
+          --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "skillaudit ${GITHUB_REF_NAME#v}" --notes-file dist/notes.md
