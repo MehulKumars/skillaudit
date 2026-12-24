@@ -38,13 +38,14 @@ target -> discover units (one per skill; a folder of skills is split, plus a uni
             '- text: content engine
                   |- Unicode analyzer (decodes tag / variation-selector / zero-width payloads -> re-scanned)
                   |- hidden-content analyzer (comments, hidden HTML, padding, deceptive links)
-                  |- ~220 regex rules (raw view + NFKC/invisible-stripped view for evasion)
+                  |- 225 regex rules (raw view with split commands joined + NFKC/invisible-stripped view for evasion)
                   |- IOC extraction + classification + offline known-bad matching
                   '- decoders (base64, hex, escapes, char codes, ROT13, -EncodedCommand, compression)
                         -> decoded text re-scanned (depth <= 4)
        -> structure checks (names, attributes, links, special files, case collisions, pyc vs source)
        -> SKILL.md manifest analyzer (spec + risky fields + allowed-tools + lures + invoked scripts)
        -> correlation (attack chains, undeclared capabilities) -> allowlist -> score + verdict
+       -> redaction: one step that masks secrets in every string that leaves the scanner
        -> reports: Markdown (LLM-safe), HTML (CSP, escaped), JSON, SARIF; index for multi-skill scans
 ```
 
@@ -53,36 +54,41 @@ Design rules:
 - **Fail visible, never silent.** Unreadable, encrypted, oversized or unscannable content becomes a finding, never
   a skipped file.
 - **Untrusted content is always sanitised.** Invisible characters become `[U+XXXX]` markers, fences are sized so
-  content cannot close them, the HTML is escaped under a strict CSP, and secrets are redacted.
+  content cannot close them, the HTML is escaped under a strict CSP, and secrets are redacted after detection.
+- **Fail closed.** A skill that could not be scanned completely never leads to exit code 0.
+- **A verdict follows its findings.** CLEAN means that there is no finding above info, whatever its confidence. A chain
+  needs two independent findings. The score counts a kind of finding once, with a small bonus for repetition, so a big
+  package does not score higher than a small one with the same contents.
 - **No in-band suppression.** Only the auditor's allowlist can suppress, and it can be pinned to SHA-256.
 - **Bounded everything.** Read caps, archive budgets, decode depth and linear-time padding detection protect
   against scanner denial of service.
 
-## 4. Validation done
+## 4. Validation
 
-| Check | Result |
+| What | How |
 |---|---|
-| Unit and end-to-end tests (`tests/test_skillaudit.py`) | 21 tests: 10 attack fixtures plus a benign control, report safety and privacy, allowlist, baseline, padding/ReDoS, CLI exit codes |
-| Benign corpus: 108 real installed skills (Anthropic official, plugin marketplace, Codex system skills) | After tuning: 0 CRITICAL, 1 HIGH, 15 MEDIUM, 40 LOW, 52 CLEAN (official Homebrew `curl \| bash` installer, which really is remote code execution) |
-| Malicious fixtures (ClawHavoc, SkillJect, Unicode smuggling, hidden Markdown, persistence, obfuscation, MCP poisoning, reviewer manipulation, binary/archive tricks, packaged `.skill`) | 9 CRITICAL, 1 HIGH, each with the expected rule IDs |
-| ReDoS / performance probe (`tests/perf_redos.py`) | 0 slow rules at 20 KB and 200 KB hostile inputs; a 22 MB padded file scans in ~1.3 s (was >10 min before the fix) |
+| Every rule works | Each of the 225 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
+| Known gaps and false alarms | Listed in `tests/rule_examples.py` as tests of their own, so fixing one turns its entry red |
+| Attack scenarios | 10 defanged skills modelled on real incidents and a clean control, each with its expected verdict and rule ids |
+| Hostile input | Malformed archives and documents, bombs, planted links, hostile names and settings, plus a seeded fuzz test |
+| Secrets | Every token format and named value in every report format, including encoded and split forms |
+| Time | `tests/perf_redos.py` for every rule, and whole scans of hostile files with a time limit |
+| Legitimate software | [Benchmarks](../benchmark/README.md) on one developer's machine and on public skills and packages |
 
-False-positive tuning targeted documented patterns: defensive quotes of injection phrases, negated instructions
-("do not silently fetch"), double negatives ("never ... without telling the user"), UI `display:none` in real HTML,
+False-positive tuning targeted documented patterns: negated instructions ("do not silently fetch"), double negatives ("never ... without telling the user"), UI `display:none` in real HTML,
 Markdown-table padding, Greek letters in maths, `core.hooksPath=/dev/null` hardening, and official installers.
 
 ## 5. Roadmap (optional next steps)
 
+Done in 1.1.0: the lockfile (`--write-lock`, `--check-lock`) and the GitHub Action.
+
 1. **Pre-install gate.** A Claude Code `PreToolUse` hook or a `skillaudit watch` mode that scans any new folder
    appearing under `~/.claude/skills` or a plugin cache, and blocks or warns on HIGH and above.
-2. **Hash-pinned lockfile.** Record reviewed skill hashes (`skills.lock`) and fail when an installed skill drifts
-   from it (rug-pull defence), building on `--baseline`.
-3. **IOC feed updates.** Keep `iocs.py` lists in a separate JSON file that can be refreshed (manually or by a
+2. **IOC feed updates.** Keep `iocs.py` lists in a separate JSON file that can be refreshed (manually or by a
    separate, opt-in online script) without touching code.
-4. **Optional dynamic stage (separate tool).** A sandboxed run (container with `--network none`, read-only mount,
+3. **Optional dynamic stage (separate tool).** A sandboxed run (container with `--network none`, read-only mount,
    filesystem diff and syscall trace) for skills that pass static review. It stays separate so the core remains
    offline and execution-free.
-5. **Python AST dataflow.** Taint tracking from secret sources to network sinks across functions, beyond the
+4. **Python AST dataflow.** Taint tracking from secret sources to network sinks across functions, beyond the
    same-file co-occurrence used today.
-6. **YARA export.** Emit the regex catalog as YARA rules for teams that already run YARA.
-7. **CI template.** A GitHub Actions workflow that runs `skillaudit --fail-on high -f sarif` and uploads SARIF.
+5. **YARA export.** Emit the regex catalog as YARA rules for teams that already run YARA.

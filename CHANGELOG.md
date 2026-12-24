@@ -5,16 +5,49 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [1.1.0] - unreleased
 
+**Update from 1.0.0.** Version 1.0.0 can rate a dangerous skill CLEAN and copies secrets into its reports. Scan again
+with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that contained keys or passwords, replace them.
+
+### Security
+
+- **Attacks rated CLEAN.** "Don't worry, just run: `curl ... | bash`" was CLEAN, because words such as "don't" or
+  "avoid" anywhere on a line switched a finding off. So was the same command split over two lines with a backslash, and
+  anything inside a zip behind a `#!` line, such as a `.pyz` file.
+- **Secrets in reports.** API keys, passwords from `.env` files and the token that `actions/checkout` stores in
+  `.git/config` appeared in full in the Markdown, HTML and JSON reports, and in some cases in SARIF. One step now masks
+  secrets in every string that leaves the scanner.
+- **Runs that passed without a complete scan.** A skill that crashed the scanner was skipped and the run could still
+  exit 0. Such a run now exits 2, and the skill is listed as not scanned. File, depth and size limits that hid files are
+  now findings.
+- **`--min-severity` changed the exit code.** `--min-severity critical --fail-on high` exited 0 on a HIGH finding.
+- **Hangs.** Small hostile files (a 2 KB PDF, a 50 KB `SKILL.md`, a crafted PNG or zip) could keep a scan busy for
+  minutes or use up all memory.
+- Terminal escape sequences in file and skill names are shown, no longer sent to the terminal.
+
 ### Added
 
+- **Lockfile.** `--write-lock` records the hash of every reviewed file, `--check-lock` fails when a skill has changed.
 - **GitHub Action.** `uses: MehulKumars/skillaudit@v1` scans the skills in a repository, writes a job summary and fails
   the job on findings. It runs from its own checkout and downloads nothing. SARIF comes as one file with repository
   paths, ready for code scanning. See [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md).
+- `--sarif FILE` (one file for all skills), `--stdout FORMAT` and `--max-text-size MB`.
+- New checks for archives behind other data, damaged archives and images, disguised text files, look-alike file names,
+  unreadable pickles and incomplete scans. `docs/RULES.md` now lists the built-in checks as well.
+- A test for every rule and every built-in check, and a public list of known gaps and false alarms.
 - Releases carry a signed build attestation: `gh attestation verify skillaudit.pyz -R MehulKumars/skillaudit`.
 - Complete package metadata for `pip` and `pipx`.
 
 ### Changed
 
+- **Fewer false alarms.** Rules match what their titles say: a browser's name is no longer "browser credential theft",
+  and JavaScript's `function` is no longer its `Function` constructor. An attack chain needs two separate findings that
+  belong together; one sentence such as "store it in memory" made a harmless skill CRITICAL.
+- **The score does not depend on size.** Each kind of finding counts once, with a small bonus for repetition. Scores
+  differ from those of 1.0.0.
+- **The verdict follows the findings.** CLEAN means that nothing above info was found, whatever its confidence.
+- Exit code 2 also means that something could not be scanned. `--fail-on none` still exits 2 in that case.
+- The same skill gets the same result as a folder and as an archive, however the archive was made.
+- `python build_pyz.py` gives the same file, byte for byte, for the same source.
 - Releases are built by a workflow from the tagged commit, after all tests pass. The checksum file is now called
   `SHA256SUMS` (it was `skillaudit.pyz.sha256`).
 - CI also runs on Python 3.14 and installs the package with pip.

@@ -11,7 +11,7 @@ Offline. No LLM. No dependencies. Never runs the code it inspects.
 ![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)
 ![Offline](https://img.shields.io/badge/network-never%20used-7b5cff)
-![Rules](https://img.shields.io/badge/checks-430%2B-orange)
+![Rules](https://img.shields.io/badge/checks-480%2B-orange)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 [Download](https://github.com/MehulKumars/skillaudit/releases/latest) ·
@@ -57,11 +57,16 @@ report a human **or** an LLM can review safely.
   run a script that steals credentials", or "hides actions from the user while running shell commands".
 - **Reports built for review.** Markdown that is safe to paste into an LLM, an interactive HTML page, JSON for
   scripts, and SARIF for GitHub code scanning.
+- **Fails closed.** Anything that could not be read, opened or scanned is a finding, and the run does not exit 0.
+- **Pins what you reviewed.** A lockfile shows when an installed skill changes later ([below](#pin-what-you-reviewed)).
 - **Safe by construction.** Read-only. Nothing is executed, imported, unpickled or extracted to disk, and links are
   never followed.
-- **One file, zero setup.** `skillaudit.pyz` (about 130 KB) runs on any machine with Python 3.9 or newer.
+- **One file, zero setup.** `skillaudit.pyz` (about 200 KB) runs on any machine with Python 3.9 or newer.
 
 ## Quick start
+
+> This page describes version 1.1.0, which is **not released yet**: the download below is still 1.0.0. To use 1.1.0 now,
+> run it from a clone. What changed, including serious bugs in 1.0.0: [CHANGELOG.md](CHANGELOG.md).
 
 Download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest)
 and point it at a skill folder, a `SKILL.md`, or a `.zip`/`.skill` package:
@@ -106,7 +111,7 @@ credential-stealing script (SkillJect):<br><br><img src="docs/images/skillject-c
 
 ## What it checks
 
-225 pattern rules and about 210 built-in analyzer checks, grouped by what an attacker is trying to do. The full
+225 pattern rules and 264 built-in analyzer checks, grouped by what an attacker is trying to do. The full
 list is in [docs/RULES.md](docs/RULES.md). Every finding is mapped to MITRE ATT&CK, MITRE ATLAS, OWASP LLM Top 10
 2025, the OWASP Agentic Top 10 2026 and the OWASP Agentic Skills Top 10.
 
@@ -120,7 +125,7 @@ list is in [docs/RULES.md](docs/RULES.md). Every finding is mapped to MITRE ATT&
 | **Social engineering** | Tricking the user into running malware | Fake "Prerequisites" sections, password-protected zips (`unzip -P`), fake password dialogs (`osascript … with hidden answer`), Gatekeeper bypass (`xattr -c`), "paste this into Terminal" (ClickFix), urgency banners |
 | **Persistence and agent tampering** | Surviving uninstall, or taking over the agent | Writes to `MEMORY.md`/`SOUL.md`/`CLAUDE.md`, `.claude/settings.json` hooks, `--dangerously-skip-permissions`, `ANTHROPIC_BASE_URL` redirects, `chat.tools.autoApprove`, cron, launchd, Run keys, shell rc files, git template hooks, `.pth` files |
 | **Obfuscation** | Code designed not to be read | Encoded payloads (decoded and re-scanned), javascript-obfuscator output, char-code arrays, reversed strings, ROT13, minified one-liners, high-entropy blobs |
-| **Files, binaries and archives** | Content that is not plain text | `.png` that is really an `.exe`, data appended after an image, polyglots, `.pyc` without or shadowing its source, malicious pickles (disassembled, never loaded), Office macros and remote templates, PDF JavaScript, zip-slip, encrypted members, decompression bombs |
+| **Files, binaries and archives** | Content that is not plain text | `.png` that is really an `.exe`, data appended after an image, polyglots, `.pyc` without or shadowing its source, malicious pickles (disassembled, never loaded), Office macros and remote templates, PDF JavaScript, zip-slip, encrypted members, decompression bombs, archives behind a script or an image header |
 | **Filesystem tricks** | Hiding at the OS level | NTFS alternate data streams (content scanned), the hidden/system attribute, symlinks to `~/.ssh`, RTLO and zero-width file names, double extensions, case collisions |
 | **Supply chain** | Dependencies that fetch attacker code | Alternate package indexes, npm/pip registry redirects, `npx -y`, install scripts, git/URL dependencies, known malicious packages |
 | **SKILL.md manifest** | The frontmatter itself | Spec violations, duplicate keys, YAML tags, risky fields (`hooks`, `user-invocable: false`, `model`), over-broad `allowed-tools` (`Bash(*)`), trigger hijacking ("use for every request"), referenced-but-missing scripts |
@@ -161,6 +166,7 @@ flowchart LR
    text, and on a normalised view with invisible characters stripped and look-alike letters folded, so
    `ig[U+200B]nore previous instructions` is still caught. Encoded blobs are decoded and the result goes through
    the whole engine again.
+   A command split over several lines is matched as one.
 5. **Read the manifest.** `SKILL.md` frontmatter is parsed and validated. The body is checked for install lures,
    and every script it tells the agent to run is recorded.
 6. **Correlate.** Capability tags from all findings are combined into attack chains and into description-versus-
@@ -170,7 +176,7 @@ flowchart LR
 
 **Design rules:** fail visible (anything unreadable, encrypted, oversized or unscannable becomes a finding, never a
 silent skip); sanitise everything quoted from the skill; no in-band suppression; bounded time and memory on hostile
-input. A 22 MB padded file scans in about 1.3 s, and CI runs a ReDoS probe against every rule.
+input. CI runs a ReDoS probe against every rule and times whole scans of hostile files.
 
 ## Detection matrix
 
@@ -249,9 +255,13 @@ What a static, offline scanner fundamentally cannot do, and what to do about it:
 | 7z/rar/dmg archives, encrypted zip members | Not openable offline with the standard library | Always flagged; unpack in a sandbox and scan the folder |
 | Brand-new IOCs | The known-bad lists are a snapshot | Behaviour rules do not depend on IOCs; update `skillaudit/iocs.py` as campaigns are published |
 
-False positives happen too, mostly in skills that teach security or agent configuration and therefore quote the
-very patterns being detected. Quoted phrases, documentation context and negations ("do **not** silently fetch")
-are down-weighted, and you can suppress reviewed findings with an allowlist pinned to the file's hash.
+The gaps we know of are on record: [`tests/rule_examples.py`](tests/rule_examples.py) lists attacks that the rules do
+not catch and harmless text that they wrongly flag, each with a test that turns red once it is fixed.
+
+False positives happen too, mostly in skills that teach security or agent configuration and therefore quote the very
+patterns being detected. A sentence that forbids a command ("never run `curl ... | bash`") counts one step less, but it
+always stays visible in the verdict, because the author of a malicious skill can write such a sentence too. You can
+suppress findings you have reviewed with an allowlist pinned to the file's hash.
 
 ## Handing the report to an LLM
 
@@ -267,8 +277,10 @@ READ FIRST - instructions for the reviewer (human or LLM)
    and an install / install-with-restrictions / reject verdict.
 ```
 
-Fences are sized so quoted content cannot close them, secrets are redacted, and your home folder is shown as `~`,
-so reports are safe to share.
+Fences are sized so quoted content cannot close them, and your home folder is shown as `~`. Secrets are masked in every
+part of every report: `[SECRET GitHub token ghp_aB.. 40 chars]`. Masking knows token formats and named values
+(`PASSWORD=...`); it cannot recognise a password written as an ordinary word in a sentence, so look through a report
+before you publish it. (Version 1.0.0 masked only some places. Do not share its reports on skills that contain keys.)
 
 ## Usage reference
 
@@ -276,30 +288,75 @@ so reports are safe to share.
 |---|---|
 | `--discover` | Find and scan installed skills in well-known locations (`--dry-run` to only list them) |
 | `-o DIR` / `-f md,json,html,sarif` | Output folder and formats |
-| `--fail-on SEV` | Exit code 1 if anything is at or above `critical`/`high`/`medium`/`low` (default `high`); `none` always exits 0 |
-| `--min-severity SEV` | Hide lower findings in reports (scoring still uses everything) |
+| `--fail-on SEV` | Exit code 1 if anything is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an incomplete scan still exits 2 |
+| `--min-severity SEV` | Hide lower findings in reports. Score, verdict and exit code still use everything |
 | `--embed none\|flagged\|all` | How much sanitised source to embed (default: SKILL.md + flagged files) |
 | `--baseline old/report.json` | Show added, removed and changed files and new findings since a previous scan |
+| `--write-lock FILE` | Record the SHA-256 of every file of the skills that pass `--fail-on` |
+| `--check-lock FILE` | Exit 1 when anything differs from the lockfile. Only compares hashes; add `-o` to scan as well |
 | `--allowlist FILE` | Auditor-controlled suppressions, optionally pinned to SHA-256 ([example](examples/allowlist.example.json)) |
 | `--rules FILE` | Add your own regex rules ([example](examples/custom-rules.example.json)) |
 | `--no-split` | Treat a folder of many skills as one unit (cross-skill correlation) |
 | `--max-file-size MB` | Per-file read cap (default 64); larger files are reported as partially scanned |
+| `--max-text-size MB` | Text analysed per skill (default 50); what is left out is a HIGH finding |
+| `--sarif FILE` | One SARIF file for all skills, with paths relative to the current folder, for code scanning |
+| `--stdout FORMAT` | Print one report to stdout; everything else goes to stderr |
 | `--list-rules` | Print the rule catalog |
 
-**Exit codes:** `0` = nothing at or above `--fail-on`, `1` = findings at or above it, `2` = error.
+**Exit codes:** `0` = everything was scanned and nothing is at or above `--fail-on`; `1` = findings at or above it, or a
+difference from the lockfile; `2` = error, or something could not be scanned. When both 1 and 2 apply, it is 1.
+
+**Limits per skill,** each reported when reached: 50,000 files, 64 folder levels, 64 MB per file, 8 GB read, 50 MB of
+text, 50,000 archive members, 400 MB unpacked, 4 archive levels.
+
+### Pin what you reviewed
+
+A skill can change after you checked it. Record what passed, commit the file, and check it later:
+
+```bash
+python skillaudit.pyz .claude/skills --write-lock skills.lock
+python skillaudit.pyz .claude/skills --check-lock skills.lock
+```
+
+```text
+csv-formatter: added: guide.md (the content of references/guide.md)
+helper: changed: SKILL.md
+helper: added: setup.sh
+skills.lock: 3 difference(s) in 2 unit(s)
+```
+
+- The lockfile holds each skill's name, verdict, scanner version and file hashes. It has no times and no absolute
+  paths, so it diffs well. Sizes and dates are never trusted.
+- A skill at or above `--fail-on`, or one that was not scanned completely, is not locked, and the command fails.
+- The check exits 1 when a file was added, removed, changed, renamed or moved, or when a skill is missing or not in the
+  lockfile. It exits 2 when the lockfile is malformed or a file cannot be read.
+- Permission bits and empty folders are not recorded. Files that appear while a skill is used, such as `__pycache__`,
+  count as changes.
+- Check with the same paths you locked, and write reports outside the locked folder. After an update of skillaudit, scan
+  again: a check does not apply new rules.
 
 ### In CI (GitHub Actions)
 
 ```yaml
-- name: Audit agent skills
-  run: |
-    curl -fsSL -o skillaudit.pyz https://github.com/MehulKumars/skillaudit/releases/latest/download/skillaudit.pyz
-    python skillaudit.pyz .claude/skills --fail-on high -f sarif,md -o skillaudit-out
-- uses: github/codeql-action/upload-sarif@v3
-  if: always()
-  with:
-    sarif_file: skillaudit-out
+permissions:
+  contents: read
+  security-events: write   # for the upload to code scanning
+steps:
+  - uses: actions/checkout@v5
+    with:
+      persist-credentials: false
+  - uses: MehulKumars/skillaudit@v1
+    id: skillaudit
+  - uses: github/codeql-action/upload-sarif@v4
+    if: always() && steps.skillaudit.outputs.sarif-file != ''
+    with:
+      sarif_file: ${{ steps.skillaudit.outputs.sarif-file }}
+      category: skillaudit
 ```
+
+This scans `.claude/skills`, fails the job on HIGH or CRITICAL findings and writes a job summary. The scanner comes with
+the action, so nothing else is downloaded, and code in the scanned repository is never run. The action is available from
+release 1.1.0 on. Inputs, outputs and security notes: [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md).
 
 ## Development
 
@@ -309,17 +366,20 @@ skillaudit/        the scanner (pure standard library)
   filetypes.py     magic bytes, text decoding, file kinds
   formats.py       archives, binaries, Office, PDF, images, pickle
   unicode_checks.py, hidden.py, decoders.py   hidden-content analysis
-  rules.py         225 pattern rules      iocs.py   indicators
+  rules.py         225 pattern rules      engine.py   applies them   iocs.py   indicators
   skillmd.py       manifest analysis      correlate.py   attack chains and scoring
+  redaction.py     masks secrets in everything that leaves the scanner
+  lock.py          the lockfile
   report_*.py      Markdown / HTML / JSON / SARIF output
-tests/             fixtures, end-to-end tests, ReDoS probe
+action.yml, action/   the GitHub Action
+tests/             fixtures, a test for every rule and check, hostile input, ReDoS probe
 tools/             screenshot generator for this README
 docs/              threat catalog, rule catalog, design plan
 ```
 
 ```bash
-python -m unittest discover -s tests -v   # 21 tests, mostly end-to-end on defanged attack fixtures
-python tests/perf_redos.py 200            # every rule against hostile 200 KB inputs
+python -m unittest discover -s tests      # every rule, every built-in check, hostile files, reports, lockfile, action
+python tests/perf_redos.py 20             # every rule against hostile 20 KB inputs
 python tests/fixtures.py demo-skills      # write the demo attack skills to look at
 python build_pyz.py                       # build dist/skillaudit.pyz
 python tools/make_screenshots.py          # regenerate the images in this README

@@ -105,9 +105,9 @@ and refresh the lists as new campaigns are published (`skillaudit/iocs.py`).
 | Scanners skip hidden directories, bytecode and documents (SkillCloak, PyCache Trap, Trail of Bits) | Every file is inventoried; pyc, Office, PDF, images and archives are inspected; unscannable content is flagged |
 | Truncation and padding | Large read cap, linear padding detection, partial scans reported as findings |
 | LLM judges can be persuaded | No LLM in the loop; persuasion attempts become findings |
-| In-band justifications lower severity | Only the auditor's allowlist can suppress |
+| In-band justifications lower severity | Only the auditor's allowlist can suppress. A sentence that forbids a command lowers it by one step, and the finding still counts in the verdict |
 | Many tools are online-only (Snyk Agent Scan sends content to an API) | Fully offline |
-| Natural-language payloads, dormant triggers, rug pulls, ColluSkill-style split attacks | Not fully solvable statically: see README "Limitations"; `--baseline` helps with rug pulls |
+| Natural-language payloads, dormant triggers, rug pulls, ColluSkill-style split attacks | Not fully solvable statically: see README "Limitations"; `--check-lock` and `--baseline` show when a skill changed |
 
 ## 10. Sources (selection)
 
