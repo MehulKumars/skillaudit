@@ -297,7 +297,7 @@ class ContentEngine:
         if rule.category == "remote-exec" or rule.id == "EXEC-PS-IEX":
             cmd = _command_around(view.text, m)
             if iocs.is_known_installer(cmd):
-                sev = bump(sev, -1)
+                sev = "medium" if sev_rank(sev) >= sev_rank("high") else bump(sev, -1)
                 tags.append("official-installer")
                 notes.insert(0, "Uses a well-known official installer URL - still remote code execution with no review "
                                 "or pinning.")
