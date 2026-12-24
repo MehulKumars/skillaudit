@@ -63,7 +63,7 @@ report a human **or** an LLM can review safely.
 - **Pins what you reviewed.** A lockfile shows when an installed skill changes later ([below](#pin-what-you-reviewed)).
 - **Safe by construction.** Read-only. Nothing is executed, imported, unpickled or extracted to disk, and links are
   never followed.
-- **One file, zero setup.** `skillaudit.pyz` (about 250 KB) runs on any machine with Python 3.9 or newer.
+- **One file, zero setup.** `skillaudit.pyz` (about 290 KB) runs on any machine with Python 3.9 or newer.
 
 ## Quick start
 

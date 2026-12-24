@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]   # no Mac: GitHub is often short of them, and tests.yml has one
+        os: [ubuntu-latest, windows-latest]   # no Mac: GitHub is often short of the usual ones, and tests.yml has one
     defaults:
       run:
         shell: bash
