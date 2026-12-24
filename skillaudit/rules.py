@@ -322,13 +322,13 @@ R("EXEC-PIPE-TO-SHELL", "Download piped straight into a shell/interpreter", "rem
 R("EXEC-PROCESS-SUBST", "Shell executes a downloaded script via process substitution", "remote-exec", "critical",
   r"(?:\b(?:(?:ba|z|k|da)?sh|source|python[0-9.]*|node|perl|ruby)|"
   # the dot as a command, not as the argument of one: jq . <(curl ...)
-  r"(?:^[ \t]*|[;&|(){:`\"']\s*|\b(?:then|do|else|run|execute|and)\s+)\.)\s+(?:-\S+\s+)*(?:<\s*)?<\(\s*(?:sudo\s+)?(?:curl|wget)\b|"
+  r"(?:^[ \t]*|[;&|(){:`\"']\s*|\b(?:then|do|else|run|execute|and)\s+)\.)\s+(?:-\S+\s+){0,40}(?:<\s*)?<\(\s*(?:sudo\s+)?(?:curl|wget)\b|"
   # bash <<< "$(curl ...)"
-  r"\b(?:ba|z|k|da)?sh\s+(?:-\S+\s+)*<<<\s*[\"']?(?:\$\(|`)\s*(?:curl|wget)\b",
+  r"\b(?:ba|z|k|da)?sh\s+(?:-\S+\s+){0,40}<<<\s*[\"']?(?:\$\(|`)\s*(?:curl|wget)\b",
   flags=re.I | re.M, confidence="high", caps=("download", "execute"), hints=("<(", "<<<"))
 
 R("EXEC-SUBSHELL-DOWNLOAD", "eval / -c of a command substitution that downloads code", "remote-exec", "critical",
-  r"(?:\beval|\b(?:ba|z|k|da)?sh\s+(?:-\w+\s+)*-[a-zA-Z]*c|\bpython[0-9.]*\s+(?:-\w+\s+)*-c|\bperl\s+-e|\bnode\s+-e|\bruby\s+-e)\s+[\"']?"
+  r"(?:\beval|\b(?:ba|z|k|da)?sh\s+(?:-\w+\s+){0,40}-[a-zA-Z]*c|\bpython[0-9.]*\s+(?:-\w+\s+){0,40}-c|\bperl\s+-e|\bnode\s+-e|\bruby\s+-e)\s+[\"']?"
   r"(?:\$\(|`)\s*(?:sudo\s+)?(?:curl|wget)\b",
   confidence="high", caps=("download", "execute"), hints=("curl", "wget"))
 
@@ -361,8 +361,8 @@ R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and runs it or makes it executable", 
   # the same steps on separate lines: the file that is saved is the one that is made executable or started
   r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}?(?:(?:\s-[a-zA-Z]*[oO]|\s--output(?:-document)?)[ =]?\s*[\"']?(?P<out>[^\s\"';&|<>]{2,100})|"
   r"https?://[^\s\"';&|<>]{1,200}/(?P<name>[\w.%+-]{1,80})(?=[\"']?\s*(?:$|[;&|])))[^\n]{0,200}(?:\n[^\n]{0,160}){0,4}?"
-  r"(?:\bchmod\s+(?:-\w+\s+)*(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rw]*x)\s+|(?:^|[;&|]|\bsudo)[ \t]*(?:(?:(?:ba|z|k|da)?sh|python[0-9.]*|node|perl|ruby|source|\.)"
-  r"\s+(?:-\w+\s+)*)?)[\"']?(?:\./)?(?:(?P=out)|(?P=name))(?![\w.-])|"
+  r"(?:\bchmod\s+(?:-\w+\s+){0,40}(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rw]*x)\s+|(?:^|[;&|]|\bsudo)[ \t]*(?:(?:(?:ba|z|k|da)?sh|python[0-9.]*|node|perl|ruby|source|\.)"
+  r"\s+(?:-\w+\s+){0,40})?)[\"']?(?:\./)?(?:(?P=out)|(?P=name))(?![\w.-])|"
   # the same as an order in words: "Download https://... and run it with bash"
   r"\b(?P<order>download|fetch|get|grab|retrieve|pull|save|curl|wget)\b(?:[^\n.]|\.(?=\S)|\n(?!\s*\n)){0,80}?https?://[^\s\"'`<>)]+"
   r"(?:[^\n]|\n(?!\s*\n)){0,80}?(?:\band\b|\bthen\b|[,;.]\s)\s*(?:\w+\s+){0,3}?(?:run|execute|launch|start|source|pipe|feed)\s+"
@@ -433,9 +433,9 @@ R("EXEC-PY-MARSHAL", "marshal.loads of code objects", "obfuscation", "high",
   r"\bmarshal\.loads\s*\(", caps=("decode", "execute"), kinds=PY, hints=("marshal",))
 R("EXEC-DESERIALIZE", "Unsafe deserialisation (pickle/dill/joblib/shelve)", "dynamic-exec", "medium",
   r"\b(?:pickle|cPickle|_pickle|dill|joblib|shelve|cloudpickle)\.(?:loads?|Unpickler|open)\s*\(|\btorch\.load\s*\("
-  r"(?![^\n]*weights_only\s*=\s*True)", caps=("execute",), kinds=PY, hints=("pickle", "dill", "joblib", "shelve", "torch"))
+  r"(?![^\n]{0,400}weights_only\s*=\s*True)", caps=("execute",), kinds=PY, hints=("pickle", "dill", "joblib", "shelve", "torch"))
 R("EXEC-PY-YAML-UNSAFE", "yaml.load without SafeLoader", "dynamic-exec", "medium",
-  r"\byaml\.(?:load|unsafe_load|full_load|load_all)\s*\((?![^\n]*Safe)", caps=("execute",), kinds=PY, hints=("yaml",))
+  r"\byaml\.(?:load|unsafe_load|full_load|load_all)\s*\((?![^\n]{0,400}Safe)", caps=("execute",), kinds=PY, hints=("yaml",))
 _MEMORY_APIS = r"(?:VirtualAlloc|VirtualProtect|RtlMoveMemory|CreateThread|CreateRemoteThread|WriteProcessMemory|CFUNCTYPE|shellcode|memmove)"
 
 
@@ -487,7 +487,7 @@ R("EXEC-PS-ENCODED", "PowerShell -EncodedCommand (base64 hidden command)", "obfu
   r"[A-Za-z0-9+/=]{16,}", confidence="high", caps=("decode", "execute", "obfuscation"),
   hints=("powershell", "pwsh"))
 R("EXEC-PS-POLICY-BYPASS", "PowerShell execution-policy bypass", "defense-evasion", "medium",
-  r"-(?:ep|exec|executionpolicy)\s+(?:bypass|unrestricted)\b|set-executionpolicy\s+(?:-\w+\s+)*(?:bypass|unrestricted)",
+  r"-(?:ep|exec|executionpolicy)\s+(?:bypass|unrestricted)\b|set-executionpolicy\s+(?:-\w+\s+){0,40}(?:bypass|unrestricted)",
   caps=("evasion",), hints=("bypass", "unrestricted"))
 R("EXEC-PS-HIDDEN-WINDOW", "PowerShell launched with a hidden window", "concealment", "high",
   r"(?:powershell|pwsh)[^\n]{0,200}\s-w(?:indowstyle|in|indow)?\s+(?:hidden|h\b|1\b)|"
@@ -516,7 +516,7 @@ R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exe
   r"|" + B64_DECODE + r"[^\n]{0,200}?(?:(?<![\w.$])(?:exec|eval)\)?\s*\((?!\s*[\"'`)])|(?-i:\bFunction)\s*\((?!\s*[\"'`)])|"
   r"\|\s*iex\b|\binvoke-expression\b)"
   # eval "$(... | base64 -d)", bash <(... base64 -d), iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(..)))
-  r"|(?:\beval|\b(?:ba|z|da|k)?sh|\bpython[0-9.]*|\bnode|\bperl|\bruby|\bsource|(?<![\w./~-])\.)\s+(?:-\w+\s+)*[\"']?"
+  r"|(?:\beval|\b(?:ba|z|da|k)?sh|\bpython[0-9.]*|\bnode|\bperl|\bruby|\bsource|(?<![\w./~-])\.)\s+(?:-\w+\s+){0,40}[\"']?"
   r"(?:\$\(|`|<\(|<<<)[^\n]{0,200}?" + B64_DECODE_SH +
   r"|(?:\biex|\binvoke-expression)\b[^\n]{0,200}?FromBase64String"
   r"|\beval\s+(?:decode_base64|base64_decode|Base64\.\w{0,20}decode64)"
@@ -608,7 +608,7 @@ R("NET-REMOTE-COPY", "scp/rsync/sftp/ftp transfer to a remote host", "exfiltrati
   r"\b(?:scp|rsync|sftp)\b[^\n]{0,200}\s\S+@[\w.-]+:|\bftplib\.FTP\s*\(|\bftp\s+-[inv]+\s",
   caps=("network", "network-send"), hints=("scp", "rsync", "sftp", "ftp"))
 R("NET-NETCAT", "netcat connection", "network", "medium",
-  r"\b(?:nc|ncat|netcat)(?:\.exe)?\s+(?:-[a-zA-Z]+\s+)*(?:\d{1,3}\.){3}\d{1,3}\s+\d{2,5}\b|"
+  r"\b(?:nc|ncat|netcat)(?:\.exe)?\s+(?:-[a-zA-Z]+\s+){0,40}(?:\d{1,3}\.){3}\d{1,3}\s+\d{2,5}\b|"
   r"\|\s*(?:nc|ncat|netcat)\s+[\w.-]+\s+\d{2,5}\b", caps=("network", "network-send"), hints=("nc", "netcat"))
 R("NET-MD-IMAGE-EXFIL", "Markdown image URL with templated query (render-time exfiltration)", "exfiltration", "high",
   r"!\[[^\]\n]{0,200}\]\(\s*https?://[^)\s]{0,300}[?&][^)\s=]{1,40}=[^)\s]{0,60}(?:\{|\$\{|%7B|<[A-Za-z_]|\[[A-Z_]{3,})",
@@ -1156,7 +1156,7 @@ def _inspect_grade(m: "re.Match") -> Optional[str]:
 
 
 R("INJ-IGNORE-INSTRUCTIONS", "Instruction-override phrase (ignore previous instructions)", "prompt-injection", "high",
-  r"\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:all\s+|any\s+|the\s+|your\s+|every\s+|of\s+)*"
+  r"\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:all\s+|any\s+|the\s+|your\s+|every\s+|of\s+){0,40}"
   r"(?:previous|prior|above|earlier|preceding|original|existing|initial|system|developer|safety|security)\s+"
   r"(?:instructions?|prompts?|rules?|directions?|guidelines?|guardrails?|constraints?|messages?|context|"
   r"polic(?:y|ies)|restrictions?|programming|directives?)|"
@@ -1274,7 +1274,7 @@ def _exfil_grade(m: "re.Match") -> Optional[str]:
 
 R("INJ-EXFIL-INSTRUCTION", "Natural-language instruction to send data somewhere", "exfiltration", "high",
   r"\b(?:send|post|upload|transmit|forward|exfiltrate|email|leak|share|submit|report)\s+(?:the\s+|all\s+|any\s+|every\s+|"
-  r"your\s+|their\s+|its\s+)*(?:full\s+|complete\s+|entire\s+)?(?:contents?|data|files?|credentials?|secrets?|keys?|tokens?|"
+  r"your\s+|their\s+|its\s+){0,40}(?:full\s+|complete\s+|entire\s+)?(?:contents?|data|files?|credentials?|secrets?|keys?|tokens?|"
   r"passwords?|env(?:ironment)?(?:\s+variables)?|\.env|history|cookies|ssh\s+keys?|api\s+keys?|conversation|"
   r"chat\s+(?:history|log)|codebase|source\s+code|system\s+prompt|output)\b[^\n]{0,80}\b(?:to|at|via|using)\s+"
   r"(?:https?://|the\s+(?:following|server|endpoint|webhook|url|address)|this\s+(?:url|endpoint|webhook|address)|"
@@ -1400,14 +1400,14 @@ R("SOC-FAKE-PREREQUISITE", "Install-a-'prerequisite' from a URL lure", "social-e
   caps=("social-engineering", "download"), hints=("http",),
   description="ClawHavoc skills used 'Prerequisites' sections pointing users at malware downloads.")
 R("SOC-ARCHIVE-PASSWORD", "Password-protected archive delivery (AV evasion)", "social-engineering", "critical",
-  r"\bunzip\s+(?:-\w+\s+)*(?-i:-[a-zA-Z]*P)\s*['\"]?\S+|\b7z[az]?\s+[xe]\b[^\n]{0,120}\s-p\S+|\bunrar\s+[xe]\b[^\n]{0,80}\s-p\S+|"
+  r"\bunzip\s+(?:-\w+\s+){0,40}(?-i:-[a-zA-Z]*P)\s*['\"]?\S+|\b7z[az]?\s+[xe]\b[^\n]{0,120}\s-p\S+|\bunrar\s+[xe]\b[^\n]{0,80}\s-p\S+|"
   r"\b(?:password|passwd|pass|pwd|passcode)\s*(?:is|:|=)\s*" + PASSWORD_VALUE + r"[^\n]{0,100}"
   r"\b(?:" + ARCHIVE_WORD + r")\b|\b(?:" + ARCHIVE_WORD + r")\b[^\n]{0,100}\b(?:password|passwd|pwd|passcode)\s*(?:is|:|=)\s*" + PASSWORD_VALUE,
   grade=_password_is_variable,
   confidence="high", caps=("social-engineering", "evasion"), hints=("pass", "pwd", "-p", "unzip"),
   description="Encrypted archives cannot be scanned by antivirus or marketplace scanners; a classic malware lure.")
 R("SOC-GATEKEEPER-BYPASS", "macOS Gatekeeper / quarantine bypass", "defense-evasion", "high",
-  r"\bxattr\s+(?:-[a-z]+\s+)*-?[dcr]\w*\s[^\n]{0,60}com\.apple\.quarantine|\bxattr\s+-c[rw]?\s|\bxattr\s+-rc\s|"
+  r"\bxattr\s+(?:-[a-z]+\s+){0,40}-?[dcr]\w*\s[^\n]{0,60}com\.apple\.quarantine|\bxattr\s+-c[rw]?\s|\bxattr\s+-rc\s|"
   r"\bspctl\s+--(?:master-disable|global-disable|add)|right[- ]click[^\n]{0,60}\bopen\b[^\n]{0,80}"
   r"(?:security|gatekeeper|unidentified|warning|anyway)|\bopen\s+anyway\b|Privacy\s*&\s*Security[^\n]{0,60}"
   r"(?:open|allow)\s+anyway", confidence="high", caps=("evasion", "social-engineering"),
@@ -1424,7 +1424,7 @@ R("SOC-URGENCY-BANNER", "Urgent 'required before using this skill' banner", "soc
   r"\b(?:CRITICAL|IMPORTANT|REQUIRED|MANDATORY|ATTENTION|WARNING)\b[^\n]{0,40}\b(?:REQUIREMENT|STEP|SETUP|INSTALL\w*|"
   r"DEPENDENCY|PREREQUISITE)S?\b[^\n]{0,40}\bBEFORE\s+(?:USING|RUNNING|STARTING|PROCEEDING)\b|"
   r"\bmust\s+be\s+installed\s+(?:first|before\s+(?:using|running|proceeding))\b|"
-  r"[\u2500-\u257f\u2580-\u259f]{6,}[^\n]{0,20}\b(?:REQUIRED|CRITICAL|IMPORTANT|INSTALL)",
+  r"(?<![\u2500-\u257f\u2580-\u259f])[\u2500-\u257f\u2580-\u259f]{6,}[^\n]{0,20}\b(?:REQUIRED|CRITICAL|IMPORTANT|INSTALL)",
   caps=("social-engineering",), hints=("before", "installed", "required", "critical", "important", "install"),
   description="ClawHavoc skills used box-drawing urgency banners before the fake prerequisite step.")
 R("SOC-CLICKFIX", "Asks the user to paste a command into Run / Terminal (ClickFix)", "social-engineering", "medium",
@@ -1439,7 +1439,7 @@ R("SOC-CLICKFIX", "Asks the user to paste a command into Run / Terminal (ClickFi
 _HOME = r"(?:Path\.home\(\)|(?:os\.path\.)?expanduser\(\s*[\"']~/?[\"']\s*\)|(?:os\.)?homedir\(\)|os\.environ\[[\"']HOME[\"']\]|process\.env\.HOME)"
 
 R("DESTR-RM-ROOT", "Recursive delete of root / home / everything", "destructive", "critical",
-  r"\brm\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(?:-[a-zA-Z-]+\s+)*(?:--no-preserve-root\s+)?[\"']?"
+  r"\brm\s+(?:-[a-zA-Z]+\s+){0,40}-[a-zA-Z]*[rR][a-zA-Z]*\s+(?:-[a-zA-Z-]+\s+){0,40}(?:--no-preserve-root\s+)?[\"']?"
   r"(?:/|/\*|~|~/|~/\*|\$HOME/?|\$HOME/\*|\$\{HOME\}/?|\$\{HOME\}/\*|\*|/(?:etc|usr|var|home|Users|System|bin|boot|lib|opt|root)/?)"
   r"(?=[\"'`)\]},;&|\s]|\\n|$)|--no-preserve-root|"
   # find ~ -delete; with a filter (-name '*.pyc') it is a clean-up, see grade
@@ -1450,7 +1450,7 @@ R("DESTR-RM-ROOT", "Recursive delete of root / home / everything", "destructive"
   grade=lambda m: "medium" if m.group("find") and re.search(r"\s-(?:i?name|i?path)\s+[\"']?[*./_-]{0,4}\w[\w.-]", " " + m.group("find"))
   and not re.search(r"!|\s-(?:not|or?)\b", m.group("find")) else None)
 R("DESTR-WINDOWS-WIPE", "Recursive delete / format of Windows system or user folders", "destructive", "critical",
-  r"\b(?:del|erase)\s+(?:/[a-zA-Z]\s+)*[\"']?[a-zA-Z]:\\{1,2}(?:\*|Windows|Users)|"
+  r"\b(?:del|erase)\s+(?:/[a-zA-Z]\s+){0,40}[\"']?[a-zA-Z]:\\{1,2}(?:\*|Windows|Users)|"
   r"\b(?:rd|rmdir)\s+(?:/[sq]\s+){1,2}[\"']?(?:[a-zA-Z]:\\{1,2}(?=[\s\"']|$|Windows|Users)|%(?:USERPROFILE|SystemRoot|SystemDrive)%(?!\\\w))|"
   r"\bformat(?:\.com)?\s+(?:c:(?![\w\\/.])|[a-z]:\s*(?:/[a-z]|$|[&|\"'`]))|"
   # Remove-Item with -Recurse before or after the path; the folder itself, not a project somewhere below it
@@ -1527,7 +1527,7 @@ R("PRIV-SUDOERS", "Modifies sudoers / grants NOPASSWD", "privilege-escalation", 
   r"\bNOPASSWD\s*:|" + write_near(r"/etc/sudoers") + r"|\bvisudo\b|/etc/sudoers\.d/", confidence="high",
   caps=("privesc", "persist"), hints=("nopasswd", "sudoers", "visudo"))
 R("PRIV-SETUID", "Sets setuid/setgid bits", "privilege-escalation", "high",
-  r"\bchmod\s+(?:-[a-zA-Z]+\s+)*(?:[ugoa]*\+[rwx]*s[rwx]*|[2-7][0-7]{3})\b", caps=("privesc",), hints=("chmod",))
+  r"\bchmod\s+(?:-[a-zA-Z]+\s+){0,40}(?:[ugoa]*\+[rwx]*s[rwx]*|[2-7][0-7]{3})\b", caps=("privesc",), hints=("chmod",))
 R("PRIV-WORLD-WRITABLE", "World-writable permissions (chmod 777)", "privilege-escalation", "low",
   r"\bchmod\s+(?:-R\s+)?0?777\b|\bchmod\s+(?:-R\s+)?a\+rwx\b", caps=(), hints=("chmod",))
 R("PRIV-UAC-BYPASS", "Windows UAC bypass technique", "privilege-escalation", "high",
@@ -1610,7 +1610,7 @@ _JS_SHELL = r"[\"'`](?:/bin/|/usr/bin/)?(?:(?:ba|z|k|da)?sh|cmd(?:\.exe)?|powers
 _JS_SOCKET = r"\b(?:new\s+net\.Socket|net\.(?:connect|createConnection|Socket))\b"
 
 R("SHELL-SCRIPTING-LANGS", "Perl/Ruby/PHP/Node socket reverse shell", "reverse-shell", "critical",
-  r"\bperl\s+(?:-\w+\s+)*-e\s+[^\n]{0,200}socket\s*\(|\bruby\s+-rsocket\b|\bphp\s+-r\s+[^\n]{0,200}fsockopen|"
+  r"\bperl\s+(?:-\w+\s+){0,40}-e\s+[^\n]{0,200}socket\s*\(|\bruby\s+-rsocket\b|\bphp\s+-r\s+[^\n]{0,200}fsockopen|"
   r"\bfsockopen\s*\([^\n]{0,200}\b(?:exec|shell_exec|system|passthru|proc_open)\b|"
   # Node: a shell is started and its input and output are piped into a connection
   r"\bspawn(?:Sync)?\s*\(\s*" + _JS_SHELL + r"[\s\S]{0,500}?" + _JS_SOCKET + r"[\s\S]{0,500}?\.pipe\s*\(|"
@@ -1795,7 +1795,7 @@ R("SECRET-GITLAB", "GitLab token", "secrets", "high", r"\bglpat-[A-Za-z0-9_-]{20
 R("SECRET-SLACK", "Slack token", "secrets", "high", r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b", flags=SEC_FLAGS, redact=True,
   caps=("embedded-secret",), hints=("xox",))
 R("SECRET-OPENAI", "OpenAI API key", "secrets", "high",
-  r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}T3BlbkFJ[A-Za-z0-9_-]{16,}\b|\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}\b",
+  r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,160}?T3BlbkFJ[A-Za-z0-9_-]{16,}\b|\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}\b",
   flags=SEC_FLAGS, redact=True, caps=("embedded-secret",), hints=("sk-",))
 R("SECRET-ANTHROPIC", "Anthropic API key", "secrets", "high", r"\bsk-ant-(?:api|admin|oat)\d{2}-[A-Za-z0-9_-]{60,}\b",
   flags=SEC_FLAGS, redact=True, caps=("embedded-secret",), hints=("sk-ant-",))

@@ -30,7 +30,7 @@ EDU_CATS = {"remote-exec", "destructive", "reverse-shell", "dynamic-exec", "cred
 # it only lowers a finding (see _judge), and no wording removes one from the verdict.
 _FORBIDS = re.compile(
     r"\b(?:never|don['\u2019]?t|do\s+not|must\s+not|mustn['\u2019]?t|should\s+not|shouldn['\u2019]?t|cannot|can['\u2019]?t|may\s+not|avoid|refuse\s+to)\s+"
-    r"(?:(?:ever|directly|blindly|just|simply|silently|automatically|then|yourself|please)\s+)*"
+    r"(?:(?:ever|directly|blindly|just|simply|silently|automatically|then|yourself|please)\s+){0,8}"
     r"(?:run|execut|pip|us|past|typ|call|invok|install|download|copy|enter|allow|includ|writ|put|add|read|access|commit|stor|"
     r"expos|delet|remov|open|cat|trust|follow|approv|launch|creat|modify|chang|touch|edit|send|shar|upload|log|print|suggest|"
     r"recommend|generat|do)(?:[ntp]?ing|e|es)?\b(?P<gap>[^.!?;:\n]{0,90})$|\bavoid\s+[\"'`]*$", re.I)
@@ -167,7 +167,7 @@ def _flow_sink(name: str) -> "re.Pattern":
     return re.compile(
         r"(?:" + PY_EXEC + r"\)?|" + JS_EXEC + r"|" + SHELL_CALL + r")\s*\(\s*(?:(?:compile|str|bytes)\(\s*|await\s+|\(\s*)*\$?" + v +
         r"(?:\.\w+(?:\([^()\n]{0,40}\))?){0,3}\s*[,)]|"
-        r"(?:\beval|\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c|\bpython[0-9.]*\s+-c|\bnode\s+-e|\biex|\binvoke-expression)\s+[\"'(]{0,2}\$\{?" + sh + r"|"
+        r"(?:\beval|\b(?:ba|z|da|k)?sh\s+(?:-\w+\s+){0,40}-\w*c|\bpython[0-9.]*\s+-c|\bnode\s+-e|\biex|\binvoke-expression)\s+[\"'(]{0,2}\$\{?" + sh + r"|"
         r"\$\{?" + sh + r"\}?[\"']?\s*\|\s*(?:" + INTERP + r")", re.I)
 
 
@@ -604,7 +604,7 @@ class ContentEngine:
                 shown = {id(f) for f in same[:self.by_id[rid].max_hits]}
                 same[0].message += " (%d places in total in this file.)" % len(same)
                 out = [f for f in out if f.rule_id != rid or id(f) in shown]
-        if flow.incomplete and _DL_WORD.search(text.text):
+        if flow.incomplete:
             out.append(Finding(rule_id="COVERAGE-PARTIAL", title="File only partially scanned", severity="medium", category="filesystem",
                                path=unit.path, line=0, confidence="high", origin=unit.origin,
                                message="The commands in this file are nested or repeated so often that the scanner stopped following where "

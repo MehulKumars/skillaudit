@@ -6,7 +6,7 @@ quotes removed, pipes, lists, groups, loops, functions, variables and redirectio
 variables and files hold downloaded (or decoded) data. When such data reaches an interpreter, that is a Hit.
 
 Nothing is executed. The reader is not a shell: what it cannot follow it leaves alone, and the pattern rules search the
-same text anyway, so it can only add findings. Work is limited (MAX_STEPS, MAX_PARSED, MAX_NESTING); running into a limit
+same text anyway, so it can only add findings. Work is limited (MAX_WORK, MAX_NESTING); running into a limit
 is reported by the engine (Flow.incomplete), never passed over.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from functools import lru_cache
 from typing import Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
 MAX_NESTING = 40            # brackets, groups and strings of code inside each other
-MAX_STEPS = 60_000          # commands followed per file, counting every round of a loop and every call of a function
+MAX_WORK = 4_000_000        # per file: every command, word, lookup and 50 characters counts, in every round of a loop (about 3 s)
 MAX_VALUE = 8_000           # characters kept of a variable or of known output
 # `python3 -c '...'` is given to Python's parser only up to this size. Longer chains of operators can crash the
 # interpreter itself: Python 3.9 at about 200,000, and Python in a browser, with its small stack, at about 1,500.
@@ -133,6 +133,10 @@ def ansi_c(text: str) -> str:
 
 class TooDeep(Exception):
     pass
+
+
+class Exhausted(TooDeep):
+    """The budget of the file is used up."""
 
 
 class Parser:
@@ -638,6 +642,7 @@ NO_DATA = {"wc", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", 
            "more", "vim", "vi", "nano", "code", "basename", "dirname", "date", "uname", "id", "whoami", "wait", "set", "unset", "shift"}
 KNOWN = SHELLS | SCRIPTING | POWERSHELLS | DOWNLOADERS | set(WRAPPERS) | HOSTS | {"python", "eval", "source", "tee", "cat", "base64", "xxd"}
 _PYTHON = re.compile(r"python[0-9.]*w?|pypy[0-9.]*|py")
+_ODD = re.compile(r"[|;&$`()<>\ue000]|://")
 _STDIN_FILES = ("-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0")
 _NOWHERE = re.compile(r"/dev/(?:null|stdout|stderr|tty|fd/\d+)|-|&?\d|\$null|nul", re.I)
 _MARK = re.compile("\ue000(\\d+)\ue001")
@@ -685,8 +690,7 @@ class Flow:
         self.marks: List[Tuple[Source, ...]] = []
         self.mark_ids: Dict[Tuple[Source, ...], int] = {}
         self.cwd = ""
-        self.steps = self.globs = 0
-        self.parsed = 0
+        self.work = 0
         self.looping = False
         self.mode = "sh"
         self.base: Optional[int] = None    # set while reading a string of code: everything in it stands where the string does
@@ -698,12 +702,14 @@ class Flow:
     # ---- entry
     def read(self, text: str, at: int = 0, mode: str = "sh", fixed: bool = False, stdin: Optional[Out] = None, depth: int = 0) -> Out:
         """Follow the commands in `text`, which starts at offset `at` of the file (fixed: which is a string there)."""
-        self.parsed += len(text)
-        if depth > 8 or self.parsed > 400_000 and depth > 0:
+        if depth > 8 or depth and len(text) >= MAX_VALUE - 1:      # the end of a value that was cut may hold anything
+            self.incomplete = True
+        if depth > 8 or self.work > MAX_WORK:
             self.incomplete = True
             return Out(None, stdin.src if stdin else ())
         parser = Parser(text, mode) if mode != "ps" else None
         try:
+            self.spend(20 + len(text) // (50 if depth == 0 else 8))
             block = parser.parse() if parser else None
         except (TooDeep, RecursionError):
             self.incomplete = True
@@ -745,6 +751,18 @@ class Flow:
             out.append(s)
         return out
 
+    def spend(self, units: int) -> None:
+        self.work += units
+        if self.work > MAX_WORK:
+            self.incomplete = True
+            raise Exhausted()
+
+    def first(self, items: list, limit: int) -> list:
+        """The first ones; that there are more is not passed over."""
+        if len(items) > limit:
+            self.incomplete = True
+        return items[:limit]
+
     def place(self, at: int) -> int:
         return at + self.shift if self.base is None else self.base
 
@@ -770,6 +788,7 @@ class Flow:
         """The words that a word becomes: variables and $(...) filled in, unquoted ones split at blanks."""
         fields: List[Tuple[str, Tuple[Source, ...]]] = [("", ())]
         some, file, out = False, False, None
+        self.spend(2 + len(w.parts))
         plain = True                       # no quotes: braces are expanded
 
         def add(text: str, src=()):
@@ -785,9 +804,10 @@ class Flow:
                 add(text, src)
                 return
             pieces = text.split()
+            self.spend(len(pieces) + len(text) // 50)
             if text[:1].isspace() and (fields[-1][0] or fields[-1][1]):
                 fields.append(("", ()))
-            for k, piece in enumerate(pieces[:400]):
+            for k, piece in enumerate(self.first(pieces, 4000)):
                 if k:
                     fields.append(("", ()))
                 add(piece, src)
@@ -819,7 +839,7 @@ class Flow:
                 else:
                     out = part[1]
             elif kind == "a":
-                for item in part[1][:200]:
+                for item in self.first(part[1], 2000):
                     for f in self.value(item, depth, stdin):
                         add(" " + f.text, f.src)
         if plain and len(fields) == 1 and "{" in fields[0][0]:
@@ -878,21 +898,23 @@ class Flow:
         """What is known about a file, also when it is named by a pattern (/tmp/x*) or lies in an unpacked folder."""
         if not name or not (self.files or self.folders):
             return None
+        self.spend(3)
         for key in (self.path(name), posixpath.normpath(name.replace("\\", "/") if self.mode != "sh" else name)):
             if key in self.files:
                 return self.files[key]
         key = self.path(name)
         if self.tainted and _GLOB.search(key) and len(key) < 200 and key.count("*") < 6:
-            self.globs += len(self.tainted)
-            if self.globs > 200_000:
-                self.incomplete = True
-                return None
+            self.spend(len(self.tainted))
             for k in self.tainted:
                 if _glob(k, key):
                     return self.files[k]
-        for folder, o in self.folders.items():
-            if key.startswith(folder + "/"):
-                return o
+        if self.folders:                    # an unpacked folder above it
+            for _ in range(60):
+                key = key.rpartition("/")[0]
+                if not key:
+                    break
+                if key in self.folders:
+                    return self.folders[key]
         return None
 
     # ---- running
@@ -909,12 +931,10 @@ class Flow:
         return Out(text if not src or text and _MARK.search(text) else None, src)
 
     def run(self, cmd: Command, stdin: Optional[Out], depth: int) -> Out:
-        self.steps += 1
+        self.spend(20)
         if depth > MAX_NESTING:
             self.incomplete = True
             return Out(None, stdin.src if stdin else ())
-        if self.steps > MAX_STEPS:
-            self.incomplete = True         # from here on every loop and function is read once
         targets: List[str] = []
         pipes: List[Block] = []
         for fd, op, target in cmd.redirs:
@@ -968,7 +988,7 @@ class Flow:
 
     def again(self, cmd: Command, stdin: Optional[Out], depth: int, out: Out) -> Out:
         """The second round of a loop, where `bash /tmp/x` may stand above the download."""
-        if self.looping or self.steps > MAX_STEPS:
+        if self.looping:
             return out
         self.looping = True
         try:
@@ -979,14 +999,17 @@ class Flow:
 
     def for_each(self, cmd: Command, stdin: Optional[Out], depth: int) -> Out:
         name = cmd.words[0].bare() if cmd.words else ""
-        items = [f for w in cmd.words[1:60] for f in self.value(w, depth, stdin)][:60]
+        items = self.first([f for w in self.first(cmd.words[1:], 2000) for f in self.value(w, depth, stdin)], 2000)
         items = [f for f in items if f.src] + [f for f in items if not f.src]
         out = NOTHING
-        for f in items[:8 if not self.looping else 1] or [Field("$" + name, ())]:
+        # Every item counts: the last one may be the one that is "bash". Inside another loop an item that is only a word
+        # (a file, a number) stands for the others like it.
+        if self.looping or len(items) > 40:
+            named = [f for f in items if f.src or self.name_of(f) in KNOWN or self.file(f.text) or _ODD.search(f.text)]
+            items = named + [f for f in items if f not in named[:200]][:8]
+        for f in items or [Field("$" + name, ())]:
             self.vars[name] = Out(f.text, f.src)
             out = self.run_block(cmd.block, stdin, depth + 1)
-            if self.steps > MAX_STEPS:
-                break
         return self.again(cmd, stdin, depth, out)
 
     def simple(self, cmd: Command, stdin: Optional[Out], depth: int) -> Out:
@@ -1012,7 +1035,7 @@ class Flow:
         if k == len(words):
             return stdin or NOTHING        # $(<file)
         fields: List[Field] = []
-        for w in words[k:2000]:
+        for w in words[k:]:
             fields.extend(self.value(w, depth, stdin))
         if not fields:
             return NOTHING
@@ -1050,6 +1073,7 @@ class Flow:
 
     def call(self, fields: List[Field], stdin: Optional[Out], at: int, depth: int, proxied: bool = False) -> Out:
         data, name = stdin.src if stdin else (), ""
+        self.spend(2 * len(fields))
         for _ in range(12):         # sudo env nohup ... command
             if not fields:
                 if data and self.mode == "batch" and name == "cmd":
@@ -1108,7 +1132,7 @@ class Flow:
                 if token:
                     fields = [Field(f.text.replace(token, given)[:MAX_VALUE], join(f.src, data) if token in f.text else f.src) for f in rest]
                 else:
-                    fields = rest + [Field(x, data) for x in given.split()[:50]]
+                    fields = rest + [Field(x, data) for x in self.first(given.split(), 2000)]
                 stdin, data = None, ()
             else:
                 fields = args[j:]
@@ -1117,7 +1141,7 @@ class Flow:
         texts = [f.text for f in args]
         fed = stdin if stdin and (stdin.src or stdin.text) else None
 
-        if name in self.functions and self.calls.count(name) < 2 and self.steps <= MAX_STEPS and fields[0].text == name:
+        if name in self.functions and self.calls.count(name) < 2 and fields[0].text == name:
             keep = {k: self.vars.get(k) for k in "123456789@*"}
             for k in range(1, 10):
                 self.vars[str(k)] = Out(args[k - 1].text, args[k - 1].src) if k <= len(args) else Out("")
@@ -1158,7 +1182,7 @@ class Flow:
             return self.read(stdin.text, self.place(at), "sh", True, None, depth + 1)
         if name == "find" and self.tainted and "{}" in texts:       # find /tmp -name x -exec bash {} \;
             wanted = next((texts[j + 1] for j, x in enumerate(texts) if x in ("-name", "-iname") and j + 1 < len(texts)), "*")
-            for path in list(self.tainted)[:200]:
+            for path in self.first(list(self.tainted), 2000):
                 if _glob(path.rsplit("/", 1)[-1], wanted[:100]) and wanted.count("*") < 6:
                     args = [Field(path, f.src) if f.text == "{}" else f for f in args]
                     break

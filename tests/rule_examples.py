@@ -3456,7 +3456,7 @@ rule("SECRET-STRIPE", "python", hits=[
     "stripe.api_key = 'sk^^_live_a1B2c3D4e5F6g7H8i9J0k1L2'",
     sh("curl -u rk^^_live_a1B2c3D4e5F6g7H8i9J0k1L2: https://api.stripe.com/v1/charges"),
     cfg("STRIPE_KEY=sk^^_live_Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2Rr1"),
-], near=["stripe.api_key = 'sk^^_test_a1B2c3D4e5F6g7H8i9J0k1L2'", js("const KEY = 'pk_live_a1B2c3D4e5F6g7H8i9J0k1L2';")])
+], near=["stripe.api_key = 'sk_te^^st_a1B2c3D4e5F6g7H8i9J0k1L2'", js("const KEY = 'pk_li^^ve_a1B2c3D4e5F6g7H8i9J0k1L2';")])
 
 rule("SECRET-PRIVATE-KEY", "text", hits=[
     "-----BEGIN RSA^^ PRIVATE KEY-----\n" + _KEY_LINE * 3,

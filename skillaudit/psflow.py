@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Tuple
 
-from .shellflow import (AS_COMMAND, INVOKED, MAX_NESTING, MAX_STEPS, MAX_VALUE, NOTHING, PIPED, SAVED, Field, Flow, Out, Source, TooDeep, Word, join)
+from .shellflow import (AS_COMMAND, INVOKED, MAX_NESTING, MAX_VALUE, NOTHING, PIPED, SAVED, Field, Flow, Out, Source, TooDeep, Word, join)
 
 # statement: ("pipe", at, [element]) | ("assign", at, [target], operator, statement) | ("foreach", at, name, statements, statements)
 #            | ("function", at, name, [parameter], statements) | ("body", at, statements) | ("loop", at, statements) | ("param", at, [name])
@@ -620,11 +620,10 @@ class Runner:
 
     def statement(self, st: tuple, stdin: Optional[Out], depth: int) -> Optional[Out]:
         flow = self.flow
-        flow.steps += 1
-        if flow.steps > MAX_STEPS or depth > MAX_NESTING:
+        flow.spend(20)
+        if depth > MAX_NESTING:
             flow.incomplete = True
-            if depth > MAX_NESTING:
-                return NOTHING
+            return NOTHING
         kind = st[0]
         if kind == "pipe":
             cur = stdin
@@ -660,7 +659,7 @@ class Runner:
     def repeat(self, body: List[tuple], stdin: Optional[Out], depth: int) -> Out:
         flow = self.flow
         o = self.run(body, stdin, depth + 1)
-        if not flow.looping and flow.steps <= MAX_STEPS:
+        if not flow.looping:
             flow.looping = True
             try:
                 more = self.run(body, stdin, depth + 1)
@@ -682,13 +681,15 @@ class Runner:
     # ---- expressions
     def expression(self, expr: List[tuple], stdin: Optional[Out], depth: int) -> Out:
         """The value of an expression. A comparison is only true or false, whatever is compared."""
+        self.flow.spend(1 + 3 * len(expr))
         ops = [x[1] for x in expr if x[0] == "op"]
         outs = [self.operand(x, stdin, depth) for x in expr if x[0] == "operand"]
         if any(_COMPARES.match(op) for op in ops):
             return Out("true")
-        types = [x for x in expr if x[0] == "operand" and x[1][0] == "t" and not x[2]]
-        if types:
-            outs = [o for o, x in zip(outs, [x for x in expr if x[0] == "operand"]) if x not in types]
+        # [int]$x: the type is no part of the value
+        operands = [x for x in expr if x[0] == "operand"]
+        if any(x[1][0] == "t" and not x[2] for x in operands):
+            outs = [o for o, x in zip(outs, operands) if x[1][0] != "t" or x[2]]
         if len(outs) == 1:
             return outs[0]
         src = join(*[o.src for o in outs])
@@ -702,6 +703,7 @@ class Runner:
 
     def words(self, expr: List[tuple], stdin: Optional[Out], depth: int) -> Out:
         """An argument: its parts one after the other"""
+        self.flow.spend(1 + 3 * len(expr))
         outs = [self.operand(x, stdin, depth) for x in expr]
         if len(outs) == 1:
             return outs[0]
@@ -728,7 +730,7 @@ class Runner:
                 else:
                     o = Out(None if o.src else (o.text or name) + "." + member, o.src)
                 continue
-            args = [self.expression(a, stdin, depth + 1) for a in s[1][:40]]
+            args = [self.expression(a, stdin, depth + 1) for a in self.flow.first(s[1], 200)]
             self.at = at
             o = self.method(name if k <= 1 else "", o, member, args, depth)
         return o
@@ -747,7 +749,7 @@ class Runner:
         if kind == "(":
             return self.run(base[1], stdin, depth + 1)
         if kind == "h":
-            items = {k: (self.statement(v, stdin, depth + 1) if v else None) or NOTHING for k, v in base[1][:200]}
+            items = {k: (self.statement(v, stdin, depth + 1) if v else None) or NOTHING for k, v in self.flow.first(base[1], 2000)}
             return Out(None, join(*[o.src for o in items.values()]), items=items)
         if kind == "{":
             self.run(base[1], stdin, depth + 1)         # what it would do when it is run
@@ -972,7 +974,7 @@ class Runner:
             return flow.powershell(fields, stdin, at, depth)
         # a function of this file
         fn = flow.functions.get("ps:" + name)
-        if fn is not None and flow.calls.count("ps:" + name) < 2 and flow.steps <= MAX_STEPS:
+        if fn is not None and flow.calls.count("ps:" + name) < 2:
             flow.calls.append("ps:" + name)
             try:
                 return self.bound(fn[4], fn[3], {k: Out(f.text, f.src) for k, f in named.items()}, [Out(f.text, f.src) for f in plain], stdin, depth)
