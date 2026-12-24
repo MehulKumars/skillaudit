@@ -205,22 +205,30 @@ def capability_summary(findings: List[Finding]) -> Dict[str, List[str]]:
 
 W = {"critical": 0.6, "high": 0.3, "medium": 0.1, "low": 0.025, "info": 0.0}
 C = {"high": 1.0, "medium": 0.75, "low": 0.45}
+REPEAT_BONUS = 0.25    # the most that finding the same rule in more files can add to that rule's weight
 
 
 def score_and_verdict(findings: List[Finding]) -> Tuple[int, str, str]:
-    best: Dict[Tuple[str, str], float] = {}
+    """Score per rule, not per file: the same package copied sixteen times is not sixteen times as risky.
+
+    A rule counts once, at its strongest finding. Finding it in more files adds at most REPEAT_BONUS of that weight,
+    so repetition can neither inflate a harmless package nor lift medium / low findings to a HIGH verdict.
+    """
+    best: Dict[str, float] = defaultdict(float)
+    places: Dict[str, set] = defaultdict(set)
     for f in findings:
         w = W.get(f.severity, 0) * C.get(f.confidence, 0.75)
-        key = (f.rule_id, f.path)
-        best[key] = max(best.get(key, 0.0), w)
+        if w:
+            best[f.rule_id] = max(best[f.rule_id], w)
+            places[f.rule_id].add(f.path)
     p = 1.0
-    for w in best.values():
-        p *= (1 - w)
+    for rule, w in best.items():
+        p *= 1 - w * (1 + REPEAT_BONUS * (1 - 1 / len(places[rule])))
     score = int(round(100 * (1 - p)))
     crit = [f for f in findings if f.severity == "critical" and f.confidence != "low"]
     high = [f for f in findings if (f.severity == "high" and f.confidence != "low") or
             (f.severity == "critical" and f.confidence == "low")]
-    med = [f for f in findings if f.severity == "medium"]
+    med = [f for f in findings if f.severity in ("medium", "high")]   # a low-confidence "high" is still worth a look
     low = [f for f in findings if f.severity == "low"]
     if crit:
         return score, "CRITICAL", "Do not install. Strong indicators of malicious or highly dangerous behaviour."
