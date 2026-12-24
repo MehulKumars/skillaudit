@@ -554,7 +554,7 @@ class ContentEngine:
     def _follow(text: str, kind: str) -> Flow:
         try:
             return follow(text, kind)
-        except RecursionError:
+        except Exception:       # a fault in the reader must not cost what the rules find; it is reported as incomplete
             flow = Flow()
             flow.incomplete = True
             return flow

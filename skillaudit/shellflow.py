@@ -887,7 +887,7 @@ class Flow:
                 self.incomplete = True
                 return None
             for k in self.tainted:
-                if fnmatch.fnmatchcase(k, key):
+                if _glob(k, key):
                     return self.files[k]
         for folder, o in self.folders.items():
             if key.startswith(folder + "/"):
@@ -1052,8 +1052,8 @@ class Flow:
                     return cand
         if _GLOB.search(name) and 1 < len(name) <= 30 and name.count("*") < 4:
             for cand in ("bash", "curl", "wget", "sh", "zsh", "dash", "python3", "perl", "node", "base64", "cat"):
-                if fnmatch.fnmatchcase(cand, name) and fnmatch.fnmatchcase("/usr/bin/" + cand if text.startswith("/usr") else "/bin/" + cand, text.lower()) \
-                        or "/" not in text and fnmatch.fnmatchcase(cand, name) and len(name.replace("*", "").replace("?", "")) > 1:
+                if _glob(cand, name) and _glob("/usr/bin/" + cand if text.startswith("/usr") else "/bin/" + cand, text.lower()) \
+                        or "/" not in text and _glob(cand, name) and len(name.replace("*", "").replace("?", "")) > 1:
                     return cand
         return "python" if _PYTHON.fullmatch(name) else name
 
@@ -1166,7 +1166,7 @@ class Flow:
         if name == "find" and self.tainted and "{}" in texts:       # find /tmp -name x -exec bash {} \;
             wanted = next((texts[j + 1] for j, x in enumerate(texts) if x in ("-name", "-iname") and j + 1 < len(texts)), "*")
             for path in list(self.tainted)[:200]:
-                if fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], wanted[:100]) and wanted.count("*") < 6:
+                if _glob(path.rsplit("/", 1)[-1], wanted[:100]) and wanted.count("*") < 6:
                     args = [Field(path, f.src) if f.text == "{}" else f for f in args]
                     break
         if name == "parallel" and data:
@@ -1622,6 +1622,13 @@ def _table() -> dict:
 
 
 _COMMANDS = _table()
+
+
+def _glob(name: str, pattern: str) -> bool:
+    try:
+        return fnmatch.fnmatchcase(name, pattern)
+    except re.error:        # [z-a]: Python 3.9 passes the range on as it is
+        return False
 
 
 def join(*srcs: Tuple[Source, ...]) -> Tuple[Source, ...]:
