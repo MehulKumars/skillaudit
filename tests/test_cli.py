@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -21,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
+import build_pyz  # noqa: E402
 import fixtures  # noqa: E402
 from skillaudit import cli  # noqa: E402
 from skillaudit.scanner import Scanner, discover_units  # noqa: E402
@@ -186,6 +188,45 @@ class RuleCatalog(CliCase):
         self.assertEqual(checks["IOC-PASTE-SITE"][0], "high")
         self.assertEqual(checks["AUTORUN-DIRENV"], ("high", "direnv .envrc (auto-executes on cd)"))
         self.assertEqual(checks["META-RISKY-FIELD-HOOKS"], ("high", "Frontmatter field 'hooks'"))
+
+
+class SingleFileBuild(CliCase):
+    def run_python(self, *args):
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        return subprocess.run([sys.executable, *args], cwd=self.tmp, env=env, capture_output=True, text=True)
+
+    def test_same_source_gives_the_same_bytes(self):
+        """Two copies with different file times, permissions, creation order and line endings, plus stray files."""
+        first, second = self.path("first"), self.path("second")
+        source = os.path.join(ROOT, "skillaudit")
+        names = sorted(n for n in os.listdir(source) if n.endswith(".py"))
+        for root, order, mtime, eol in ((first, names, 1_000_000_000, b"\n"), (second, names[::-1], 1_700_000_000, b"\r\n")):
+            for name in order:
+                with open(os.path.join(source, name), "rb") as fh:
+                    data = fh.read().replace(b"\r\n", b"\n").replace(b"\n", eol)
+                path = write(root, "skillaudit/" + name, data)
+                os.utime(path, (mtime, mtime))
+                os.chmod(path, 0o600 if root == first else 0o755)
+        write(second, "skillaudit/__pycache__/cli.cpython-313.pyc", b"stale")
+        write(second, "skillaudit/.DS_Store", b"noise")
+        built = [build_pyz.build(self.path("%d.pyz" % i), root) for i, root in enumerate((first, second, ROOT))]
+        content = []
+        for path in built:
+            with open(path, "rb") as fh:
+                content.append(fh.read())
+        self.assertEqual(content[0], content[1])
+        self.assertEqual(content[0], content[2])
+
+    def test_runs_and_imports_from_sys_path(self):
+        pyz = build_pyz.build(self.path("skillaudit.pyz"))
+        skill = make_skill(self.path("demo"), files={"run.sh": PIPE_TO_SHELL})
+        run = self.run_python(pyz, skill, "-q", "--no-color", "-o", self.out)
+        self.assertEqual((run.returncode, run.stderr), (1, ""))
+        self.assertEqual(self.report()["verdict"], "CRITICAL")
+        catalog = self.run_python(pyz, "--list-rules-md")
+        self.assertIn("`ARC-ENCRYPTED-MEMBERS`", catalog.stdout, "the catalog must work from inside the archive")
+        code = "import sys; sys.path.insert(0, %r); import skillaudit.scanner as s; print(s.__file__)" % pyz
+        self.assertIn(os.path.join("skillaudit.pyz", "skillaudit", "scanner.py"), self.run_python("-c", code).stdout)
 
 
 if __name__ == "__main__":
