@@ -9,12 +9,13 @@ from . import iocs
 from .decoders import find_encoded, looks_like_code
 from .filetypes import str_entropy
 from .hidden import scan_hidden
-from .model import Finding, TextUnit, bump, lower_conf, max_sev, sev_rank
+from .model import CONF_RANK, Finding, TextUnit, bump, lower_conf, max_sev, sev_rank
 from .rules import CATEGORY_INFO, CODE, Rule
 from .sanitize import clip_around, redact, visible
 from .unicode_checks import normalized_view, scan_unicode
 
 MAX_DEPTH = 4
+MAX_MATCHES = 400         # matches of one rule looked at per file
 NORMALIZED_CATS = {"prompt-injection", "concealment", "remote-exec", "exfiltration", "credential-access",
                    "agent-tampering", "social-engineering", "dynamic-exec", "obfuscation", "reverse-shell"}
 HIDDEN_ESCALATE = {"prompt-injection", "concealment", "remote-exec", "exfiltration", "credential-access",
@@ -36,11 +37,22 @@ def _is_quoted(line: str, col: int) -> bool:
     if stripped[-1:] and stripped[-1] in QUOTE_CHARS:
         return True
     return before.count("`") % 2 == 1
+
+
 SCRIPT_KINDS_FOR_LONGLINES = {"javascript", "python", "shell", "powershell", "batch", "vbscript", "php", "ruby", "perl"}
 
 
 def _refs(cat: str) -> List[str]:
     return list(CATEGORY_INFO.get(cat, ("", []))[1])
+
+
+def _at(f: Finding, *offsets: int) -> Finding:
+    """Note where in the file's text a finding matched, for the chains that ask how far apart two findings are.
+
+    Kept off the dataclass, so reports and saved results do not change. None means "could be anywhere in the file".
+    """
+    f.offsets = sorted(offsets) if 0 < len(offsets) < MAX_MATCHES else None
+    return f
 
 
 class IOCSink:
@@ -108,7 +120,7 @@ class ContentEngine:
                         f.severity = max_sev(bump(f.severity), "high")
                     if "hidden" not in f.tags:
                         f.tags.append("hidden")
-                    out.append(f)
+                    out.append(_at(f))
         return out
 
     # ------------------------------------------------------------------ rules
@@ -118,6 +130,7 @@ class ContentEngine:
         view = unit if not normalized else TextUnit(unit.path, text, unit.kind, unit.origin, unit.depth, unit.parent_line)
         out: List[Finding] = []
         is_doc = unit.kind in ("markdown", "text")
+        edu: Dict[int, bool] = {}
         for rule in self.rules:
             if not rule.applies_to(unit.kind):
                 continue
@@ -137,83 +150,105 @@ class ContentEngine:
                         except Exception:
                             continue
                     matches.append(m)
-                    if len(matches) >= 400:
+                    if len(matches) >= MAX_MATCHES:
                         break
             except RecursionError:
                 continue
             if len(matches) < rule.min_count:
                 continue
-            shown = matches[: (1 if rule.min_count > 1 else rule.max_hits)]
-            for idx, m in enumerate(shown):
+            if seen is not None:
+                matches = [m for m in matches if (rule.id, unit.report_line(view.line_col(m.start())[0])) not in seen]
+            # Judge every match before choosing which to show: the strongest ones, so that a handful of harmless
+            # mentions placed first cannot use up the slots and hide a real one further down.
+            judged = [(m, self._judge(rule, m, view, unit, spans, is_doc, normalized, edu)) for m in matches]
+            limit = 1 if rule.min_count > 1 else rule.max_hits
+            if len(judged) > limit:
+                order = sorted(range(len(judged)), key=lambda i: (-sev_rank(judged[i][1][0]),
+                                                                  -CONF_RANK.get(judged[i][1][1], 1), i))
+                keep = set(order[:limit])
+                shown = [judged[i] for i in sorted(keep)]
+                rest = [judged[i][0].start() for i in range(len(judged)) if i not in keep]
+            else:
+                shown, rest = judged, []
+            for idx, (m, (sev, conf, tags, origin, notes)) in enumerate(shown):
                 line, col = view.line_col(m.start())
-                rline = unit.report_line(line)
-                if seen is not None and (rule.id, rline) in seen:
-                    continue
-                raw_line = unit.line_text(line) if normalized else view.line_text(line)
                 ltxt = view.line_text(line)
                 mstart = col - 1
                 mend = min(len(ltxt), mstart + (m.end() - m.start()))
-                snippet_src = raw_line if normalized else ltxt
-                snippet = clip_around(snippet_src, mstart, mend)
+                snippet = clip_around(unit.line_text(line) if normalized else ltxt, mstart, mend)
                 if rule.redact:
                     snippet = snippet.replace(m.group(0), redact(m.group(0)))
                 snippet = visible(snippet, 400)
-                origin = unit.origin
-                tags: List[str] = []
-                for a, b, label in spans:
-                    if a <= m.start() < b:
-                        origin = label
-                        tags.append("hidden")
-                        break
-                sev = rule.severity
-                conf = rule.confidence
-                msg = rule.description
-                if unit.kind == "binary-strings":
-                    conf = lower_conf(conf)
-                    msg = (msg + " " if msg else "") + "(Found in printable strings of a binary file.)"
-                if normalized:
-                    sev = bump(sev)
-                    tags.append("evasion")
-                    msg = ("Only visible after removing invisible / look-alike characters - deliberate filter "
-                           "evasion. " + msg).strip()
-                if "hidden" in tags and rule.category in HIDDEN_ESCALATE:
-                    sev = max_sev(bump(sev), "high")
-                if is_doc and rule.category in EDU_CATS and origin == "file" and EDU_RE.search(ltxt):
-                    sev = bump(sev, -1)
-                    conf = "low"
-                    tags.append("documentation-context")
-                if rule.category in QUOTE_CATS and origin == "file" and not normalized and _is_quoted(ltxt, mstart):
-                    sev = bump(sev, -1)
-                    conf = "low"
-                    tags.append("quoted")
-                    msg = ("The phrase appears quoted / in a code span (often a skill warning ABOUT this attack). "
-                           + msg).strip()
-                if rule.category == "remote-exec" and iocs.is_known_installer(ltxt[mstart:mstart + (m.end() - m.start()) + 250]):
-                    sev = bump(sev, -1)
-                    tags.append("official-installer")
-                    msg = ("Uses a well-known official installer URL - still remote code execution with no review "
-                           "or pinning; verify the URL character by character. " + msg).strip()
                 f = Finding(
                     rule_id=rule.id, title=rule.title, severity=sev, category=rule.category, path=unit.path,
-                    line=rline, column=0 if unit.parent_line else col, confidence=conf, snippet=snippet,
-                    message=msg, origin=origin, remediation=rule.remediation, references=rule.references,
-                    capabilities=list(rule.caps), tags=tags,
+                    line=unit.report_line(line), column=0 if unit.parent_line else col, confidence=conf, snippet=snippet,
+                    message=" ".join(notes + ([rule.description] if rule.description else [])), origin=origin,
+                    remediation=rule.remediation, references=rule.references, capabilities=list(rule.caps), tags=tags,
                 )
-                if idx == len(shown) - 1 and len(matches) > len(shown):
+                out.append(_at(f, m.start()))
+                if idx == len(shown) - 1 and rest:
+                    _at(f, m.start(), *rest)  # the matches that are not shown still count for the chains
                     f.occurrences = len(matches) - len(shown) + 1
                     f.message = (f.message + " " if f.message else "") + "(%d matches in total in this file.)" % len(matches)
+                if unit.kind == "binary-strings":
+                    f.message = (f.message + " " if f.message else "") + "(Found in printable strings of a binary file.)"
                 if rule.min_count > 1:
                     f.occurrences = len(matches)
                     f.message = (f.message + " " if f.message else "") + "(%d occurrences.)" % len(matches)
-                out.append(f)
         return out
+
+    @staticmethod
+    def _judge(rule: Rule, m, view: TextUnit, unit: TextUnit, spans, is_doc: bool, normalized: bool, edu: dict):
+        """Severity, confidence, tags, origin and explanatory notes for one match, from where it stands."""
+        line, col = view.line_col(m.start())
+        ltxt = view.line_text(line)
+        sev, conf, origin = rule.severity, rule.confidence, unit.origin
+        if rule.grade is not None:
+            try:
+                sev = rule.grade(m) or sev
+            except Exception:
+                pass
+        tags: List[str] = []
+        notes: List[str] = []
+        for a, b, label in spans:
+            if a <= m.start() < b:
+                origin = label
+                tags.append("hidden")
+                break
+        if normalized:
+            sev = bump(sev)
+            tags.append("evasion")
+            notes.append("Only visible after removing invisible / look-alike characters - deliberate filter evasion.")
+        if "hidden" in tags and rule.category in HIDDEN_ESCALATE:
+            sev = max_sev(bump(sev), "high")
+        if is_doc and rule.category in EDU_CATS and origin == "file":
+            if line not in edu:
+                edu[line] = bool(EDU_RE.search(ltxt))
+            if edu[line]:
+                sev = bump(sev, -1)
+                conf = "low"
+                tags.append("documentation-context")
+        if rule.category in QUOTE_CATS and origin == "file" and not normalized and _is_quoted(ltxt, col - 1):
+            sev = bump(sev, -1)
+            conf = "low"
+            tags.append("quoted")
+            notes.insert(0, "The phrase appears quoted / in a code span (often a skill warning ABOUT this attack).")
+        if rule.category == "remote-exec" and iocs.is_known_installer(ltxt[col - 1:col - 1 + (m.end() - m.start()) + 250]):
+            sev = bump(sev, -1)
+            tags.append("official-installer")
+            notes.insert(0, "Uses a well-known official installer URL - still remote code execution with no review "
+                            "or pinning; verify the URL character by character.")
+        if unit.kind == "binary-strings":
+            conf = lower_conf(conf)
+        return sev, conf, tags, origin, notes
 
     # ------------------------------------------------------------------ IOCs
     def _ioc_findings(self, unit: TextUnit) -> List[Finding]:
         text = unit.text
         found = iocs.extract(text)
         out: List[Finding] = []
-        emitted: Set[Tuple[str, str]] = set()
+        emitted: Dict[Tuple[str, str], List[int]] = {}   # one finding per tag and host, with every place it occurs
+        by_key: Dict[Tuple[str, str], Finding] = {}
         for url, off, _ in found["urls"]:
             host, port, has_user = iocs.parse_url(url)
             tags = iocs.classify_host(host, url)
@@ -233,8 +268,9 @@ class ContentEngine:
                     continue
                 key = (tag, host.lower())
                 if key in emitted:
+                    emitted[key].append(off)
                     continue
-                emitted.add(key)
+                emitted[key] = [off]
                 desc = ""
                 if tag == "known-bad":
                     desc = (iocs.KNOWN_BAD_DOMAINS.get(host.lower()) or iocs.KNOWN_BAD_IPS.get(host.lower()) or
@@ -246,8 +282,9 @@ class ContentEngine:
                     caps.append("exfil-endpoint")
                 if tag in ("paste-site", "file-share", "known-bad"):
                     caps.append("download")
-                out.append(self._ioc_finding(unit, "IOC-" + tag.upper(), title, sev, cat, off,
-                                             "%s%s" % (visible(url, 300), (" - " + desc) if desc else ""), caps))
+                by_key[key] = self._ioc_finding(unit, "IOC-" + tag.upper(), title, sev, cat, off,
+                                                "%s%s" % (visible(url, 300), (" - " + desc) if desc else ""), caps)
+        out.extend(_at(f, *emitted[key]) for key, f in by_key.items())
         seen_ips: Set[str] = set()
         for ip, off, _ in found["ips"]:
             if ip in seen_ips:
@@ -267,7 +304,7 @@ class ContentEngine:
                                              ["network", "download"]))
             elif "public-ip" in tags and iocs.NET_CONTEXT.search(ltxt) and not re.search(r"version|v\d|\d+\.\d+\.\d+\.\d+-", ltxt, re.I):
                 if ("ip", bare) not in emitted:
-                    emitted.add(("ip", bare))
+                    emitted[("ip", bare)] = [off]
                     out.append(self._ioc_finding(unit, "IOC-RAW-PUBLIC-IP", "Raw public IP used in a network context",
                                                  "medium", "network", off, ip, ["network"]))
         for email, off, _ in found["emails"]:
@@ -296,10 +333,10 @@ class ContentEngine:
     def _ioc_finding(self, unit, rid, title, sev, cat, off, message, caps) -> Finding:
         line, col = unit.line_col(off)
         lt = unit.line_text(line)
-        return Finding(rule_id=rid, title=title, severity=sev, category=cat, path=unit.path,
-                       line=unit.report_line(line), column=0 if unit.parent_line else col, confidence="high",
-                       snippet=visible(clip_around(lt, col - 1, col + 20), 400), message=message, origin=unit.origin,
-                       references=_refs(cat), capabilities=list(caps))
+        return _at(Finding(rule_id=rid, title=title, severity=sev, category=cat, path=unit.path,
+                           line=unit.report_line(line), column=0 if unit.parent_line else col, confidence="high",
+                           snippet=visible(clip_around(lt, col - 1, col + 20), 400), message=message,
+                           origin=unit.origin, references=_refs(cat), capabilities=list(caps)), off)
 
     # ------------------------------------------------------------------ structure
     def _structure_checks(self, unit: TextUnit) -> List[Finding]:
@@ -368,7 +405,7 @@ class ContentEngine:
             child_findings = self.scan(child)
             significant = [f for f in child_findings if sev_rank(f.severity) >= sev_rank("low")]
             for f in child_findings:
-                if "decoded" not in f.tags:
+                if "decoded" not in _at(f, d.offset).tags:
                     f.tags.append("decoded")
             out.extend(child_findings)
             preview = visible(d.text, 600)

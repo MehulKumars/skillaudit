@@ -87,6 +87,7 @@ class Rule:
     min_count: int = 1                        # report only if at least this many matches in the unit
     redact: bool = False
     validator: Optional[Callable[[re.Match, str], bool]] = None
+    grade: Optional[Callable[[re.Match], Optional[str]]] = None   # severity of this match; None -> `severity`
     custom: bool = False
     regex: "re.Pattern" = field(init=False, repr=False)
 
