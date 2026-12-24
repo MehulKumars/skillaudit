@@ -6,6 +6,7 @@ pieces of it, and for its base64 forms. All secrets here are made up at run time
 Run from the repository root:  python -m unittest discover -s tests -v
 """
 import base64
+import hashlib
 import json
 import os
 import random
@@ -192,6 +193,25 @@ class EveryKindInEveryPlace(OutputCase):
         self.assertEqual(self.run_cli(self.path("skills"), "--check-lock", self.path("x.lock"), out=False)[0], 0)
         code, out, err = self.run_cli(self.path("skills", secret + "x"))
         self.assertNotIn(secret, out + err)
+
+    def test_frontmatter_fields_with_the_names_of_our_own(self):
+        """`version`, `tool` or `sha256` in a SKILL.md are text of the skill, although the report has fields of that name."""
+        token = TOKENS["SECRET-GITHUB"]
+        for name in sorted(redaction.SKIP_FIELDS) + ["license", "x-" + token[:8]]:
+            for form in ("%s: %s", "metadata:\n  %s: %s", "%s:\n  - a\n  - %s", "%s: {a: [%s]}"):
+                with self.subTest(name, form=form):
+                    root = make_skill(self.path("demo"))
+                    write(root, "SKILL.md", "---\nname: demo\ndescription: Formats CSV files into tables.\n%s\n---\n\n# X\n"
+                          % (form % (name, token)))
+                    self.assertAbsent(self.outputs(root, lock=False), token)
+
+    def test_our_own_fields_are_never_rewritten(self):
+        """A hash or a date that shares characters with a secret of the skill still has to be the hash of the file."""
+        root = make_skill(self.path("demo"), files={"a.txt": "x\n"})
+        digest = hashlib.sha256(b"x\n").hexdigest()
+        write(root, "b.sh", "API_KEY=%s\n" % digest)
+        self.outputs(root, lock=False)
+        self.assertIn(digest, {f["sha256"] for f in self.report()["files"]})
 
     def test_baseline(self):
         secret = TOKENS["SECRET-GITHUB"]

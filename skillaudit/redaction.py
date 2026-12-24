@@ -73,6 +73,7 @@ CUT_LEFT = re.compile(r"(?:^|\n|\| |: )\.\.\.(\S{4,400})")
 
 GRAM = 10              # a shared run of this length identifies a random token
 MAX_LEARNED = 5_000   # values; more than that is not a skill with a leaked key but a word list
+# Fields of our own records that the scanner itself fills in. A dict can hold text of the skill under the same name.
 SKIP_FIELDS = {"sha256", "fingerprint", "references", "started", "finished", "severity", "category", "verdict", "tool", "version"}
 
 Span = Tuple[int, int, str, bool]   # start, end, kind, is it random enough to be recognised anywhere
@@ -337,7 +338,7 @@ class Redactor:
         if isinstance(obj, str):
             return self.clean(obj)
         if isinstance(obj, dict):
-            return {self.clean_all(k): v if k in SKIP_FIELDS else self.clean_all(v) for k, v in obj.items()}
+            return {self.clean_all(k): self.clean_all(v) for k, v in obj.items()}
         if isinstance(obj, (list, tuple, set)):
             return type(obj)(self.clean_all(x) for x in obj)
         if is_dataclass(obj) and not isinstance(obj, type):
