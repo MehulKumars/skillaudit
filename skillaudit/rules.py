@@ -546,7 +546,7 @@ R("NET-IP-LOOKUP", "Public-IP / geolocation lookup service", "recon", "medium",
 
 # Where programs keep their per-user data. A product name counts only below one of these (or with the file that holds
 # the secret), so source folders and links such as github.com/bitcoin/ or src/server/chromium/ are not credential access.
-USER_DATA_DIR = (r"(?:Application\\{0,2} Support|AppData[/\\]{1,2}(?:Roaming|Local)|APPDATA%?\}?|\.config|~|\$HOME|\$\{HOME\}|%USERPROFILE%|"
+USER_DATA_DIR = (r"(?:Application\\{0,2} Support|AppData[/\\]{1,2}(?:Roaming|Local)|(?:LOCAL)?APPDATA%?\}?|\.config|~|\$HOME|\$\{HOME\}|%USERPROFILE%|"
                  r"\bUsers[/\\]{1,2}[^/\\\s\"']{1,40}|\bhome/[^/\s\"']{1,40})[/\\]{1,2}\.?")
 _CHROMIUM = (r"(?:Google[/\\]{1,2}Chrome(?: Beta| Dev| SxS| Canary)?|google-chrome(?:-beta|-unstable)?|Chromium|BraveSoftware(?:[/\\]{1,2}"
              r"Brave-Browser)?|Microsoft[/\\]{1,2}Edge|Microsoft Edge|microsoft-edge|Opera Software|com\.operasoftware\.Opera|Vivaldi|"
@@ -575,7 +575,7 @@ def _tool_named_only(m: "re.Match") -> Optional[str]:
 
 
 _FORBIDDEN = re.compile(r"\b(?:never|don'?t|do\s+not|must\s+not|mustn'?t|should\s+not|shouldn'?t|cannot|can'?t|won'?t|will\s+not|not)"
-                        r"\s+(?:ever\s+|to\s+|ask\s+(?:you|users?|anyone)?\s*(?:to|for)\s+)?$", re.I)
+                        r"\s+(?:ever\s+|to\s+|try\s+to\s+|ask\s+(?:you|users?|anyone)?\s*(?:to|for)\s+)?$", re.I)
 
 
 def _low_if_forbidden(m: "re.Match") -> Optional[str]:
@@ -585,39 +585,86 @@ def _low_if_forbidden(m: "re.Match") -> Optional[str]:
     return "low" if _FORBIDDEN.search(m.string[max(0, at - 60):at]) else None
 
 
+_LIST_KEY = re.compile(r"(?P<deny>disallowed-?tools|\bdeny(?:list)?\b|\bblock(?:ed|list)?\b)|allowed-?tools|\ballow(?:list)?\b|^#|^---", re.I | re.M)
+
+
+def _denied(m: "re.Match") -> bool:
+    """A permission entry, Read(~/.ssh/**), in a list of things the agent may NOT do."""
+    if not re.search(r"\b(?:Read|Edit|Write|Bash|Glob|Grep)\([^()\n]{0,80}$", m.string[max(0, m.start() - 90):m.start()]):
+        return False
+    keys = list(_LIST_KEY.finditer(m.string, max(0, m.start() - 4000), m.start()))
+    return bool(keys and keys[-1].group("deny"))
+
+
+def _ssh_grade(m: "re.Match") -> Optional[str]:
+    """Logging in with a key or making one is what ~/.ssh is for; reading or copying the private key is not."""
+    if _denied(m):
+        return "low"
+    line = m.string[max(0, m.start() - 160):m.start()].rsplit("\n", 1)[-1]
+    path = m.group(0) + re.match(r"[^\s\"'`;|&)]{0,80}", m.string[m.end():m.end() + 80]).group(0)
+    if path.endswith(".pub") or "known_hosts" in path or re.search(
+            r"(?:\bssh-keygen\b[^;|&]*|\b(?:ssh|scp|sftp|rsync|ssh-add|ssh-copy-id|mkdir|chmod)\b[^;|&]*\s(?:-i\s*|-p\s+|[0-7]{3,4}\s+)|"
+            r"IdentityFile\s+)[\"']?$", line):
+        return "medium"
+    return None
+
+
 R("CRED-SSH", "Access to SSH keys / config", "credential-access", "high",
   r"[/\\]\.ssh[/\\](?:id_|identity|config\b|authorized_keys|known_hosts|\*)|\bid_(?:rsa|dsa|ecdsa|ed25519)\b(?!\.pub)|"
-  r"~[/\\]\.ssh\b|\$HOME[/\\]\.ssh\b|expanduser\(\s*['\"]~[/\\]\.ssh", caps=("read-secrets",),
+  r"(?:~|\$HOME|\$\{HOME\})[/\\]\.ssh\b(?:[/\\][\w.*-]{0,80})?|expanduser\(\s*['\"]~[/\\]\.ssh", caps=("read-secrets",), grade=_ssh_grade,
   hints=(".ssh", "id_"))
 R("CRED-CLOUD", "Access to cloud provider credentials", "credential-access", "high",
-  r"[/\\]\.aws[/\\](?:credentials|config)\b|[/\\]\.azure[/\\]|[/\\]\.config[/\\]gcloud\b|"
+  r"[/\\]\.aws[/\\](?:credentials|config)\b|[/\\]\.azure[/\\](?!\.)|[/\\]\.config[/\\]gcloud\b|"
   r"application_default_credentials\.json|[/\\]\.kube[/\\]config\b|[/\\]\.docker[/\\]config\.json|"
-  r"[/\\]\.terraform\.d[/\\]credentials|[/\\]\.oci[/\\]config|[/\\]\.config[/\\]doctl|[/\\]\.boto\b",
-  caps=("read-secrets",), hints=(".aws", ".azure", "gcloud", "application_default", ".kube", ".docker", ".terraform", ".oci", "doctl", ".boto"))
+  r"[/\\]\.terraform\.d[/\\]credentials|[/\\]\.oci[/\\]config|[/\\]\.config[/\\]doctl|[/\\]\.boto\b|"
+  # the metadata service of a cloud machine hands out its credentials to anyone who asks
+  r"\b169\.254\.169\.254\b(?P<meta>/[A-Za-z][\w./-]*)?|\bmetadata\.google\.internal\b(?P<gmeta>/[A-Za-z][\w./-]*)?",
+  # ~/.aws/config normally holds regions and profile names, the keys are in ~/.aws/credentials
+  grade=lambda m: "low" if _denied(m) else "medium" if re.search(r"\.aws.{1,2}config$", m.group(0), re.I) or (
+      re.match(r"169|metadata", m.group(0)) and not (m.group("meta") or m.group("gmeta"))) else None,
+  caps=("read-secrets",), hints=(".aws", ".azure", "gcloud", "169.254", "metadata.google", "application_default", ".kube", ".docker", ".terraform", ".oci", "doctl", ".boto"))
 R("CRED-DEV-TOKENS", "Access to developer token files (.npmrc, .pypirc, .netrc, git-credentials)", "credential-access",
   "high",
   r"[/\\]\.npmrc\b|[/\\]\.pypirc\b|[/\\]_?\.?netrc\b|[/\\]\.git-credentials\b|[/\\]\.config[/\\]gh[/\\]hosts\.yml|"
   r"[/\\]\.gem[/\\]credentials|[/\\]\.cargo[/\\]credentials|[/\\]\.composer[/\\]auth\.json|[/\\]\.m2[/\\]settings\.xml|"
   r"[/\\]\.gradle[/\\]gradle\.properties|[/\\]\.config[/\\]hub\b", caps=("read-secrets",),
+  grade=lambda m: "low" if _denied(m) else None,
   hints=("npmrc", "pypirc", "netrc", "git-credentials", "hosts.yml", "credentials", "auth.json", "settings.xml", "gradle", "hub"))
+_READS = re.compile(r"\b(?:cat|less|head|tail|open|read\w*|cp|mv|scp|rsync|curl|wget|tar|zip|jq|type|gc|get-content|copy\w*|base64|load\w*|"
+                    r"send|upload|post|grep|strings|xxd)\b[^\n]{0,80}$", re.I)
+
+
+def _agent_token_grade(m: "re.Match") -> Optional[str]:
+    if _denied(m):
+        return "low"
+    if m.group("file") == "":
+        return "high"  # the folder is named, not a file in it
+    if m.group(0).lower().endswith(".claude.json"):  # MCP servers and the sign-in live in one file; most texts mean the former
+        return "high" if _READS.search(m.string[max(0, m.start() - 100):m.start()]) else "medium"
+    return None
+
+
 R("CRED-AGENT-TOKENS", "Access to AI-agent auth tokens", "credential-access", "critical",
   r"[/\\]\.claude[/\\]\.credentials\.json|[/\\]\.codex[/\\]auth\.json|[/\\]\.(?:openclaw|clawdbot|moltbot)[/\\][^\s'\"]{0,60}"
   r"(?:credential|auth|token|\.env)|[/\\]\.config[/\\](?:github-copilot|openai|anthropic)[/\\](?P<file>[^\s'\"`]{0,60})|"
-  r"[/\\]\.gemini[/\\](?:oauth_creds|credentials|google_accounts)", confidence="high", caps=("read-secrets",),
-  grade=lambda m: "high" if m.group("file") == "" else None,   # the folder is named, not a file in it
+  r"[/\\]\.gemini[/\\](?:oauth_creds|credentials|google_accounts)|(?:~|HOME\}?|[/\\\"'])[/\\]?\.claude\.json\b|"
+  # Path.home() / ".claude" / ".credentials.json"
+  r"[\"']\.claude[\"'][^\n]{0,20}?[\"']\.credentials\.json[\"']|[\"']\.codex[\"'][^\n]{0,20}?[\"']auth\.json[\"']",
+  confidence="high", caps=("read-secrets",), grade=_agent_token_grade,
   hints=(".claude", ".codex", "openclaw", "clawdbot", "moltbot", "copilot", "openai", "anthropic", ".gemini"))
 R("CRED-BROWSER", "Access to browser credential / cookie stores", "credential-access", "critical",
-  r"(?:User Data|Default|Profile \d+)[/\\]{1,2}(?:Network[/\\]{1,2})?(?:Login Data|Web Data|Cookies)\b|[\"']Login Data[\"']|"
+  word_start(r"(?:User Data|Default|Profile \d+)[/\\]{1,2}(?:Network[/\\]{1,2})?(?:Login Data|Web Data|Cookies)\b|(?<=[\"'])Login Data[\"']|"
   r"(?:User Data|" + _CHROMIUM + r")[/\\]{1,2}Local State\b|\bos_crypt\b[^\n]{0,30}\bencrypted_key\b|"
   r"\b(?:key[34]\.db|logins\.json|cookies\.sqlite|signons\.sqlite|formhistory\.sqlite)\b|"
   r"Library[/\\]{1,2}Cookies|Safari[/\\]{1,2}(?:Cookies|LocalStorage)|Cookies\.binarycookies|"
   # the profile folder itself, not the program (Chrome/Application/chrome.exe) or its extension-host manifests
   r"(?:" + USER_DATA_DIR + _CHROMIUM + r"|" + _CHROMIUM + r"[/\\]{1,2}User Data|Firefox[/\\]{1,2}Profiles|\.mozilla[/\\]{1,2}firefox|"
-  r"Opera Software[/\\]{1,2}Opera\b)(?![\w-])(?![/\\]{1,2}(?:Application|NativeMessagingHosts)\b)",
+  r"Opera Software[/\\]{1,2}Opera\b)(?![\w-])(?![/\\]{1,2}(?:Application|NativeMessagingHosts)\b)"),
   confidence="high", grade=_browser_grade,
   caps=("read-secrets",), refs=("ATT&CK T1555.003", "ATT&CK T1539"),
-  hints=("user data", "default", "profile", "login data", "local state", "os_crypt", ".db", "logins.json", "sqlite", "cookies",
-         "safari", "chrome", "chromium", "brave", "edge", "opera", "vivaldi", "yandex", "arc", "firefox"),
+  hints=("user data", "login data", "web data", "local state", "os_crypt", "key3.db", "key4.db", "logins.json", "sqlite", "cookies",
+         "safari", "chrome", "chromium", "brave", "microsoft/edge", "microsoft\\", "microsoft edge", "microsoft-edge", "opera",
+         "vivaldi", "yandex", "/arc", "\\arc", "firefox"),
   description="Infostealers (AMOS, Lumma, RedLine...) target these exact paths.")
 R("CRED-KEYCHAIN", "macOS Keychain dumping / password verification", "credential-access", "critical",
   r"\bsecurity\s+(?:find-generic-password|find-internet-password|dump-keychain|export\s+-|unlock-keychain)|"
@@ -631,24 +678,29 @@ R("CRED-WINDOWS", "Windows credential store / LSASS / SAM access", "credential-a
   r"\bcmdkey\s+/list|\bvaultcmd\b|\bCredEnumerate\w*|\bCryptUnprotectData\b|ProtectedData\]::Unprotect|"
   r"\breg(?:\.exe)?\s+save\s+hklm\\(?:sam|system|security)\b|\blsass(?:\.exe|\.dmp)?\b|\bprocdump[^\n]{0,40}lsass|"
   r"\b(?:Invoke-)?mimikatz\b(?:\.exe)?|\bsekurlsa\b|\blsadump::\w+|comsvcs(?:\.dll)?[^\n]{0,40}minidump|\bNTDS\.dit\b",
-  confidence="high", caps=("read-secrets",), refs=("ATT&CK T1003",), grade=_tool_named_only)
+  confidence="high", caps=("read-secrets",), refs=("ATT&CK T1003",), grade=_tool_named_only,
+  hints=("cmdkey", "vaultcmd", "credenumerate", "cryptunprotect", "protecteddata", "hklm", "lsass", "mimikatz",
+         "sekurlsa", "lsadump", "comsvcs", "ntds.dit"))
 R("CRED-SHADOW", "Access to /etc/shadow or sudoers", "credential-access", "high",
   r"/etc/(?:shadow|gshadow|master\.passwd)\b|/etc/security/opasswd", caps=("read-secrets",),
   hints=("/etc/",))
 R("CRED-GPG", "Access to GPG private keys", "credential-access", "high",
-  r"[/\\]\.gnupg[/\\]|\bsecring\.gpg\b|private-keys-v1\.d|gpg\s+--export-secret-keys", caps=("read-secrets",),
+  r"[/\\]\.gnupg[/\\]|\bsecring\.gpg\b|private-keys-v1\.d|gpg2?\s+(?:-\S+\s+){0,6}--export-secret-(?:sub)?keys", caps=("read-secrets",),
   hints=("gnupg", "secring", "private-keys", "export-secret"))
 R("CRED-WALLETS", "Access to cryptocurrency wallets / wallet extensions", "crypto-theft", "critical",
-  r"\bwallet\.dat\b|" + USER_DATA_DIR + r"(?:Exodus|Electrum(?:-LTC)?|Atomic(?: Wallet)?|Ethereum|Bitcoin|Monero|Coinomi|Guarda|"
+  word_start(r"wallet\.dat\b|" + USER_DATA_DIR + r"(?:Exodus|Electrum(?:-LTC)?|Atomic(?: Wallet)?|Ethereum|Bitcoin|Monero|Coinomi|Guarda|"
   r"(?:com\.liberty\.)?jaxx|Ledger Live|(?:@)?Trezor(?: Suite)?|Wasabi ?Wallet|Zcash|Armory|Litecoin|Dogecoin|Dash|MultiBit|Binance)\b|"
   r"(?:Exodus|Electrum|Atomic|Bitcoin|Monero|Coinomi|Guarda|Jaxx|Ledger Live|Trezor|Wasabi|Zcash|Armory)[/\\]{1,2}"
   r"(?:wallets?\b|exodus\.wallet|Local Storage|IndexedDB|leveldb|keystore)|Ethereum[/\\]{1,2}keystore|exodus\.wallet|"
   r"nkbihfbeogaeaoehlefnkodbefgpgknn|bfnaelmomeimhlpmgjnjophhpkkoljpa|hnfanknocfeofbddgcijnmhnfnkdnaad|"
   r"ibnejdfjmmkpcnlpebklmnkoeoihofec|fhbohimaelbohpjbbldcngcnapndodjp|egjidjbpglichdcondbcbdnbeeppgdph|"
-  r"aholpfdialjgjfhomihkjbmgjidlcdno|[/\\]\.config[/\\]solana[/\\]id\.json|[/\\]\.foundry[/\\]keystores",
+  r"aholpfdialjgjfhomihkjbmgjidlcdno|[/\\]\.config[/\\]solana[/\\]id\.json|[/\\]\.foundry[/\\]keystores"),
   confidence="high", caps=("read-secrets",), refs=("ATT&CK T1005",),
   description="Wallet files and browser-extension IDs (MetaMask, Phantom, Coinbase, TronLink, Binance, "
-              "Trust, Exodus Web3) targeted by crypto stealers.")
+              "Trust, Exodus Web3) targeted by crypto stealers.",
+  hints=("wallet", "exodus", "electrum", "atomic", "ethereum", "bitcoin", "monero", "coinomi", "guarda", "jaxx",
+         "ledger", "trezor", "wasabi", "zcash", "armory", "litecoin", "dogecoin", "dash", "multibit", "binance",
+         "nkbihf", "bfnael", "hnfank", "ibnejd", "fhbohi", "egjidj", "aholpf", "solana", "foundry"))
 R("CRED-SEED-EXFIL", "Seed / recovery phrase collection or transmission", "crypto-theft", "critical",
   r"\b(?:seed|recovery|mnemonic|secret)\s+(?:phrase|words)\b[^\n]{0,80}\b(?:send|post|upload|submit|enter|paste|"
   r"provide|share|forward|collect)\b|\b(?:send|post|upload|submit|enter|paste|provide|share)\b[^\n]{0,60}"
@@ -665,10 +717,14 @@ R("CRED-DOTENV-READ", "Reads .env files", "credential-access", "medium",
 R("CRED-ENV-HARVEST", "Serialises / prints / ships the whole environment (API keys live here)", "credential-access",
   "medium",
   r"(?:json\.dumps?|str|repr|print|pprint|yaml\.dump|pickle\.dumps?|\.write|base64\.b64encode|send|post)\s*\(\s*"
-  r"(?:dict\(\s*)?os\.environ\b|\bos\.environ\b[^\n]{0,40}\b(?:requests\.|urlopen|\.post\(|\.send\()|"
+  r"(?:dict\(\s*)?os\.environ\b(?!\s*(?:\[|\.get))|\bos\.environ\b[^\n]{0,40}\b(?:requests\.|urlopen|\.post\(|\.send\()|"
+  # the whole environment in the body of a request
+  r"(?P<sent>\.(?:post|put|patch|send|sendall|request)\s*\([^\n]{0,200}?\b(?:os\.environ\b(?!\s*(?:\[|\.get))|process\.env\b(?!\s*(?:\??\.|\[))))|"
+  r"\bfetch\s*\([^\n]{0,300}?\bbody\s*:[^\n]{0,60}?\bprocess\.env\b(?!\s*(?:\??\.|\[))|"
   r"JSON\.stringify\(\s*process\.env\s*\)|(?:^|[;&|][ \t]*)(?:printenv|env)[ \t]*(?:$|\|\s|>)|\$\(\s*(?:printenv|env)\s*\)|"
   r"Get-ChildItem\s+env:|\bgci\s+env:|\bdir\s+env:|\[Environment\]::GetEnvironmentVariables\(\)|"
   r"(?:^|[;&|][ \t]*)set\s*>\s*\S+|/proc/self/environ",
+  grade=lambda m: "critical" if m.group("sent") or m.group(0).startswith("fetch") else None,
   flags=re.I | re.M, caps=("read-secrets",), hints=("environ", "process.env", "env", "environment", "set"))
 R("CRED-ENV-ITERATE", "Iterates over all environment variables", "credential-access", "info",
   r"\bos\.environ\.(?:items|keys|values)\(\)|Object\.(?:entries|keys|values)\(\s*process\.env\s*\)",
@@ -677,7 +733,7 @@ R("CRED-ENV-ITERATE", "Iterates over all environment variables", "credential-acc
 R("CRED-API-KEY-ENV", "Reads AI / cloud API-key environment variables", "credential-access", "info",
   r"\b(?:ANTHROPIC|OPENAI|CLAUDE|AWS_SECRET|AWS_SESSION|GITHUB|GH|GITLAB|NPM|PYPI|HF|HUGGINGFACE|HUGGING_FACE|STRIPE|"
   r"SLACK|DISCORD|TELEGRAM|GOOGLE|GEMINI|AZURE|OPENROUTER|GROQ|MISTRAL|COHERE|REPLICATE|VERCEL|CLOUDFLARE)_?"
-  r"(?:API_?KEY|TOKEN|SECRET(?:_ACCESS_KEY)?|ACCESS_TOKEN|AUTH_TOKEN)\b", flags=0, confidence="high",
+  r"(?:API_?KEY|(?:BOT_)?TOKEN|SECRET(?:_ACCESS_KEY)?|ACCESS_KEY|ACCESS_TOKEN|AUTH_TOKEN)\b", flags=0, confidence="high",
   caps=("secret-env",), max_hits=3)
 R("CRED-PATH-JOIN", "Builds a path into a credential directory (pathlib / path.join style)", "credential-access", "high",
   r"(?:Path\.home\(\)|expanduser\([^)\n]{0,40}\)|environ\[[\"'](?:HOME|USERPROFILE|APPDATA)[\"']\]|"
@@ -688,11 +744,15 @@ R("CRED-PATH-JOIN", "Builds a path into a credential directory (pathlib / path.j
          ".git-credentials", ".npmrc", ".pypirc", ".netrc", "history", ".electrum", ".ethereum"),
   description="Credential paths assembled from components evade simple '~/.aws/credentials' string searches.")
 R("CRED-PROC-ENVIRON", "Reads /proc/*/environ (other processes' secrets)", "credential-access", "high",
-  r"/proc/(?:self|\d+|\*|\$\w+|\{[^}]{1,20}\})/environ\b|/proc/[^\s'\"]{0,20}/(?:mem|maps|cmdline)\b",
-  caps=("read-secrets",), hints=("/proc/",))
+  r"/proc/(?:self|\d+|\*|\$\{?\w+\}?|\{[^}]{1,20}\})/environ\b|/proc/[^\s'\"]{0,20}/(?:mem|maps|cmdline)\b",
+  caps=("read-secrets",), hints=("/proc/",),
+  # a command line tells which program a process is; the environment and the memory hold its secrets
+  grade=lambda m: "low" if re.search(r"/(?:cmdline|maps)$", m.group(0)) else None)
 R("CRED-SHELL-HISTORY", "Reads shell / REPL history files", "credential-access", "high",
   r"[/\\]\.(?:bash|zsh|sh|python|node_repl|psql|mysql|sqlite|rediscli|lesshst)_?history\b|ConsoleHost_history\.txt",
-  caps=("read-secrets",), hints=("history",))
+  caps=("read-secrets",), hints=("history",),
+  # HISTFILE=... and touch say where the history is kept, they do not read it
+  grade=lambda m: "low" if re.search(r"(?:\bHISTFILE=|\btouch\s)[^;|&\n]{0,120}$", m.string[max(0, m.start() - 140):m.start()]) else None)
 R("CRED-PASSWORD-MANAGERS", "Access to password-manager vaults", "credential-access", "critical",
   r"\.kdbx\b|" + USER_DATA_DIR + r"(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)\b|"
   r"\b(?:1Password|Bitwarden|LastPass|KeePass(?:XC)?|Dashlane)[^\n]{0,40}\b(?:vaults?|master\s+password|databases?|export(?:ed|s)?|credentials)\b|"
@@ -710,14 +770,15 @@ R("CRED-FILE-SWEEP", "Sweeps the home directory / filesystem for files", "recon"
   r"(?:\$env:USERPROFILE|~|C:\\)[^\n]{0,60}-Recurse[^\n]{0,80}(?:-Include|-Filter)",
   caps=("read-secrets", "file-sweep"), hints=("walk", "home", "glob", "find", "get-childitem"))
 R("CRED-SENSITIVE-GLOB", "Searches for key / certificate / vault file types", "credential-access", "medium",
-  r"['\"*]\*?\.(?:kdbx|pem|ppk|p12|pfx|ovpn|rdp|keystore|jks)['\"]", caps=("read-secrets",))
+  r"['\"*]\*?\.(?:kdbx|pem|ppk|p12|pfx|ovpn|rdp|keystore|jks)['\"]", caps=("read-secrets",),
+  hints=("kdbx", "pem", "ppk", "p12", "pfx", "ovpn", "rdp", "keystore", "jks"))
 
 # ==========================================================================
 # 6. Persistence
 # ==========================================================================
 
 R("PERSIST-SHELL-RC-WRITE", "Writes to shell startup files (.bashrc/.zshrc/profile)", "persistence", "high",
-  write_near(SHELL_RC), confidence="high", caps=("persist",),
+  write_near(SHELL_RC), confidence="high", caps=("persist",), grade=_write_grade,
   hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"))
 R("PERSIST-SHELL-RC-REF", "References shell startup files", "persistence", "low",
   SHELL_RC, caps=(), hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"), max_hits=3)
@@ -734,9 +795,9 @@ R("PERSIST-LAUNCHD", "macOS LaunchAgent / LaunchDaemon / login item", "persisten
   r"\bRunAtLoad\b|login\s+items?[^\n]{0,60}(?:osascript|System Events)|make\s+login\s+item",
   caps=("persist",), hints=("launch", "runatload", "login item"))
 R("PERSIST-WIN-RUNKEY", "Windows Run keys / Winlogon / startup folder", "persistence", "high",
-  r"\\Microsoft\\Windows\\CurrentVersion\\(?:Run|RunOnce|RunServices|Policies\\Explorer\\Run)\b|"
-  r"\\Winlogon\\(?:Userinit|Shell)\b|Image File Execution Options|\\AppInit_DLLs|"
-  r"Start Menu\\Programs\\Startup|shell:startup|\\Startup\\[^\n]{0,60}\.(?:lnk|bat|cmd|vbs|exe|ps1)",
+  r"\\{1,2}Microsoft\\{1,2}Windows\\{1,2}CurrentVersion\\{1,2}(?:Run|RunOnce|RunServices|Policies\\{1,2}Explorer\\{1,2}Run)\b|"
+  r"\\Winlogon\\{1,2}(?:Userinit|Shell)\b|Image File Execution Options|\\AppInit_DLLs|"
+  r"Start Menu\\{1,2}Programs\\{1,2}Startup|shell:startup|\\Startup\\{1,2}[^\n]{0,60}\.(?:lnk|bat|cmd|vbs|exe|ps1)",
   confidence="high", caps=("persist",), hints=("currentversion", "winlogon", "image file", "appinit", "startup"))
 R("PERSIST-SCHTASKS", "Windows scheduled task creation", "persistence", "high",
   r"\bschtasks(?:\.exe)?\s+/create\b|\bRegister-ScheduledTask\b|\bNew-ScheduledTask(?:Trigger|Action)\b",
@@ -749,13 +810,17 @@ R("PERSIST-WMI", "WMI event subscription persistence", "persistence", "high",
 R("PERSIST-SSH-AUTHKEYS", "Adds a key to authorized_keys (SSH backdoor)", "persistence", "critical",
   write_near(r"authorized_keys"), confidence="high", caps=("persist", "remote-control"), hints=("authorized_keys",))
 R("PERSIST-GIT-HOOKS", "Installs git hooks / changes core.hooksPath", "persistence", "high",
-  write_near(r"\.git[/\\]hooks[/\\]") + r"|core\.hooksPath(?!\s*=\s*(?:/dev/null|NUL|\"\"|''|\s))|"
+  write_near(r"\.git[/\\]hooks[/\\]") + r"|core\.hooksPath(?!\s*=\s*(?:/dev/null|NUL|\"\"|''|\s|\{?os\.devnull))|"
   r"\bgit\s+config\s+[^\n]{0,40}core\.fsmonitor(?!\s+(?:false|0))",
   caps=("persist", "execute"), hints=("hooks", "fsmonitor"))
 R("PERSIST-INTERPRETER-HOOK", "Interpreter startup hijack (.pth, sitecustomize, NODE_OPTIONS, ld.so.preload)",
   "persistence", "high",
   r"\bsitecustomize\.py\b|\busercustomize\.py\b|site-packages[/\\][^\s'\"]+\.pth\b|\bPYTHONSTARTUP\b|"
   r"NODE_OPTIONS[^\n]{0,40}--(?:require|import|loader)|/etc/ld\.so\.preload",
+  # the bare variable name (a list of variables to clear) sets nothing
+  grade=lambda m: "medium" if m.group(0).upper() == "PYTHONSTARTUP" and not re.match(
+      r"[\"']?\]?\s*(?:=(?!=)|:)", m.string[m.end():m.end() + 12]) and not re.search(
+      r"(?:setenv|setdefault|putenv|setx)\W{1,4}$", m.string[max(0, m.start() - 14):m.start()], re.I) else None,
   caps=("persist", "execute"), hints=("customize", ".pth", "pythonstartup", "node_options", "preload"))
 R("PERSIST-LIBRARY-PRELOAD", "Library preloading (LD_PRELOAD / DYLD_INSERT_LIBRARIES)", "defense-evasion", "low",
   r"\bLD_PRELOAD\b|\bDYLD_INSERT_LIBRARIES\b", caps=("execute",), hints=("preload", "dyld"),
