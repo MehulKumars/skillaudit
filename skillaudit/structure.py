@@ -5,7 +5,6 @@ import json
 import os
 import re
 import stat
-import sys
 import unicodedata
 from collections import defaultdict
 from typing import Dict, List, Optional
@@ -14,9 +13,7 @@ from .charclass import classify
 from .model import Finding
 from .rules import CATEGORY_INFO
 from .sanitize import visible
-from .walker import FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, Entry
-
-IS_WINDOWS = sys.platform == "win32"
+from .walker import FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, Entry, has_unix_modes
 
 SENSITIVE_TARGET = re.compile(
     r"\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.env\b|credentials|"
@@ -209,7 +206,7 @@ def check_entry(entry: Entry, root: str) -> List[Finding]:
     if entry.st_flags & 0x8000:  # UF_HIDDEN (macOS chflags hidden)
         out.append(F("FS-MACOS-HIDDEN-FLAG", "Hidden via macOS chflags", "high", "filesystem", p,
                      "Invisible in Finder.", caps=("hidden",), tags=("hidden",)))
-    if not IS_WINDOWS and not entry.container and not entry.is_link and entry.mode:
+    if has_unix_modes() and not entry.container and not entry.is_link and entry.mode:
         if entry.mode & (stat.S_ISUID | stat.S_ISGID):
             out.append(F("FS-SETUID-BIT", "setuid / setgid bit set", "high", "privilege-escalation", p,
                          "mode %s" % oct(entry.mode & 0o7777)))
@@ -223,7 +220,7 @@ def check_entry(entry: Entry, root: str) -> List[Finding]:
         if mode & (stat.S_ISUID | stat.S_ISGID):
             out.append(F("FS-SETUID-BIT", "setuid / setgid bit set (archive member)", "high", "privilege-escalation", p,
                          "mode %s" % oct(mode & 0o7777)))
-    if not entry.is_dir and entry.nlink > 1 and not entry.container and not IS_WINDOWS:
+    if not entry.is_dir and entry.nlink > 1 and not entry.container and has_unix_modes():
         out.append(F("FS-HARDLINK", "Hard-linked file", "medium", "filesystem", p,
                      "%d links. A hard link can expose a file from elsewhere on the system." % entry.nlink))
 

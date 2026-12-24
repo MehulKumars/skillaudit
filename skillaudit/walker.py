@@ -20,6 +20,12 @@ IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003
 IO_REPARSE_TAG_SYMLINK = 0xA000000C
 
 
+def has_unix_modes() -> bool:
+    """False where stat() makes the permission bits up: Windows, and Python in the browser (Pyodide reports 0o666
+    for every file) or under WASI. Modes stored inside archives are real everywhere."""
+    return sys.platform not in ("win32", "emscripten", "wasi")
+
+
 @dataclass
 class Entry:
     relpath: str

@@ -6,6 +6,7 @@ import json
 import os
 import posixpath
 import re
+import sys
 import time
 import traceback
 import zlib
@@ -353,7 +354,7 @@ class Scanner:
         rec = FileRecord(path=e.relpath, kind=kind, size=e.size, sha256=sha, magic=magic, ext=ext, encoding=enc,
                          is_text=is_text, entropy=round(entropy(data[:1_000_000]), 2), surface=surface_for(kind, name),
                          flags=flags, container=e.container,
-                         mode=oct(e.mode & 0o7777) if e.mode else "",
+                         mode=oct(e.mode & 0o7777) if e.mode and sys.platform not in ("emscripten", "wasi") else "",
                          mtime=datetime.fromtimestamp(e.mtime, timezone.utc).isoformat(timespec="seconds") if e.mtime else "")
         if partial:
             cov["partial"].append(e.relpath)

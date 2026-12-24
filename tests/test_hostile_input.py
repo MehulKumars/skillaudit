@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -107,6 +108,30 @@ class AnalyzerFailures(HostileCase):
         for name in ("package.json", "a.ipynb"):
             res = self.scan_file(name, "[" * 200000)
             self.assertEqual(res.error, "", name)
+
+
+class PermissionBits(HostileCase):
+    def scan_on(self, platform):
+        for rel in ("notes.txt", "SKILL.md"):
+            os.chmod(self.write(rel, MANIFEST), 0o4666)
+        member = zipfile.ZipInfo("tool")
+        member.external_attr = 0o104755 << 16
+        with zipfile.ZipFile(os.path.join(self.root, "a.zip"), "w") as z:
+            z.writestr(member, "x")
+        with mock.patch.object(sys, "platform", platform):
+            return self.scan()
+
+    @unittest.skipIf(sys.platform == "win32", "needs real permission bits")
+    def test_browser_python_has_no_permission_bits(self):
+        """Pyodide and WASI report mode 0o666 for every file; that is not a finding."""
+        linux = self.scan_on("linux")
+        self.assertLessEqual({"FS-WORLD-WRITABLE", "FS-SETUID-BIT"}, self.ids(linux))
+        for platform in ("emscripten", "wasi"):
+            res = self.scan_on(platform)
+            self.assertNotIn("FS-WORLD-WRITABLE", self.ids(res))
+            self.assertEqual([f.path for f in res.findings if f.rule_id == "FS-SETUID-BIT"], ["a.zip!/tool"],
+                             "modes stored in an archive are real on every platform")
+            self.assertEqual({r.mode for r in res.files}, {""}, "a made-up mode must not be reported")
 
 
 if __name__ == "__main__":
