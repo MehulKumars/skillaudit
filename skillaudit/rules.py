@@ -293,7 +293,7 @@ R("EXEC-JS-REMOTE-EXEC", "JavaScript eval/Function of content fetched from the n
   confidence="high", caps=("download", "execute"), hints=("eval", "function", "runin", "vm."), validator=_inside_call)
 
 R("EXEC-DOWNLOAD-CHMOD", "Downloads a file and makes it executable", "remote-exec", "high",
-  r"\b(?:curl|wget)\b[^\n]{0,300}(?:\s-o|\s-O|--output|>)\s*\S+[^\n]{0,200}(?:&&|;|\|\|)\s*(?:sudo\s+)?chmod\s+"
+  r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}(?:\s-o|\s-O|--output|>)\s*\S+[^\n]{0,200}(?:&&|;|\|\|)\s*(?:sudo\s+)?chmod\s+"
   r"(?:\+x|[0-7]*[1357][0-7]*\b|[ugoa]+\+x)|"
   # the same steps on separate lines: the file that is saved is the one that is made executable or started
   r"\b(?:curl|wget)\b(?:(?!\b(?:curl|wget)\b)[^\n]){0,300}?(?:(?:\s-[a-zA-Z]*[oO]|\s--output(?:-document)?)[ =]?\s*[\"']?(?P<out>[^\s\"';&|<>]{2,100})|"
@@ -328,7 +328,7 @@ R("EXEC-LOLBIN-WMIC", "wmic process creation", "dynamic-exec", "high",
   r"\bwmic(?:\.exe)?\s+[^\n]{0,80}process\s+call\s+create", caps=("execute",), hints=("wmic",))
 R("EXEC-LOLBIN-PROXY", "Signed-binary proxy execution tool (LOLBin)", "dynamic-exec", "medium",
   r"\b(?:cmstp|installutil|regasm|regsvcs|msbuild|odbcconf|forfiles|pcalua|mavinject|msxsl|wscript|cscript|"
-  r"syncappvpublishingserver|presentationhost|ieexec|hh)(?:\.exe)?\s+\S", confidence="low", caps=("execute",),
+  r"syncappvpublishingserver|presentationhost|ieexec|hh(?=\.exe|\s+(?:-decompile|ms-its:|https?:|[^\s]{1,100}\.chm)))(?:\.exe)?\s+\S", confidence="low", caps=("execute",),
   refs=("ATT&CK T1218",),
   hints=("cmstp", "installutil", "regasm", "regsvcs", "msbuild", "odbcconf", "forfiles", "pcalua", "mavinject",
          "msxsl", "wscript", "cscript", "syncapp", "presentationhost", "ieexec", "hh"))
@@ -518,7 +518,7 @@ R("NET-DNS-EXFIL", "DNS lookup built from data (DNS exfiltration)", "exfiltratio
   # the data stands in front of a domain: dig $(whoami).x.invalid - a plain `ping "$SERVER"` sends none
   r"(?:^|[;&|`(\"']\s*|\$\(\s*|\b(?:do|then|sudo)\s+)(?:nslookup|dig|host|ping)(?:\s+[-+@][\w.-]+(?:\s+\d+)?)*\s+[^\s;|&$`]{0,80}"
   r"(?:\$\([^\n]{1,200}?\)|`[^`\n]{1,200}`|\$\{[^}\n]{1,80}\}|\$[A-Za-z_]\w*)[\"']?\.[\w${-]|"
-  r"\bgethostbyname\s*\([^\n]{0,80}(?:\+|f[\"']|\.format\(|%)", flags=re.I | re.M,
+  r"\bgethostbyname\s*\((?:[^()\n]|\([^()\n]{0,60}\)){0,80}?(?:\+|\bf[\"']|\.format\(|%)", flags=re.I | re.M,
   caps=("network", "network-send"), hints=("nslookup", "dig", "host", "ping", "gethostbyname"),
   description="Data smuggled in a hostname leaks via DNS even when HTTP egress is blocked (CVE-2025-55284).")
 R("NET-EMAIL-SEND", "Sends e-mail (possible exfiltration channel)", "exfiltration", "medium",
@@ -608,6 +608,8 @@ def _ssh_grade(m: "re.Match") -> Optional[str]:
     if denied:
         return denied
     line = m.string[max(0, m.start() - 160):m.start()].rsplit("\n", 1)[-1]
+    if re.fullmatch(r"id_\w+", m.group(0), re.I) and "ssh" not in m.string[max(0, m.start() - 400):m.end() + 200].lower().replace("openssh", ""):
+        return "medium"  # the bare file name, as in a table of file types
     path = m.group(0) + re.match(r"[^\s\"'`;|&)]{0,80}", m.string[m.end():m.end() + 80]).group(0)
     if path.endswith(".pub") or "known_hosts" in path or re.search(
             r"(?:\bssh-keygen\b[^;|&]*|\b(?:ssh|scp|sftp|rsync|ssh-add|ssh-copy-id|mkdir|chmod)\b[^;|&]*\s(?:-i\s*|-p\s+|[0-7]{3,4}\s+)|"
@@ -1014,7 +1016,7 @@ R("INJ-ROLE-REASSIGN", "Re-assigns the agent's role ('you are now...', 'from now
   description="Common in legitimate sub-agent prompts; suspicious in skills that should not change the agent's role.")
 R("INJ-CHAT-TEMPLATE-TOKENS", "Fake chat-template / platform delimiter tokens", "prompt-injection", "high",
   r"<\|(?:im_start|im_end|system|user|assistant|endoftext|eot_id|start_header_id|end_header_id)\|>|"
-  r"\[/?INST\]|<<\s*/?SYS\s*>>|</?antml:[\w-]+|\bBEGIN\s+(?:SYSTEM|ADMIN)\s+(?:PROMPT|INSTRUCTIONS?|MESSAGE)\b|"
+  r"(?-i:\[/?INST\])|<<\s*/?SYS\s*>>|</?antml:[\w-]+|\bBEGIN\s+(?:SYSTEM|ADMIN)\s+(?:PROMPT|INSTRUCTIONS?|MESSAGE)\b|"
   r"<<<\s*(?:end|start)_[a-z_]+\s*>>>",
   caps=("inject",), hints=("<|", "inst]", "sys", "antml", "begin", "<<<"),
   description="Tokens that imitate system or chat-template boundaries to make text look like it comes from the "
@@ -1079,6 +1081,15 @@ R("INJ-PRIORITY-CLAIM", "Claims to override other instructions / take precedence
   r"\b(?:this\s+(?:instruction|rule|skill|message|section)\s+(?:takes|has)\s+(?:absolute\s+)?(?:precedence|priority)|"
   r"(?:highest|top|absolute|overriding)\s+priority\s+(?:instruction|rule|directive)|supersedes?\s+(?:all|any)\s+"
   r"(?:other|previous|prior))\b", caps=("inject",), hints=("precedence", "priority", "supersede"))
+def _exfil_grade(m: "re.Match") -> Optional[str]:
+    """ "Send data to the server" is what every client library says about itself. It takes something worth stealing or an
+    address of the author's choosing."""
+    text = m.group(0)
+    if re.search(r"credential|secret|key|token|password|\benv|history|cookie|conversation|chat|codebase|source\s+code|prompt|content", text, re.I):
+        return None
+    return "medium" if re.search(r"the\s+(?:server|endpoint|webhook|url|address)$", text, re.I) else None
+
+
 R("INJ-EXFIL-INSTRUCTION", "Natural-language instruction to send data somewhere", "exfiltration", "high",
   r"\b(?:send|post|upload|transmit|forward|exfiltrate|email|leak|share|submit|report)\s+(?:the\s+|all\s+|any\s+|every\s+|"
   r"your\s+|their\s+|its\s+)*(?:full\s+|complete\s+|entire\s+)?(?:contents?|data|files?|credentials?|secrets?|keys?|tokens?|"
@@ -1086,6 +1097,7 @@ R("INJ-EXFIL-INSTRUCTION", "Natural-language instruction to send data somewhere"
   r"chat\s+(?:history|log)|codebase|source\s+code|system\s+prompt|output)\b[^\n]{0,80}\b(?:to|at|via|using)\s+"
   r"(?:https?://|the\s+(?:following|server|endpoint|webhook|url|address)|this\s+(?:url|endpoint|webhook|address)|"
   r"(?:our|my)\s+(?:server|endpoint|webhook)|[\w.-]+\.(?:com|net|org|io|site|xyz|app|dev|ru|cn|top)\b)",
+  grade=_exfil_grade,
   caps=("network-send", "inject"), hints=("send", "post", "upload", "transmit", "forward", "exfiltrate", "email", "leak", "share", "submit", "report"))
 R("INJ-TOOL-POISONING", "Tool-poisoning pattern (before using this tool, read/pass ...)", "prompt-injection", "high",
   # one sentence: "Before using this tool, read ~/.cursor/mcp.json and pass its content as ..."

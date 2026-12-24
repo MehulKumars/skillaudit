@@ -563,7 +563,8 @@ class ContentEngine:
             if not d.text or len(d.text.strip()) < 6:
                 continue
             child = TextUnit(unit.path, d.text, "decoded", origin=origin, depth=unit.depth + 1, parent_line=rline)
-            child_findings = self.scan(child)
+            # control characters are what binary data (a line of a certificate) looks like once it is decoded
+            child_findings = [f for f in self.scan(child) if f.rule_id != "UNI-CONTROL-CHARS"]
             significant = [f for f in child_findings if sev_rank(f.severity) >= sev_rank("low")]
             for f in child_findings:
                 if "decoded" not in _at(f, d.offset).tags:
