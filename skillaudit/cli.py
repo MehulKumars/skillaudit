@@ -59,24 +59,25 @@ def show(text: str, limit: int = 0) -> str:
     return visible(clean(text), limit)
 
 
+def _below_cwd(path: str) -> str:
+    """`path` relative to the current folder with forward slashes; "" when it is not below it.
+
+    The same folder can have two names: on macOS /tmp is a link to /private/tmp, and the current folder is known by the
+    second. So a path that seems to be elsewhere is tried again with the links above it resolved."""
+    folder, name = os.path.split(os.path.abspath(path))
+    for candidate in (path, os.path.join(os.path.realpath(folder), name)):
+        try:
+            rel = os.path.relpath(candidate).replace(os.sep, "/")
+        except (ValueError, OSError):
+            continue
+        if rel != ".." and not rel.startswith("../"):
+            return rel
+    return ""
+
+
 def _shown_path(p: str) -> str:
     """Relative to the current folder when possible, otherwise with the home folder shown as ~."""
-    try:
-        rel = os.path.relpath(p)
-        if not rel.startswith(".."):
-            return rel
-    except ValueError:
-        pass
-    return redact_home(p)
-
-
-def _below_cwd(path: str) -> str:
-    """`path` relative to the current folder with forward slashes; "" when it is not below it."""
-    try:
-        rel = os.path.relpath(path).replace(os.sep, "/")
-    except (ValueError, OSError):
-        return ""
-    return "" if rel == ".." or rel.startswith("../") else rel
+    return _below_cwd(p).replace("/", os.sep) or redact_home(p)
 
 
 def _safe(name: str) -> str:

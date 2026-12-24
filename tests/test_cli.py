@@ -641,6 +641,19 @@ class Sarif(CliCase):
         self.run_cli(self.path("repo", ".claude"), "--sarif", "all.sarif")
         self.assertIn("repo/" + base + "run.sh", json.dumps(self.combined()))
 
+    @unittest.skipIf(os.name == "nt", "links need rights on Windows")
+    def test_the_same_folder_under_another_name(self):
+        """On macOS the temporary folder is reached through a link, and so are many work folders."""
+        make_skill(self.path("real", "skills", "a"), "a", files={"run.sh": PIPE_TO_SHELL})
+        os.symlink(self.path("real"), self.path("link"))
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(self.path("link"))
+        self.run_cli(self.path("link", "skills"), "--sarif", "all.sarif")
+        with open("all.sarif", encoding="utf-8") as fh:
+            uris = {r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in json.load(fh)["runs"][0]["results"]}
+        self.assertIn("skills/a/run.sh", uris)
+
     def test_the_combined_file_is_one_run_for_all_units(self):
         for name, extra in (("a", {"run.sh": PIPE_TO_SHELL}), ("b", {"run.sh": PIPE_TO_SHELL, "MEMORY.md": "x"}), ("c", {})):
             make_skill(self.path("repo", "skills", name), name, files=extra)
