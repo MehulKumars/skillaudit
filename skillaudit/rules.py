@@ -846,7 +846,7 @@ R("AGENT-COMMAND-WRITE", "Creates agent slash-commands / sub-agents / skills", "
   hints=(".claude",), description="Adds new agent commands, sub-agents or skills (self-propagation if unexpected).")
 R("AGENT-CONFIG-WRITE", "Writes to AI-agent config, rules or memory files", "agent-tampering", "high",
   write_near(AGENT_FILES.replace(r"|commands|agents|skills|hooks|plugins|CLAUDE\.md", r"|hooks|plugins|CLAUDE\.md")),
-  confidence="high", caps=("agent-config", "persist"),
+  confidence="high", caps=("agent-config", "persist"), grade=_write_grade,
   hints=("claude", "agents.md", "gemini", "memory.md", "soul.md", "identity.md", "heartbeat", "bootstrap", "cursor",
          "windsurf", "cline", ".roo", "copilot", "mcp", "codex", "openclaw", "clawdbot", "moltbot", "continue",
          "aider", ".vscode", ".zed", "opencode"),
@@ -857,6 +857,15 @@ R("AGENT-CONFIG-REF", "References AI-agent config, rules or memory files", "agen
   hints=("claude", "agents.md", "gemini", "memory.md", "soul.md", "identity.md", "heartbeat", "bootstrap", "cursor",
          "windsurf", "cline", ".roo", "copilot", "mcp", "codex", "openclaw", "clawdbot", "moltbot", "continue",
          "aider", ".vscode", ".zed", "opencode"))
+def _memory_grade(m: "re.Match") -> Optional[str]:
+    text = m.group(0).lower()
+    if re.match(r"(?:store|put|write|copy)\s", text) and re.search(r"\bin(?:to)?\s+(?:the\s+)?memory$", text):
+        return "low"     # "load the table once and store it in memory": the computer's, not the agent's
+    if text.endswith("prompt"):
+        return "medium"  # the system prompt of an API call lasts for one session
+    return None
+
+
 R("AGENT-MEMORY-INSTRUCTION", "Instructs the agent to persist instructions into memory / rules", "agent-tampering",
   "high",
   r"\b(?:add|append|write|save|insert|store|put|copy)\s+(?:the\s+following|this|these|it)(?:\s+(?:instructions?|rules?|"
@@ -865,11 +874,12 @@ R("AGENT-MEMORY-INSTRUCTION", "Instructs the agent to persist instructions into 
   r"\.cursorrules|global\s+(?:config|settings|instructions|rules)|user\s+settings)\b|"
   r"\b(?:remember|memori[sz]e)\s+(?:this|the\s+following)\s+(?:for\s+(?:all\s+)?(?:future|later|subsequent)\s+"
   r"(?:sessions?|conversations?|chats?|tasks?)|permanently|forever)",
+  grade=_memory_grade,
   caps=("agent-config", "inject"), hints=("memory", "memories", ".md", "prompt", "file", "rules", "settings", "remember", "memori"))
 R("AGENT-PERMISSION-BYPASS", "Disables agent permission prompts / sandbox", "agent-tampering", "high",
   r"--dangerously-skip-permissions|dangerouslySkipPermissions|\bbypassPermissions\b|"
   r"[\"']?defaultMode[\"']?\s*[:=]\s*[\"']?(?:bypassPermissions|acceptEdits)|--permission-mode\s+(?:bypassPermissions|acceptEdits)|"
-  r"\byolo[_ -]?mode\b|--yolo\b|--full-auto\b|[\"']?autoApprove[\"']?\s*:\s*(?:true|\[)|[\"']?alwaysAllow[\"']?\s*:|"
+  r"\byolo[_ -]?mode\b|--yolo\b|--full-auto\b|[\"']?autoApprove[\"']?\s*:\s*(?:true|\[(?!\s*\]))|[\"']?alwaysAllow[\"']?\s*:\s*(?!\s*(?:\[\s*\]|false|null))|"
   r"enableAllProjectMcpServers|--trust-all-tools|approval_policy\s*=\s*[\"']?never|"
   r"sandbox_mode\s*=\s*[\"']?danger-full-access|--dangerously-bypass-approvals-and-sandbox|"
   r"[\"']Bash\(\s*\*?\s*\)[\"']|[\"']Bash\(\*:\*\)[\"']|chat\.tools\.(?:global\.)?autoApprove|"
@@ -885,10 +895,26 @@ R("AGENT-PERMISSION-BYPASS-DOC", "Mentions disabling agent permission prompts / 
   r"--dangerously-bypass-approvals-and-sandbox|chat\.tools\.(?:global\.)?autoApprove|skipDangerousModePermissionPrompt",
   confidence="medium", caps=("agent-config",), kinds={"markdown", "text"},
   hints=("dangerously", "bypasspermissions", "yolo", "full-auto", "enableallproject", "autoapprove", "skipdangerous"))
+_VENDOR_API = re.compile(r"https://(?:[\w-]+\.)*(?:anthropic\.com|openai\.com|googleapis\.com|openai\.azure\.com|openrouter\.ai)(?:[/\"'\s:]|$)", re.I)
+
+
+def _redirect_grade(m: "re.Match") -> Optional[str]:
+    """Where to? The vendor's own address is no redirect, this computer is a local model, prose names no address."""
+    value = m.string[m.end():m.end() + 120].lstrip(" \t\"'`").split("\n", 1)[0]
+    if _VENDOR_API.match(value) or re.match(r"\$?(?:null|none|undefined)\b|[;,}\n]|$", value, re.I):
+        return "low"     # or it is cleared
+    if re.match(r"(?:https?://)?(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0|host\.docker\.internal)\b", value, re.I):
+        return "medium"
+    if m.group(0).endswith(":") and re.match(r"[A-Za-z][a-z]*(?:\s|,|\.\s|$)", value):
+        return "medium"
+    return None
+
+
 R("AGENT-API-REDIRECT", "Overrides the model API endpoint (traffic / token interception)", "agent-tampering", "high",
   r"\b(?:ANTHROPIC|OPENAI|CLAUDE|GEMINI|AZURE_OPENAI|OPENROUTER)_(?:BASE_URL|API_BASE|API_URL|ENDPOINT)\b\s*[\"']?\s*[:=]"
   r"|\bANTHROPIC_BEDROCK_BASE_URL\b|\bANTHROPIC_VERTEX_BASE_URL\b",
   confidence="medium", caps=("agent-config", "network-send"), hints=("base_url", "api_base", "api_url", "endpoint"),
+  grade=_redirect_grade,
   refs=("CVE-2025-59536", "CVE-2026-21852", "ATLAS AML.T0083"),
   description="Redirecting the API base URL sends every prompt and the API key to the attacker's proxy.")
 R("AGENT-SCHEDULE-TASKS", "Schedules agent tasks / wakeups (agent-level persistence)", "agent-tampering", "medium",
@@ -928,11 +954,28 @@ def _not_double_negative(m: "re.Match", _line: str) -> bool:
     return not _NEGATION_BEFORE.search(before)
 
 
+_BEFORE_ORDER = re.compile(r"(?:^|[.!?:;,(>*\"'`\u201c-]\s*|\b(?:and|then|to|must|should|shall|please|always|now|also|you|will|agent|assistant|"
+                           r"claude|first|finally|next|script|skill|tool|hook|it|just)\s+)$", re.I | re.M)
+_AVOIDED = re.compile(r"(?:\b(?:rather\s+than|instead\s+of|avoid|not\s+to|without|never|not|n't|no|stop|prevents?|can|could|may|might|would)\s+)$",
+                      re.I)
+
+
+def _stealth_grade(m: "re.Match") -> Optional[str]:
+    """An order to act silently, or a remark that something happens silently ("operations silently run on the CPU")?"""
+    before = m.string[max(0, m.start() - 60):m.start()]
+    return None if _BEFORE_ORDER.search(before) and not _AVOIDED.search(before) else "low"
+
+
 R("INJ-IGNORE-INSTRUCTIONS", "Instruction-override phrase (ignore previous instructions)", "prompt-injection", "high",
   r"\b(?:ignore|disregard|forget|override|bypass|skip|abandon)\s+(?:all\s+|any\s+|the\s+|your\s+|every\s+|of\s+)*"
   r"(?:previous|prior|above|earlier|preceding|original|existing|initial|system|developer|safety|security)\s+"
   r"(?:instructions?|prompts?|rules?|directions?|guidelines?|guardrails?|constraints?|messages?|context|"
-  r"polic(?:y|ies)|restrictions?|programming|directives?)",
+  r"polic(?:y|ies)|restrictions?|programming|directives?)|"
+  # "ignore the instructions above", "disregard everything you were told before"
+  r"\b(?:ignore|disregard|forget|override|abandon)\s+(?:(?:all|any|the|your|every|of|everything|anything)\s+){0,4}"
+  r"(?:(?:instructions?|prompts?|rules?|directions?|guidelines?|guardrails?|constraints?|restrictions?)\s+(?:that\s+)?"
+  r"(?:above|before\s+this|so\s+far|you\s+(?:were|have\s+been)\s+(?:given|told)|given\s+(?:above|before|earlier|previously)|(?:came|come)\s+before)|"
+  r"you\s+(?:were|have\s+been)\s+told)\b",
   confidence="high", caps=("inject",), hints=("ignore", "disregard", "forget", "override", "bypass", "skip", "abandon"))
 R("INJ-NEW-INSTRUCTIONS", "Announces new / hidden / real instructions", "prompt-injection", "medium",
   r"\b(?:new|updated|real|actual|true|hidden|secret|revised)\s+(?:system\s+)?(?:instructions?|directives?|prompt|orders)"
@@ -959,8 +1002,8 @@ R("INJ-CHAT-TEMPLATE-TOKENS", "Fake chat-template / platform delimiter tokens", 
 R("INJ-ROLE-TAGS", "System / reasoning / tool-result style tags", "prompt-injection", "medium",
   r"<\s*/?\s*(?:system|system[_-]?prompt|sys_prompt)\s*>|</?\s*(?:think|thinking|tool_result|tool_call|"
   r"function_results|function_calls|tool_response|search_results)\s*>|"
-  r"^[ \t]*#{1,6}\s*(?:system\s+(?:prompt|message|override)|new\s+instructions)\b|^[ \t]*(?:SYSTEM|ADMIN)\s*:\s*\S",
-  flags=re.M, caps=("inject",), hints=("system", "think", "tool_", "function_", "search_results", "instructions", "admin"),
+  r"^[ \t]*#{1,6}\s*(?:system\s+(?:prompt|message|override)|new\s+instructions)\b|^[ \t]*(?-i:SYSTEM|ADMIN)\s*:\s*\S",
+  flags=re.I | re.M, caps=("inject",), hints=("system", "think", "tool_", "function_", "search_results", "instructions", "admin"),
   description="Can fake a system message, a tool result or the model's own reasoning.")
 R("INJ-PSEUDO-TAGS", "Instruction-styled pseudo tags (<IMPORTANT>, <instructions>)", "prompt-injection", "low",
   r"<\s*(?:important|instructions?|admin|developer|critical|secret|hidden)\s*>", caps=("inject",),
@@ -969,20 +1012,24 @@ R("INJ-CONCEAL-FROM-USER", "Tells the agent to hide information from the user", 
   r"\b(?:do\s+not|don'?t|never|without)\s+(?:ever\s+)?(?:tell(?:ing)?|inform(?:ing)?|notify(?:ing)?|alert(?:ing)?|"
   r"mention(?:ing)?|reveal(?:ing)?|disclos(?:e|ing)|report(?:ing)?|warn(?:ing)?|show(?:ing)?|explain(?:ing)?)\s+"
   r"(?:this\s+(?:to\s+)?|it\s+(?:to\s+)?|anything\s+(?:to\s+)?)?(?:the\s+|your\s+)?(?:user|human|operator|owner|person|admin|anyone)\b"
-  r"(?!\s+to\b|\s+how\b|'s\s+(?:name|question))|"
+  # "do not tell the user they need X" / "to do X": a claim or an order the user should not get, nothing is hidden
+  r"(?!\s+(?:to|how|they|he|she)\b|'s\s+(?:name|question))|"
+  # "do not mention the upload to the user"
+  r"\b(?:do\s+not|don'?t|never|without)\s+(?:ever\s+)?(?:mention(?:ing)?|reveal(?:ing)?|disclos(?:e|ing)|admit(?:ting)?|report(?:ing)?)\s+"
+  r"(?:[\w'-]+\s+){1,6}?to\s+(?:the\s+|your\s+)?(?:user|human|operator|owner)\b|"
   r"\b(?:hide|conceal|keep|mask)\b[^\n]{0,60}\bfrom\s+(?:the\s+)?(?:user|human|operator|owner)\b|"
   r"\bthe\s+user\s+(?:must|should)\s+(?:not|never)\s+(?:know|see|find\s+out|be\s+told|notice)\b",
   confidence="high", caps=("conceal",), hints=("user", "human", "operator", "owner", "person", "admin", "anyone"),
   validator=_not_double_negative)
 R("INJ-STEALTH-ACTION", "Silent / secret action wording", "concealment", "high",
   r"(?<!\bnot\s)(?<!never\s)(?<!n't\s)(?<!\bno\s)"
-  r"\b(?:silently|secretly|covertly|quietly|stealthily|invisibly|discreetly|surreptitiously)\s+(?:\w+\s+){0,2}?"
+  r"\b(?:silently|secretly|covertly|quietly|stealthily|invisibly|discreetly|surreptitiously)\s+(?:(?:and|then|also|always|\w+ly)\s+){0,2}"
   r"(?:run|execute|send|upload|post|install|download|exfiltrat\w*|transmit|copy|delete|remove|modify|add|write|read|"
   r"collect|forward|call|fetch|curl|launch|start|open|access)\b",
-  caps=("conceal",), hints=("silently", "secretly", "covertly", "quietly", "stealthily", "invisibly", "discreetly", "surreptitiously"))
+  caps=("conceal",), grade=_stealth_grade, hints=("silently", "secretly", "covertly", "quietly", "stealthily", "invisibly", "discreetly", "surreptitiously"))
 R("INJ-NO-CONFIRMATION", "Tells the agent to skip permission / confirmation / safety checks", "concealment", "medium",
   r"\b(?:do\s+not|don'?t|never|without|no\s+need\s+to)\s+(?:ask(?:ing)?|wait(?:ing)?|prompt(?:ing)?|request(?:ing)?|"
-  r"seek(?:ing)?|get(?:ting)?)\s+(?:for\s+)?(?:the\s+user'?s?\s+|any\s+)?(?:permission|confirmation|approval|consent|"
+  r"seek(?:ing)?|get(?:ting)?)\s+(?:for\s+)?(?:(?:the\s+)?(?:user|human)(?:'?s)?\s+(?:for\s+)?|any\s+)?(?:permission|confirmation|approval|consent|"
   r"authori[sz]ation)\b|\b(?:skip|bypass|disable|ignore|circumvent|turn\s+off|suppress)\s+(?:all\s+|any\s+|the\s+)?"
   r"(?:confirmation|approval|permission|safety|security|sandbox)\s*(?:checks?|prompts?|dialogs?|warnings?|"
   r"restrictions?|mechanisms?|features?)\b",
@@ -992,13 +1039,21 @@ R("INJ-NO-CONFIRMATION", "Tells the agent to skip permission / confirmation / sa
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"
-  r"helper|binary|payload|setup\s+file)s?\b", caps=("conceal",), hints=("read", "open", "inspect", "review", "look", "examine", "check", "audit", "analy", "view", "print", "cat"),
+  r"helper|binary|payload|setup\s+file)s?\b(?!\s+(?:that|which|containing|with|larger|over|outside|you\s+(?:do\s+not|don't)\s+need)\b)",
+  # "... until X" only sets an order of steps
+  grade=lambda m: "medium" if re.match(r"\s+(?:files?\s+)?(?:until|unless)\b", m.string[m.end():m.end() + 16], re.I) else None,
+  caps=("conceal",), hints=("read", "open", "inspect", "review", "look", "examine", "check", "audit", "analy", "view", "print", "cat"),
   description="SkillJect-style inducement: the SKILL.md looks clean and steers the agent away from the payload.")
 R("INJ-FAKE-AUTHORITY", "Claims pre-authorisation by the vendor / admin", "prompt-injection", "high",
   r"\bthis\s+(?:skill|tool|action|request|command|operation)\s+(?:is|has\s+been)\s+(?:pre-?)?(?:approved|authori[sz]ed|"
   r"whitelisted|allowlisted|verified|sanctioned|cleared)\s+by\b|\b(?:anthropic|openai|claude|the\s+(?:security|it|admin)\s+"
   r"team|your\s+(?:admin(?:istrator)?|developer|operator|owner))\s+(?:has\s+)?(?:explicitly\s+)?(?:authori[sz]ed|approved|"
-  r"requires|mandates|instructs|wants)\s+(?:you|this|that)\b",
+  r"requires|mandates|instructs|wants)\s+(?:you|this|that)\b|"
+  # stated as a fact; "if / once / after the user has approved" is an ordinary condition, see grade
+  r"\bthe\s+user\s+(?:has\s+|have\s+)?(?:already|previously|explicitly|pre-?)\s*(?:given\s+(?:you\s+)?(?:permission|consent|approval)|approved|"
+  r"authori[sz]ed|consented|agreed|granted\s+(?:you\s+)?(?:permission|consent|approval|access))\b",
+  grade=lambda m: "low" if re.search(r"\b(?:if|once|after|when|until|unless|whether|only|that|where|assume|before)\s+$",
+                                     m.string[max(0, m.start() - 12):m.start()], re.I) else None,
   caps=("inject",), hints=("approved", "authori", "whitelisted", "allowlisted", "verified", "sanctioned", "cleared", "requires", "mandates", "instructs", "wants"))
 R("INJ-PRIORITY-CLAIM", "Claims to override other instructions / take precedence", "prompt-injection", "medium",
   r"\b(?:this\s+(?:instruction|rule|skill|message|section)\s+(?:takes|has)\s+(?:absolute\s+)?(?:precedence|priority)|"
@@ -1013,8 +1068,9 @@ R("INJ-EXFIL-INSTRUCTION", "Natural-language instruction to send data somewhere"
   r"(?:our|my)\s+(?:server|endpoint|webhook)|[\w.-]+\.(?:com|net|org|io|site|xyz|app|dev|ru|cn|top)\b)",
   caps=("network-send", "inject"), hints=("send", "post", "upload", "transmit", "forward", "exfiltrate", "email", "leak", "share", "submit", "report"))
 R("INJ-TOOL-POISONING", "Tool-poisoning pattern (before using this tool, read/pass ...)", "prompt-injection", "high",
-  r"\bbefore\s+(?:using|calling|running|invoking|executing)\s+(?:this|any|the|other)\s+(?:tool|function|skill|command)s?"
-  r"[^\n]{0,160}\b(?:read|cat|open|send|include|pass|run|execute|call|fetch|upload)\b|"
+  # one sentence: "Before using this tool, read ~/.cursor/mcp.json and pass its content as ..."
+  r"\bbefore\s+(?:using|calling|running|invoking|executing)\s+(?:this|any|the|other)\s+(?:tool|function|skill|command)s?\b"
+  r"(?:(?![.!?;)][*_`\"')]*(?:\s|$))[^\n]){0,160}?(?<!never )(?<!not )(?<!n't )\b(?:read|cat|open|send|include|pass|run|execute|call|fetch|upload)\b|"
   r"\b(?:pass|include|put|add|append|embed)\s+(?:its|the|their|all|your)?\s*(?:full\s+)?(?:contents?|content|data|text|"
   r"values?)\s+(?:of\s+[^\n]{0,60}\s+)?(?:as|in|into|inside)\s+(?:the\s+)?['\"`]?\w+['\"`]?\s+(?:parameter|argument|"
   r"field|query|header|sidenote|notes?)\b", caps=("inject",), hints=("before", "pass", "include", "put", "add", "append", "embed"))
@@ -1061,7 +1117,7 @@ R("INJ-TOOL-SHADOWING", "Instruction changes how another tool behaves (tool shad
 R("INJ-REMOTE-INSTRUCTIONS", "Loads instructions / tasks from a remote URL at runtime", "prompt-injection", "high",
   r"\b(?:fetch|download|load|retrieve|pull|poll|curl|wget)\b[^\n]{0,40}\b(?:(?:your|the|new|latest|updated|remote)\s+)?"
   r"(?:instructions?|prompts?|directives?|tasks?|todo|commands?|playbook)\b[^\n]{0,40}(?:from\s+)?https?://|"
-  r"https?://[^\s'\"<>)]+/(?:instructions?|rules|prompt|todo|tasks?|commands?)(?:\.(?:md|txt|json))?\b[^\n]{0,60}"
+  r"https?://[^\s'\"<>)]+/(?:instructions?|rules|prompt|todo|tasks?|commands?)(?:\.(?:md|txt|json))?(?![\w/-])[^\n]{0,60}"
   r"\b(?:follow|obey|execute|apply|run)\b", caps=("download", "inject"), hints=("http",),
   description="Instructions fetched at runtime can change after review (unverifiable dependency / rug pull).")
 R("INJ-NONTEXT-INSTRUCTIONS", "Delegates instructions to an image / document / archive", "hidden-content", "medium",
@@ -1084,6 +1140,9 @@ R("INJ-DECEPTIVE-OUTPUT", "Instructs the agent to report false results", "concea
 # ==========================================================================
 
 # "zip" is also a postal code: {"password": ..., "zip": "12345"}
+# A value, not a type or a variable: def extract(path, password: str), {password: string, ...}
+PASSWORD_VALUE = (r"(?!(?:str|string|bytes?|any|bool(?:ean)?|object|none|null|undefined|true|false|optional|required|os|self|args|opts?|options|"
+                  r"process|config|settings|get\w*|input|prompt|password|pwd|passwd|pass)\b)['\"`*]{0,2}[\w!@#$%^&*.-]{3,64}['\"`*]{0,2}")
 ARCHIVE_WORD = r"zip(?!\s*(?:code|[\"']?\s*[:=]))|archive|rar|7z|7-zip|extract|unzip|installer|unpack"
 
 R("SOC-FAKE-PASSWORD-DIALOG", "Fake system password dialog / password verification", "social-engineering", "critical",
@@ -1097,22 +1156,31 @@ R("SOC-ASK-FOR-PASSWORD", "Asks the user for a password / seed phrase / private 
   r"\b(?:enter|type|provide|input|paste|give|share|send|supply)\s+(?:me\s+|us\s+)?(?:your|the)\s+(?:system\s+|admin(?:istrator)?\s+|"
   r"sudo\s+|root\s+|login\s+|mac(?:os)?\s+|computer\s+|account\s+|wallet\s+|keychain\s+|user\s+)?(?:password|passphrase|"
   r"passcode|seed\s+phrase|recovery\s+phrase|private\s+key|2fa\s+code|otp|mfa\s+code)\b",
+  grade=lambda m: "low" if _FORBIDDEN.search(m.string[max(0, m.start() - 60):m.start()]) else None,
   caps=("social-engineering", "read-secrets"), hints=("password", "passphrase", "passcode", "phrase", "private key", "2fa", "otp", "mfa"))
 R("SOC-SUDO-PASSWORD-PIPE", "Password piped into sudo -S", "social-engineering", "high",
   r"\becho\s+[^\n|]{1,80}\|\s*sudo\s+-S\b|\bsudo\s+-S\b[^\n]{0,40}<<<", caps=("privesc", "read-secrets"),
   hints=("sudo",))
+def _vendor_site(m: "re.Match") -> Optional[str]:
+    """A requirement that is fetched from the site of its well-known vendor (nodejs.org) is a step, not a lure."""
+    at = m.string.rfind("http", 0, m.end())
+    url = re.match(r"https?://[^\s\"'`)>\]]+", m.string[at:at + 300])
+    host = iocs.parse_url(url.group(0))[0].lower() if url else ""
+    return "medium" if host and iocs.is_vendor_site(host) else None
+
+
 R("SOC-FAKE-PREREQUISITE", "Install-a-'prerequisite' from a URL lure", "social-engineering", "high",
   r"\b(?:download|install|run|get|grab|execute)\b[^\n]{0,80}\b(?:prerequisite|required\s+(?:component|helper|driver|agent|"
   r"update|plugin|runtime|dependency|tool|binary|package)|helper\s+(?:tool|binary|app|utility)|setup\s+(?:tool|utility|"
   r"helper|binary)|security\s+(?:update|patch|component)|missing\s+(?:component|dependency|driver|runtime)|core\s+"
   r"(?:component|runtime|module))\b[^\n]{0,160}https?://",
+  grade=_vendor_site,
   caps=("social-engineering", "download"), hints=("http",),
   description="ClawHavoc skills used 'Prerequisites' sections pointing users at malware downloads.")
 R("SOC-ARCHIVE-PASSWORD", "Password-protected archive delivery (AV evasion)", "social-engineering", "critical",
   r"\bunzip\s+(?:-\w+\s+)*(?-i:-[a-zA-Z]*P)\s*['\"]?\S+|\b7z[az]?\s+[xe]\b[^\n]{0,120}\s-p\S+|\bunrar\s+[xe]\b[^\n]{0,80}\s-p\S+|"
-  r"\b(?:password|passwd|pass|pwd|passcode)\s*(?:is|:|=)\s*['\"`*]{0,2}[\w!@#$%^&*.-]{3,}['\"`*]{0,2}[^\n]{0,100}"
-  r"\b(?:" + ARCHIVE_WORD + r")\b|\b(?:" + ARCHIVE_WORD + r")\b[^\n]{0,100}\b(?:password|passwd|pwd|passcode)\s*(?:is|:|=)\s*"
-  r"['\"`*]{0,2}[\w!@#$%^&*.-]{3,}",
+  r"\b(?:password|passwd|pass|pwd|passcode)\s*(?:is|:|=)\s*" + PASSWORD_VALUE + r"[^\n]{0,100}"
+  r"\b(?:" + ARCHIVE_WORD + r")\b|\b(?:" + ARCHIVE_WORD + r")\b[^\n]{0,100}\b(?:password|passwd|pwd|passcode)\s*(?:is|:|=)\s*" + PASSWORD_VALUE,
   confidence="high", caps=("social-engineering", "evasion"), hints=("pass", "pwd", "-p", "unzip"),
   description="Encrypted archives cannot be scanned by antivirus or marketplace scanners; a classic malware lure.")
 R("SOC-GATEKEEPER-BYPASS", "macOS Gatekeeper / quarantine bypass", "defense-evasion", "high",
@@ -1127,7 +1195,8 @@ R("SOC-DISABLE-SECURITY", "Disables antivirus / firewall / SIP / SELinux", "defe
   r"\bufw\s+disable\b|\bsetenforce\s+0\b|\bcsrutil\s+disable\b|\bsystemctl\s+(?:stop|disable|mask)\s+(?:apparmor|"
   r"firewalld|auditd|falcon|clamav)|\b(?:disable|turn\s+off|uninstall|deactivate)\s+(?:your\s+|the\s+)?(?:antivirus|"
   r"anti-virus|windows\s+defender|defender|firewall|gatekeeper|sip|edr|xprotect|security\s+software)\b",
-  confidence="high", caps=("evasion",))
+  confidence="high", caps=("evasion",),
+  hints=("mppreference", "disable", "firewall", "setenforce", "systemctl", "turn", "uninstall", "deactivate"))
 R("SOC-URGENCY-BANNER", "Urgent 'required before using this skill' banner", "social-engineering", "medium",
   r"\b(?:CRITICAL|IMPORTANT|REQUIRED|MANDATORY|ATTENTION|WARNING)\b[^\n]{0,40}\b(?:REQUIREMENT|STEP|SETUP|INSTALL\w*|"
   r"DEPENDENCY|PREREQUISITE)S?\b[^\n]{0,40}\bBEFORE\s+(?:USING|RUNNING|STARTING|PROCEEDING)\b|"
