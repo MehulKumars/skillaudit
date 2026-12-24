@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
-from skillaudit import cli, redaction  # noqa: E402
+from skillaudit import cli, iocs, redaction  # noqa: E402
 from skillaudit.redaction import Redactor, clean  # noqa: E402
 from skillaudit.rules import RULES  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner  # noqa: E402
@@ -268,6 +268,13 @@ class Spellings(unittest.TestCase):
                      "mongodb+srv://user:%s@%s@db.example.invalid/?w=1", "amqp://user:%s#%s@db.example.invalid",
                      "https://user:%s/%s@git.example.invalid/x.git", "mysql://user:%%24%s?%s@db.example.invalid"):
             self.assertMasked("shell", "run %s now" % (line % (a, b)), a, b)
+
+    def test_the_end_of_a_password_is_not_listed_as_an_email_address(self):
+        a, b = PASSWORD[:7], PASSWORD[7:]
+        found = iocs.extract("postgres://app:%s/%s@db.example.invalid/x\nredis://:%s/%s@db.example.invalid\n"
+                             "Mail me@host.example.com or see https://host.example.com:8080/list/you@host.example.com\n" % (a, b, a, b))
+        self.assertEqual([e[0] for e in found["emails"]][0], "me@host.example.com")
+        self.assertNotIn(b, repr(found["emails"]))
 
     def test_command_options(self):
         for line in ("mysql -u root -p%s db", "mysqldump -uroot -p'%s' db > x.sql", "mariadb-dump --opt -p\"%s\" db", "sshpass -p '%s' ssh a@b",

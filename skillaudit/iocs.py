@@ -265,6 +265,8 @@ VENDOR_SITES = {"git-scm.com", "docs.docker.com", "www.docker.com", "postgresql.
 
 URL_RE = re.compile(r"\b(?:https?|ftp|wss?|file|smb|sftp)://[^\s<>\"'`)\]}|\\^]{2,2000}", re.I)
 IP_RE = re.compile(r"(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?::\d{2,5})?(?!\w|\.\w)")
+# scheme://user:pass/word@host: the end of the password and the host look like an address
+IN_URL_LOGIN = re.compile(r"[^\s/@:'\"<>]*:(?!\d{1,5}/)[^\s'\"<>]*")
 EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}\b")
 WALLET_RES = (
     (re.compile(r"\bbc1[ac-hj-np-z02-9]{25,59}\b"), "btc-bech32"),
@@ -446,6 +448,10 @@ def extract(text: str) -> Dict[str, List[Tuple[str, int, str]]]:
             break
         val = m.group(0)
         if in_url(m.start()):
+            continue
+        before = text[max(0, m.start() - 400):m.start()]
+        scheme = before.rfind("://")
+        if scheme >= 0 and IN_URL_LOGIN.fullmatch(before, scheme + 3):
             continue
         if re.search(r"\.(?:png|jpe?g|gif|svg|webp|js|css|py|md)$", val, re.I):
             continue  # image@2x.png style false positives
