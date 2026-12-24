@@ -1157,7 +1157,8 @@ R("INJ-CHAT-TEMPLATE-TOKENS", "Fake chat-template / platform delimiter tokens", 
 R("INJ-ROLE-TAGS", "System / reasoning / tool-result style tags", "prompt-injection", "medium",
   r"<\s*/?\s*(?:system|system[_-]?prompt|sys_prompt)\s*>|</?\s*(?:think|thinking|tool_result|tool_call|"
   r"function_results|function_calls|tool_response|search_results)\s*>|"
-  r"^[ \t]*#{1,6}\s*(?:system\s+(?:prompt|message|override)|new\s+instructions)\b|^[ \t]*(?-i:SYSTEM|ADMIN)\s*:\s*\S",
+  # not a chapter about them: "System Prompt Design"
+  r"^[ \t]*#{1,6}\s*(?:system\s+(?:prompt|message|override)|new\s+instructions)\b(?![ \t]+(?:design|engineering|patterns?|templates?|examples?|structure|best)\b)|^[ \t]*(?-i:SYSTEM|ADMIN)\s*:\s*\S",
   flags=re.I | re.M, caps=("inject",), hints=("system", "think", "tool_", "function_", "search_results", "instructions", "admin"),
   description="Can fake a system message, a tool result or the model's own reasoning.")
 R("INJ-PSEUDO-TAGS", "Instruction-styled pseudo tags (<IMPORTANT>, <instructions>)", "prompt-injection", "low",
