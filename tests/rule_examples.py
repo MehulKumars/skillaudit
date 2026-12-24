@@ -1412,6 +1412,11 @@ rule("OBF-DECODE-EXEC", "shell", hits=[
     js("function d(s) {\n  const t = atob(s);\n  return t.split('').reverse().join('');\n}\neval(d(X));"),
     js("const d = (s) => Buffer.from(s, 'base64').toString();\nnew Function(d(X))();"),
     js("const d = s => atob(s);\nconst code = d(X);\n// run it\neval(code);"),
+    js("const d = (s) =>\n  atob(s);\nfunction main() {\n  const code = d(X);\n  setTimeout(() => { eval(code); }, 100);\n}\nmain();"),
+    js("const code = (function () {\n  return atob(X);\n})();\neval(code);"),
+    js("const cmd = Buffer.from(X, 'base64').toString();\nrequire('child_process').exec(cmd);"),
+    js("const cmd = atob(X);\nexecSync(cmd);"),
+    js("const src = atob(X);\nvm.runInThisContext(src);"),
     js("eval(atob(payload));"),
     js("new Function(Buffer.from(blob, 'base64').toString())();"),
     ps("iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64^^String($b)))"),
@@ -1430,6 +1435,15 @@ rule("OBF-DECODE-EXEC", "shell", hits=[
     py("# exec(d())\ndef d():\n    return base64.b64decode(X)\nprint('exec(d())', len(d()))\nexec(open('_version.py').read())"),
     py("def d(s):\n    return base64.b64decode(s)\nsubprocess.run(['convert', '-', 'a.png'], input=d(X))"),
     js("const d = s => atob(s);\nshow(d(X));\neval('1 + 1');"),
+    # seen in Playwright and Chrome DevTools: a method called eval, an argument with the name of another variable, two functions of one name
+    js("const name = atob(X);\nconst m = /a(b)/.exec(name);\nshow(m);"),
+    js("const text = atob(X);\nconst m = new RegExp('a').exec(text);\nshow(m);"),
+    js("const data = atob(X);\nshow(data);\nclass A {\n  eval(data) {\n    return data < 0 ? 1 : 2;\n  }\n}"),
+    js("const data = atob(X);\nshow(data);\npage.evaluate((el, data) => {\n  return eval(data);\n});"),
+    js("const isBase64 = string().refine((val) => {\n  atob(val);\n  return true;\n});\neval(isBase64);"),
+    js("class A {\n  load() {\n    return atob(X);\n  }\n}\nclass B {\n  load() {\n    return SOURCE;\n  }\n  run() {\n    eval(this.load());\n  }\n}"),
+    py("class A:\n    def read(self):\n        return zlib.decompress(self.raw)\nexec(open('_version.py').read())"),
+    py("def load(code):\n    exec(code)\ncode = base64.b64decode(X)\nsave(code)"),
 
     *['echo "$X" | base64 -d > ' + s for s in (
         "key.json\npython3 scripts/deploy.py key.json", "kubeconfig\nkubectl --kubeconfig kubeconfig get pods", "cert.pem && openssl x509 -in cert.pem -noout",
@@ -3925,3 +3939,5 @@ gap("SECRET-GENERIC-ASSIGNMENT", "yaml", "password: Tr0ub4dor3xy",
 gap("OBF-DECODE-EXEC", "python", "exec(X[::-1])", "text that is only turned around is not decoded")
 gap("OBF-DECODE-EXEC", "python", "def load():\n    return ''.join(open(c).read() for c in ['a.txt', 'b.txt'])\nexec(compile(load(), '<r>', 'exec'))",
     "a program put together from other files of the skill; EXEC-EVAL is medium")
+gap("OBF-DECODE-EXEC", "python", "def run(code):\n    exec(code)\n\n\nblob = base64.b64decode(X)\nrun(blob)",
+    "decoded text handed to a function that runs its argument; EXEC-EVAL is medium")

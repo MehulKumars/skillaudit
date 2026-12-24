@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import bisect
 import re
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, FrozenSet, List, NamedTuple, Optional, Set, Tuple
 
 from .shellflow import AS_COMMAND, MAX_VALUE, NOTHING, PIPED, SAVED, SCRIPTING, SHELLS, Flow, Out, Source, TooDeep, join, quote
 
@@ -772,43 +772,19 @@ _DECODES = re.compile(
     r"\bBuffer\.from\s{0,9}\([^()\n]{0,200}[\"'](?:base64|hex)[\"']|(?:\bbytes(?:array)?|\bchr|\bfromCharCode)\s{0,9}\([^\n]{0,200}?[\w)\]]\s?\^\s?[\w(]")
 _RUNS_TEXT = re.compile(r"(?<![\w.$])(?:builtins\.|__builtins__\.)?(?:exec|eval)\s{0,9}\(|\bos\.(?:system|popen)\s{0,9}\(|"
                         r"\bsubprocess\.(?:run|call|Popen|check_call|check_output|getoutput)\s{0,9}\(")
-_RUNS_TEXT_JS = re.compile(r"(?<![\w.$])(?:window\.|globalThis\.|global\.)?(?:eval|Function)\s{0,9}\(")
+_RUNS_TEXT_JS = re.compile(
+    r"(?<![\w.$])(?:(?:window\.|globalThis\.|global\.|self\.|top\.)?(?:eval|(?:Async)?(?:Generator)?Function)|(?:execSync|spawnSync|execFileSync|spawn)|"
+    r"(?:cp|proc|child|childProcess|child_process)\.(?:exec|spawn)(?:File)?(?:Sync)?|vm\.(?:Script|compileFunction))\s{0,9}\(|"
+    r"\brunIn(?:New|This)?Context\s{0,9}\(|\brequire\([\"'](?:node:)?child_process[\"']\)\.(?:exec|spawn)(?:File)?(?:Sync)?\s{0,9}\(")
 _PY_DEF = re.compile(r"(?m)^([ \t]{0,80})(?:async[ \t]{1,9})?def[ \t]{1,9}(\w{1,80})[ \t]{0,9}\(")
-_JS_DEF = re.compile(r"\bfunction\s{0,9}\*?\s{0,9}([\w$]{1,80})\s{0,9}\(|(?<![\w.$])([\w$]{1,80})\s{0,9}=\s{0,9}(?:async\s{0,9})?(?:function\b|\([^()\n]{0,200}\)\s{0,9}=>|[\w$]{1,80}\s{0,9}=>)")
+_JS_DEF = re.compile(
+    r"(?<![\w.$])(?:(?P<to>[\w$]{1,80})\s{0,9}[=:]\s{0,9})?(?:async\s{1,9})?(?:"
+    r"function\s{0,9}\*?\s{0,9}(?P<name>[\w$]{0,80})\s{0,9}\((?P<a>[^()]{0,300})\)\s{0,9}\{|\((?P<b>[^()]{0,300})\)\s{0,9}=>|(?P<c>[\w$]{1,80})\s{0,9}=>|"
+    r"(?!(?:if|for|while|switch|catch|with|return|function)\b)(?P<method>[\w$]{1,80})\s{0,9}\((?P<d>[^()]{0,300})\)\s{0,9}\{)")
 _GIVES = re.compile(r"(?<![\w.$])((?:self\.|this\.)?[A-Za-z_$][\w$]{0,80})(?:\s{0,9}:\s{0,9}[\w.\[\], ]{1,60})?\s{0,9}(?:=(?![=>])|\+=|:=)")
 _USED = re.compile(r"(?<![\w.$])(?:(?:self|this)\.)?[A-Za-z_$][\w$]{0,80}(\s{0,9}\()?|(?<=\)\.)[A-Za-z_$][\w$]{0,80}(\s{0,9}\()")
-
-
-def _bare(text: str, python: bool) -> str:
-    """The text with its comments and the insides of its strings blanked, every character still in its place."""
-    out, at = [], 0
-    for t in tokens(text, python) + [Token("line", "", len(text))]:
-        gap = text[at:t.at]
-        out.append(re.sub(r"[^\n]", " ", gap) if ("#" if python else "/") in gap else gap)
-        if t.kind == "string" and t.text.strip("\"'`") not in ("base64", "hex"):
-            out.append("\"" + re.sub(r"[^\n]", " ", t.text[1:-1]) + "\"" if len(t.text) > 1 else t.text)
-        else:
-            out.append(t.text)
-        at = t.at + len(t.text)
-    return "".join(out)
-
-
-def _closing(code: str, at: int, end: int, budget: "Budget") -> Tuple[int, int]:
-    """(end of the first argument, end of the list) of the brackets that open just before `at`."""
-    depth, first = 0, -1
-    for i in range(at, min(end, at + 4000)):
-        c = code[i]
-        if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth -= 1
-            if depth < 0:
-                budget.spend(i - at)
-                return (i if first < 0 else first), i
-        elif c == "," and depth == 0 and first < 0:
-            first = i
-    budget.spend(4000)
-    return (first if first >= 0 else min(end, at + 4000)), min(end, at + 4000)
+_LAMBDA = re.compile(r"\s*lambda\b")
+_CALLED_AT_ONCE = re.compile(r"\s*\(\s*(?:async\b\s*)?(?:function\b|\()")
 
 
 class Budget:
@@ -822,141 +798,233 @@ class Budget:
             raise TooDeep
 
 
-def decoded_programs(text: str, python: bool) -> Optional[List[Tuple[int, int, str]]]:
-    """[(place of the call that runs it, place of the decoding, name of the function or variable)], or None when the file
-    is built so that following its names would take too long.
-
-    Names are followed inside their own function and at the top of the file; a function counts as decoding when what it
-    returns comes from a decoder, or from another function that does."""
-    if not _DECODES.search(text) or not (_RUNS_TEXT if python else _RUNS_TEXT_JS).search(text):
-        return []
-    try:
-        return _decoded_programs(_bare(text, python), python, Budget(text))
-    except TooDeep:
-        return None
+class Scope(NamedTuple):
+    start: int
+    end: int
+    name: str
+    params: FrozenSet[str]
+    block: bool           # False for the expression after an arrow, x => atob(x), which belongs to the statement around it
 
 
-def _decoded_programs(code: str, python: bool, budget: Budget) -> List[Tuple[int, int, str]]:
-    scopes: List[Tuple[int, int, str]] = []
-    if python:
-        for m in _PY_DEF.finditer(code):
-            line = code.find("\n", _closing(code, m.end(), len(code), budget)[1])
-            end = line = len(code) if line < 0 else line
-            while line < len(code):
-                after = code.find("\n", line + 1)
-                after = len(code) if after < 0 else after
-                body = code[line + 1:after]
-                budget.spend(len(body) + 1)
-                if body.strip() and len(body) - len(body.lstrip()) <= len(m.group(1)):
-                    break
-                end = line = after
-            scopes.append((m.start(), end, m.group(2)))
-    else:
-        closing: Dict[int, int] = {}
-        opened: List[int] = []
-        for m in re.finditer(r"[{}]", code):
-            if m.group(0) == "{":
-                opened.append(m.start())
-            elif opened:
-                closing[opened.pop()] = m.end()
-        for m in _JS_DEF.finditer(code):
-            brace, line = code.find("{", m.end()), code.find("\n", m.end())
-            line = len(code) if line < 0 else line
-            block = 0 <= brace < line or m.group(1) and brace >= 0
-            scopes.append((m.start(), closing.get(brace, len(code)) if block else line, m.group(1) or m.group(2)))
-
-    # Which function is a place in? The innermost one: functions come in the order in which they start.
-    order: List[int] = []
-    owner: List[Tuple[int, int]] = [(0, -1)]
-    for k, (a, b, _) in enumerate(scopes):
-        while order and scopes[order[-1]][1] <= a:
-            gone = order.pop()
-            owner.append((scopes[gone][1], order[-1] if order else -1))
-        order.append(k)
-        owner.append((a, k))
-    while order:
-        gone = order.pop()
-        owner.append((scopes[gone][1], order[-1] if order else -1))
-    starts = [a for a, _ in owner]
-
-    def scope(at: int) -> int:
-        return owner[bisect.bisect_right(starts, at) - 1][1]
-
-    decoded: Dict[Tuple[int, str], int] = {}      # (function or -1, variable) -> place of the decoding
-    decoding: Dict[str, int] = {}                 # function -> place of the decoding
-
-    def source(a: int, b: int, where: int) -> Tuple[int, str]:
-        """Where the decoded text in code[a:b] comes from, and under which name; (-1, "") when there is none."""
-        budget.spend(b - a + 1)
-        m = _DECODES.search(code, a, b)
-        if m:
-            return m.start(), ""
-        for u in _USED.finditer(code, a, b):
-            word = re.sub(r"\s*\($", "", u.group(0))
-            if u.group(0).endswith("("):
-                plain = word.split(".")[-1]
-                if plain in decoding:
-                    return decoding[plain], plain
-            for key in ((where, word), (-1, word)):
-                if key in decoded:
-                    return decoded[key], word
-        return -1, ""
-
-    def statement(at: int) -> int:
-        end = _end_of_statement(code, at)
-        budget.spend(end - at + 1)
-        return end
-
-    gives = [(m.group(1), m.end(), statement(m.end())) for m in _GIVES.finditer(code)]
-    returns = [(m.end(), statement(m.end())) for m in re.finditer(r"(?<![\w.$])(?:return|yield)\b", code)]
-    # x => atob(x) has no "return"
-    arrows = [] if python else [(k, a, b) for k, (a, b, _) in enumerate(scopes) if "return" not in code[a:min(b, a + 4000)]]
-    for _ in range(4):      # a function that calls a function that decodes, a few times over
-        before = len(decoded) + len(decoding)
-        for name, a, b in gives:
-            where = scope(a)
-            if (where, name) not in decoded:
-                at, _name = source(a, b, where)
-                if at >= 0:
-                    if re.match(r"\s*lambda\b", code[a:b]):
-                        decoding.setdefault(name, at)
-                    else:
-                        decoded[(where, name)] = at
-        for a, b in returns:
-            where = scope(a)
-            if where >= 0 and scopes[where][2] not in decoding:
-                at, _name = source(a, b, where)
-                if at >= 0:
-                    decoding[scopes[where][2]] = at
-        for k, a, b in arrows:
-            if scopes[k][2] not in decoding:
-                at, _name = source(a, b, k)
-                if at >= 0:
-                    decoding[scopes[k][2]] = at
-        if len(decoded) + len(decoding) == before:
-            break
-    out = []
-    for m in (_RUNS_TEXT if python else _RUNS_TEXT_JS).finditer(code):
-        end = _closing(code, m.end(), len(code), budget)[1 if "Function" in m.group(0) else 0]      # new Function("a", body)
-        if "subprocess" in m.group(0) and code[m.end():end].lstrip()[:1] in ("[", "("):
-            continue        # a list: the decoded text is an argument or the input, not the command
-        at, name = source(m.end(), end, scope(m.start()))
-        if at >= 0:
-            out.append((m.start(), at, name))
-    return out
+def _bare(text: str, python: bool) -> str:
+    """The text with its comments and the insides of its strings blanked, every character still in its place."""
+    out, at = [], 0
+    for t in tokens(text, python) + [Token("line", "", len(text))]:
+        gap = text[at:t.at]
+        out.append(re.sub(r"[^\n]", " ", gap) if ("#" if python else "/") in gap else gap)
+        if t.kind == "string" and t.text.strip("\"'`") not in ("base64", "hex", "child_process", "node:child_process"):
+            out.append("\"" + re.sub(r"[^\n]", " ", t.text[1:-1]) + "\"" if len(t.text) > 1 else t.text)
+        else:
+            out.append(t.text)
+        at = t.at + len(t.text)
+    return "".join(out)
 
 
-def _end_of_statement(code: str, at: int) -> int:
-    """The end of the line or of the statement; brackets hold it together."""
-    depth = 0
-    for i in range(at, min(len(code), at + 4000)):
+def _end(code: str, at: int, stops: str, budget: Budget) -> int:
+    """The first of `stops` from `at` on that no bracket holds, or the bracket that closes around it."""
+    depth, last = 0, min(len(code), at + 4000)
+    for i in range(at, last):
         c = code[i]
         if c in "([{":
             depth += 1
         elif c in ")]}":
             depth -= 1
             if depth < 0:
-                return i
-        elif c in "\n;" and depth == 0:
-            return i
-    return min(len(code), at + 4000)
+                break
+        elif depth == 0 and c in stops:
+            break
+    else:
+        i = last
+    budget.spend(i - at + 1)
+    return i
+
+
+def _python_scopes(code: str, budget: Budget) -> List[Scope]:
+    out = []
+    for m in _PY_DEF.finditer(code):
+        close = _end(code, m.end(), "", budget)
+        line = code.find("\n", close)
+        end = line = len(code) if line < 0 else line
+        while line < len(code):
+            after = code.find("\n", line + 1)
+            after = len(code) if after < 0 else after
+            body = code[line + 1:after]
+            budget.spend(len(body) + 1)
+            if body.strip() and len(body) - len(body.lstrip()) <= len(m.group(1)):
+                break
+            end = line = after
+        params = re.findall(r"(?:^|,)\s*\*{0,2}(\w+)", code[m.end():close])
+        out.append(Scope(m.start(), end, m.group(2), frozenset(params) - {"self"}, True))
+    return out
+
+
+def _js_scopes(code: str, budget: Budget) -> List[Scope]:
+    closing: Dict[int, int] = {}
+    opened: List[int] = []
+    for m in re.finditer(r"[{}]", code):
+        if m.group(0) == "{":
+            opened.append(m.start())
+        elif opened:
+            closing[opened.pop()] = m.end()
+    out = []
+    for m in _JS_DEF.finditer(code):
+        body = m.end() - 1
+        if code[body] != "{":
+            while body + 1 < len(code) and code[body + 1].isspace():
+                body += 1
+            body += 1
+        block = code[body:body + 1] == "{"
+        params = re.findall(r"[\w$]+", m.group("a") or m.group("b") or m.group("c") or m.group("d") or "")
+        out.append(Scope(m.start(), closing.get(body, len(code)) if block else _end(code, body, ",;\n", budget),
+                         m.group("name") or m.group("method") or m.group("to") or "", frozenset(params), block))
+    return out
+
+
+class _Decoded:
+    """Which names of a file hold decoded text, and which functions hand it back. Only what is asked for is worked out:
+    a call that runs something names a variable, its value names a function, that function returns ..."""
+
+    def __init__(self, code: str, python: bool, budget: Budget):
+        self.code, self.python, self.budget = code, python, budget
+        self.scopes = _python_scopes(code, budget) if python else _js_scopes(code, budget)
+        self.classes = set(re.findall(r"\bclass\s{1,9}([\w$]{1,80})", code))
+        self.named: Dict[str, List[int]] = {}
+        for k, s in enumerate(self.scopes):
+            self.named.setdefault(s.name, []).append(k)
+        self._nest()
+        self.given: Dict[Tuple[int, str], List[int]] = {}         # (scope, variable) -> places where its values start
+        for m in _GIVES.finditer(code):
+            self.given.setdefault((self.scope(m.start()), m.group(1)), []).append(m.end())
+        self.returns: Dict[int, List[int]] = {k: [s.start] for k, s in enumerate(self.scopes) if not s.block}
+        for m in re.finditer(r"(?<![\w.$])(?:return|yield)\b", code):
+            self.returns.setdefault(self.scope(m.start()), []).append(m.end())
+        self.known: Dict[int, int] = {}       # start of a value or of what a function returns -> place of the decoding, or -1
+        self.depth = 0
+
+    def _nest(self) -> None:
+        """Which function is a place in? The innermost one: functions come in the order in which they start."""
+        self.parent: List[int] = []
+        inside: List[int] = []
+        edges: List[Tuple[int, int]] = [(0, -1)]
+        for k, s in enumerate(self.scopes):
+            while inside and self.scopes[inside[-1]].end <= s.start:
+                end = self.scopes[inside.pop()].end
+                edges.append((end, inside[-1] if inside else -1))
+            self.parent.append(inside[-1] if inside else -1)
+            inside.append(k)
+            edges.append((s.start, k))
+        while inside:
+            end = self.scopes[inside.pop()].end
+            edges.append((end, inside[-1] if inside else -1))
+        self.starts, self.owners = [a for a, _ in edges], [k for _, k in edges]
+
+    def scope(self, at: int) -> int:
+        return self.owners[bisect.bisect_right(self.starts, at) - 1]
+
+    def block(self, at: int) -> int:
+        k = self.scope(at)
+        while k >= 0 and not self.scopes[k].block:
+            k = self.parent[k]
+        return k
+
+    def _from(self, a: int, end: int = 0) -> int:
+        """Where the text that starts here, a value or what a function returns, was decoded; -1 when it was not."""
+        if a not in self.known:
+            self.known[a] = -1          # so that a name that depends on itself ends here
+            if self.depth < 40:
+                self.depth += 1
+                b = end or _end(self.code, a, "\n;", self.budget)
+                self.known[a] = self.source(a, b, bool(_CALLED_AT_ONCE.match(self.code, a, b)))[0]
+                self.depth -= 1
+        return self.known[a]
+
+    def _call(self, name: str) -> int:
+        """Where a function of this name decodes what it returns. Functions that share a name must all do it."""
+        found = [max([self._from(a, 0 if self.scopes[k].block else self.scopes[k].end) for a in self.returns.get(k, ())], default=-1)
+                 for k in self.named.get(name, ())[:8]]
+        if self.python:
+            found += [self._from(a) for a in self.given.get((-1, name), ()) if _LAMBDA.match(self.code, a)]
+        return min(found, default=-1)
+
+    def _variable(self, name: str, at: int) -> int:
+        """Where the text in this variable was decoded. An argument or a variable of the function hides one further out."""
+        here = k = self.scope(at)
+        while True:
+            values = self.given.get((k, name), [])
+            before = bisect.bisect_left(values, at) if k == here else len(values)
+            values = [v for v in values[max(0, before - 8):before] if k != here or not self._holds(v, at)]
+            if before > 5:                  # a name for everything, as in minified code: only its last value counts
+                values = values[-1:]
+            for v in reversed(values):
+                if not (self.python and _LAMBDA.match(self.code, v)) and self._from(v) >= 0:
+                    return self._from(v)
+            if k < 0 or values or name in self.scopes[k].params:
+                return -1
+            k = self.parent[k]
+
+    def _holds(self, value: int, at: int) -> bool:
+        """Is this place inside the value itself, as in x = x[1:]?"""
+        return at - value < 4000 and _end(self.code, value, "\n;", self.budget) > at
+
+    def source(self, a: int, b: int, inner: bool) -> Tuple[int, str]:
+        """Where the decoded text in code[a:b] comes from, and under which name; (-1, "") when there is none.
+        What stands in the body of another function belongs to that one, unless `inner`."""
+        self.budget.spend(b - a + 1)
+        home = self.block(a)
+        for m in _DECODES.finditer(self.code, a, b):
+            if inner or self.block(m.start()) == home:
+                return m.start(), ""
+        for m in _USED.finditer(self.code, a, b):
+            if not inner and self.block(m.start()) != home:
+                continue
+            word = m.group(0)
+            if word.endswith("("):
+                plain = word[:-1].rstrip().split(".")[-1]
+                if self.code[m.start() - 1:m.start()] == "." and self._maker(m.start() - 2) not in self.classes:
+                    continue
+                at = self._call(plain)
+                if at >= 0:
+                    return at, plain
+            else:
+                at = self._variable(word, m.start())
+                if at >= 0:
+                    return at, word
+        return -1, ""
+
+    def _maker(self, at: int) -> str:
+        """The A in A(...).name, given the place of the closing bracket."""
+        depth, first = 0, max(0, at - 2000)
+        for i in range(at, first, -1):
+            depth += (self.code[i] == ")") - (self.code[i] == "(")
+            if depth == 0:
+                self.budget.spend(at - i + 1)
+                return re.search(r"[\w$]{0,80}$", self.code[max(0, i - 81):i]).group(0)
+        self.budget.spend(at - first + 1)
+        return ""
+
+
+def decoded_programs(text: str, python: bool) -> Optional[List[Tuple[int, int, str]]]:
+    """[(place of the call that runs it, place of the decoding, name of the function or variable)], or None when the file
+    is built so that following its names would take too long.
+
+    Names are followed inside their own function and further out; a function counts as decoding when what it returns
+    comes from a decoder, or from another function that does."""
+    runs = _RUNS_TEXT if python else _RUNS_TEXT_JS
+    if not _DECODES.search(text) or not runs.search(text):
+        return []
+    code, budget, out = _bare(text, python), Budget(text), []
+    try:
+        names = _Decoded(code, python, budget)
+        for m in runs.finditer(code):
+            close = _end(code, m.end(), "", budget)
+            if not python and re.match(r"\)\s*\{", code[close:close + 20]):
+                continue        # eval(x) { ... } in a class or an object is a method of that name
+            end = close if "Function" in m.group(0) else _end(code, m.end(), ",", budget)       # new Function("a", body)
+            if "subprocess" in m.group(0) and code[m.end():end].lstrip()[:1] in ("[", "("):
+                continue        # a list: the decoded text is an argument or the input, not the command
+            at, name = names.source(m.end(), end, True)
+            if at >= 0:
+                out.append((m.start(), at, name))
+    except TooDeep:
+        return None
+    return out

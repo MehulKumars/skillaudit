@@ -729,6 +729,8 @@ class ContentEngine:
             rule = self.by_id.get(_FLOW_RULE[src.lastgroup])
             if n >= 400 or rule is None:
                 break
+            if src.lastgroup == "dec" and unit.kind == "javascript":
+                continue        # _decoded_programs reads these with the scope of each name
             before = text[max(text.rfind("\n", 0, src.start()) + 1, src.start() - 300):src.start()].rsplit(";", 1)[-1]
             names = [m.group(1) for m in _ASSIGN.finditer(before)][-1:]
             window = text[src.end():src.end() + FLOW_REACH]
