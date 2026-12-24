@@ -74,6 +74,25 @@ def _is_quoted(line: str, start: int, end: int) -> bool:
     return QUOTES[mark] != mark or line[:start].count(mark) % 2 == 1  # an even count: the mark closes something before it
 
 
+_CONTINUED = {"powershell": re.compile(r"(?<=[ \t])`\r?\n"), "batch": re.compile(r"\^\r?\n")}
+_BACKSLASH_NL = re.compile(r"(?<!:)\\\r?\n")   # not "del C:\\"
+
+
+def _join_continued(text: str, kind: str) -> str:
+    """The text with continued lines joined, as the shell sees them: `curl x \\` + newline + `| bash` is one command.
+
+    The marks are replaced by spaces, one for one, so every offset (and with it every line number) stays the same.
+    """
+    def blank(m):
+        return " " * len(m.group(0))
+    if kind not in _CONTINUED and ("\\\n" in text or "\\\r\n" in text):
+        text = _BACKSLASH_NL.sub(blank, text)
+    for k in ("powershell", "batch"):
+        if (kind == k or kind == "decoded" or k == "powershell" and kind in ("markdown", "text")) and _CONTINUED[k].search(text):
+            text = _CONTINUED[k].sub(blank, text)
+    return text
+
+
 def _command_around(text: str, m) -> str:
     """The command a match belongs to: some rules match only its first word ("bash <(curl") or its end ("| iex")."""
     start = max(0, m.start() - 300)
@@ -148,7 +167,7 @@ class ContentEngine:
                                 unit.is_skill_md)
                 spans = []
 
-        code = work.text
+        code = _join_continued(work.text, unit.kind)
         rf = self._apply_rules(work, code, spans)
         out.extend(rf)
 
