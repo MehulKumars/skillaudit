@@ -1,6 +1,7 @@
 name: release
 
-# Pushing a version tag is the only trigger. The pattern leaves out v1, the moving tag that users of the action pin.
+# A new version tag is the only trigger, pushed or made on the page "New release". The pattern leaves out v1, the moving
+# tag that users of the action point to: the last step moves it.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
@@ -50,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write       # create the release
+      contents: write       # create the release, move the tag v1
       id-token: write       # sign the attestation
       attestations: write   # store the attestation
     steps:
@@ -63,10 +64,24 @@ jobs:
       - uses: actions/attest@v4
         with:
           subject-path: dist/skillaudit.pyz
-      - name: Create the release
+      # A tag can come from "git push" or from the page "New release", which makes the release at the same moment.
+      - name: Create the release, or fill in the one that was made by hand
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" dist/skillaudit.pyz dist/SHA256SUMS
-          --repo "$GITHUB_REPOSITORY" --verify-tag
-          --title "skillaudit ${GITHUB_REF_NAME#v}" --notes-file dist/notes.md
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --draft
+          gh release upload "$GITHUB_REF_NAME" dist/skillaudit.pyz dist/SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest --verify-tag \
+            --title "skillaudit ${GITHUB_REF_NAME#v}" --notes-file dist/notes.md
+      - name: Move the major version tag, which "uses:" lines point to
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          major="${GITHUB_REF_NAME%%.*}"
+          if gh api "repos/$GH_REPO/git/ref/tags/$major" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$major" -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$major" -f sha="$GITHUB_SHA"
+          fi
