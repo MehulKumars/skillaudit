@@ -8,6 +8,7 @@
 Offline. No LLM. No dependencies. Never runs the code it inspects.
 
 [![tests](https://github.com/MehulKumars/skillaudit/actions/workflows/tests.yml/badge.svg)](https://github.com/MehulKumars/skillaudit/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/MehulKumars/skillaudit?color=2ea44f)](https://github.com/MehulKumars/skillaudit/releases/latest)
 ![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)
 ![Offline](https://img.shields.io/badge/network-never%20used-7b5cff)
@@ -23,10 +24,14 @@ Offline. No LLM. No dependencies. Never runs the code it inspects.
 
 </div>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
-  <img alt="skillaudit HTML report for a ClawHavoc-style malicious skill: CRITICAL verdict, risk 100/100, correlated install-lure attack chain" src="docs/images/report-light.png">
-</picture>
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="900" alt="Three moments of the film: a harmless-looking skill and, next to it, the hidden instruction an agent reads in the same file; the verdict Do not install; and the attack followed step by step, from luring the agent to sending the keys away.">
+
+[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (32 seconds, with sound)<br>
+It shows a browser version with the same scanner, which is not online yet.
+
+</div>
 
 ---
 
@@ -67,9 +72,6 @@ report a human **or** an LLM can review safely.
 
 ## Quick start
 
-> This page describes version 1.1.0, which is **not released yet**: the download below is still 1.0.0. To use 1.1.0 now,
-> run it from a clone. What changed, including serious bugs in 1.0.0: [CHANGELOG.md](CHANGELOG.md).
-
 Download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest)
 and point it at a skill folder, a `SKILL.md`, or a `.zip`/`.skill` package:
 
@@ -84,6 +86,10 @@ locations):
 python skillaudit.pyz --discover
 ```
 
+> [!IMPORTANT]
+> **Still on 1.0.0? Please update.** It can rate a dangerous skill CLEAN and copies secrets into its reports. Scan again
+> what you accepted with it. [What changed](CHANGELOG.md)
+
 Or run from a clone with `python -m skillaudit <path>`. Each scan writes `report.md`, `report.html`, `report.json`
 and `report.sarif` to `./skillaudit-reports/`.
 
@@ -97,6 +103,11 @@ and `report.sarif` to `./skillaudit-reports/`.
 | **`report.html`** | Humans | The same content as a self-contained page with severity filters and search. Strict Content-Security-Policy, no external requests, everything escaped. |
 | **`report.json`** | Scripts and dashboards | Full structured result (schema `skillaudit-report/1`). |
 | **`report.sarif`** | CI | SARIF 2.1.0 for GitHub code scanning, VS Code and DefectDojo. |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
+  <img alt="skillaudit HTML report for a ClawHavoc-style malicious skill: CRITICAL verdict, risk 100/100, correlated install-lure attack chain" src="docs/images/report-light.png">
+</picture>
 
 Scanning a folder of many skills produces one report per skill plus a summary page:
 
@@ -422,8 +433,7 @@ steps:
 ```
 
 This scans `.claude/skills`, fails the job on HIGH or CRITICAL findings and writes a job summary. The scanner comes with
-the action, so nothing else is downloaded, and code in the scanned repository is never run. The action is available from
-release 1.1.0 on. Inputs, outputs and security notes: [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md).
+the action, so nothing else is downloaded, and code in the scanned repository is never run. Inputs, outputs and security notes: [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md).
 
 ## Development
 
