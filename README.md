@@ -1,8 +1,9 @@
 # The film about skillaudit
 
-<video src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/skillaudit-demo.mp4" controls width="100%"></video>
+![Three moments of the film](preview.gif)
 
-[skillaudit-demo.mp4](skillaudit-demo.mp4): 32 seconds, with sound. `preview.gif` shows three moments of it.
+[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (32 seconds, with sound, 6 MB). GitHub does not play a
+video that is stored in a repository. The preview shows three moments of it.
 
 This branch holds only the film, so that a download of [skillaudit](https://github.com/MehulKumars/skillaudit) stays
 small. The malicious lines in the film are from skillaudit's demo skills (a few are cut short to fit), and the numbers are
