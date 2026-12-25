@@ -13,6 +13,7 @@ jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -24,8 +25,6 @@ jobs:
         include:
           - os: ubuntu-24.04
             python: "3.9"
-          - os: macos-26-intel   # once: what differs on a Mac is the file system. GitHub is often short of its newer Macs
-            python: "3.13"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -39,9 +38,24 @@ jobs:
           python dist/skillaudit.pyz --version
           python dist/skillaudit.pyz --list-rules
 
+  # Once, because what differs on a Mac is the file system. GitHub is often short of its newer Macs, and these are slow.
+  # Not for a tag: its commit has been tested on main, and one frozen Mac must not hold up a release.
+  mac:
+    name: macOS / Python 3.13
+    if: github.ref_type != 'tag'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tests -v
+
   package:
     name: Install with pip
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -58,6 +72,7 @@ jobs:
   redos:
     name: ReDoS / performance probe
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
