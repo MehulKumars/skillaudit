@@ -1,6 +1,6 @@
 # The film about skillaudit
 
-[![Preview of the film](preview.gif)](skillaudit-demo.mp4)
+<video src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/skillaudit-demo.mp4" controls width="100%"></video>
 
 [skillaudit-demo.mp4](skillaudit-demo.mp4): 32 seconds, with sound. `preview.gif` shows three moments of it.
 
