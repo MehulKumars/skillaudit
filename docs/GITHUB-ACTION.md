@@ -2,9 +2,6 @@
 
 Scans the agent skills in a repository and fails the job when it finds something at or above a severity you choose.
 
-> **Not available yet.** The action is part of version 1.1.0. Until `v1.1.0` is tagged, `@v1` does not exist and these
-> examples fail.
-
 ```yaml
 name: skills
 on: [push, pull_request]

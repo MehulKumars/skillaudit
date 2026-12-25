@@ -3,7 +3,7 @@
 All notable changes to skillaudit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [Semantic Versioning](https://semver.org).
 
-## [1.1.0] - unreleased
+## [1.1.0] - 2026-12-25
 
 **Update from 1.0.0.** Version 1.0.0 can rate a dangerous skill CLEAN and copies secrets into its reports. Scan again
 with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that contained keys or passwords, replace them.
@@ -34,7 +34,7 @@ with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that 
 - **Lockfile.** `--write-lock` records the hash of every reviewed file, `--check-lock` fails when a skill has changed.
 - **GitHub Action.** `uses: MehulKumars/skillaudit@v1` scans the skills in a repository, writes a job summary and fails
   the job on findings. It runs from its own checkout and downloads nothing. SARIF comes as one file with repository
-  paths, ready for code scanning. See [docs/GITHUB-ACTION.md](docs/GITHUB-ACTION.md).
+  paths, ready for code scanning. See [how to use it](docs/GITHUB-ACTION.md).
 - `--sarif FILE` (one file for all skills), `--stdout FORMAT` and `--max-text-size MB`.
 - New checks for archives behind other data, damaged archives and images, disguised text files, look-alike file names,
   unreadable pickles and incomplete scans. `docs/RULES.md` now lists the built-in checks as well.
@@ -44,8 +44,10 @@ with 1.1.0 what you accepted with 1.0.0. If you shared a report on a skill that 
 
 ### Changed
 
-- **Fewer false alarms.** Rules match what their titles say: a browser's name is no longer "browser credential theft",
-  and JavaScript's `function` is no longer its `Function` constructor. An attack chain joins separate findings that belong
+- **Fewer false alarms, a little more caught.** Of 647 ordinary public skills, 6.5% are rated HIGH or CRITICAL (13.0% with
+  1.0.0). Of 1,000 malicious samples it is 60.2% (57.5%). See [the full record](benchmark/results/public-1.1.0.md).
+- **Rules match what their titles say.** A browser's name is no longer "browser credential theft", and JavaScript's
+  `function` is no longer its `Function` constructor. An attack chain joins separate findings that belong
   together; one sentence such as "store it in memory" made a harmless skill CRITICAL. Two chains can start from a single
   finding, because it is the attack by itself: a dangerous instruction that is hidden, and a risky script that `SKILL.md`
   tells the agent to run.
