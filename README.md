@@ -20,7 +20,8 @@ Offline. No LLM. No dependencies. Never runs the code it inspects.
 [How it works](#how-it-works) ·
 [How safe is a pass?](#how-safe-is-a-skill-that-passes) ·
 [Limitations](#limitations) ·
-[Threat research](docs/THREAT-CATALOG.md)
+[Threat research](docs/THREAT-CATALOG.md) ·
+[Course](docs/COURSE.md)
 
 </div>
 
@@ -452,7 +453,7 @@ skillaudit/        the scanner (pure standard library)
 action.yml, action/   the GitHub Action
 tests/             fixtures, a test for every rule and check, hostile input, ReDoS probe
 tools/             screenshot generator for this README
-docs/              threat catalog, rule catalog, design plan
+docs/              threat catalog, rule catalog, design plan, a course on how it all works
 ```
 
 ```bash
@@ -472,7 +473,8 @@ The detection logic is grounded in public research from Snyk, Koi Security, Palo
 VirusTotal, 1Password, Trail of Bits, Invariant Labs, HiddenLayer, Embrace The Red, Pillar Security, Check Point,
 CrowdStrike, Cisco, NVIDIA, academic papers (SkillJect, PyCache Trap, SkillCamo, "Do Not Mention This to the User"),
 OWASP and MITRE ATLAS. Techniques, IOCs, sources and the rule mapping are in
-[docs/THREAT-CATALOG.md](docs/THREAT-CATALOG.md); the design and roadmap are in [docs/PLAN.md](docs/PLAN.md).
+[docs/THREAT-CATALOG.md](docs/THREAT-CATALOG.md); the design and roadmap are in [docs/PLAN.md](docs/PLAN.md). New to all of
+this? [The course](docs/COURSE.md) explains it from the start in 24 short chapters.
 
 ## License
 
