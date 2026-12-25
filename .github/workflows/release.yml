@@ -30,12 +30,7 @@ jobs:
             exit 1
           fi
           mkdir dist
-          awk -v head="## [$version] - 20" 'index($0, head) == 1 {on = 1; next} /^## |^\[/ {on = 0} on' \
-            CHANGELOG.md > dist/notes.md
-          if ! grep -q '[^[:space:]]' dist/notes.md; then
-            echo "::error::CHANGELOG.md has no text under a dated heading for $version, like '## [$version] - 2026-12-31'."
-            exit 1
-          fi
+          python tools/release_notes.py "$version" > dist/notes.md   # fails without a dated entry in CHANGELOG.md
       - name: Build skillaudit.pyz and its checksum
         run: |
           python build_pyz.py
