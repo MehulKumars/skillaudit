@@ -128,7 +128,7 @@ small one with the same contents.
 | Manifest | [`skillmd.py`](../skillaudit/skillmd.py) | The head and the body of `SKILL.md` |
 | Judge | [`correlate.py`](../skillaudit/correlate.py) | Attack chains, score, verdict |
 | Clean | [`redaction.py`](../skillaudit/redaction.py), [`sanitize.py`](../skillaudit/sanitize.py) | Mask secrets, make quoted text harmless |
-| Report | [`report_md.py`](../skillaudit/report_md.py), [`report_html.py`](../skillaudit/report_html.py), [`report_data.py`](../skillaudit/report_data.py) | Markdown, HTML, JSON and SARIF |
+| Report | [`report_md.py`](../skillaudit/report_md.py), [`report_html.py`](../skillaudit/report_html.py), [`attack_path.py`](../skillaudit/attack_path.py), [`report_data.py`](../skillaudit/report_data.py) | Markdown, HTML, JSON and SARIF |
 | | [`lock.py`](../skillaudit/lock.py) | The lockfile |
 
 Outside the package: [`action.yml`](../action.yml) and [`action/`](../action) are the GitHub Action,

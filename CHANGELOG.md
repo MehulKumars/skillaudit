@@ -3,6 +3,16 @@
 All notable changes to skillaudit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+
+- **A new HTML report.** It opens with what to do ("Do not install."), then draws the attack across the files and quotes the
+  lines that make it, in the order in which they work: lure, hide, run, reach, send, stay. Several findings on one line are one
+  step. Findings are grouped by severity, with the low ones folded away, and what a skill says about itself stands next to what
+  it can do. It still loads nothing. Anchors such as `#findings` and `#EXEC-PIPE-TO-SHELL` still work.
+- The summary of a scan with many skills has the same look, and says first how many need a look.
+
 ## [1.1.0] - 2026-12-25
 
 **Update from 1.0.0.** Version 1.0.0 can rate a dangerous skill CLEAN and copies secrets into its reports. Scan again

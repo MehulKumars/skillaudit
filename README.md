@@ -16,10 +16,9 @@
 
 [Quick start](#quick-start) · [Architecture](#architecture) · [Security](#security) · [How good is it?](#how-good-is-it) · [Documentation](docs/README.md)
 
-<img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="880" alt="Three moments of the film: a harmless-looking skill and, next to it, the hidden instruction an agent reads in the same file; the verdict Do not install; and the attack followed step by step, from luring the agent to sending the keys away.">
+<img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="880" alt="The film: a skill that says it reviews code; one command; the report's verdict, Do not install; the four lines that make the attack; the report's drawing of it; and how often the scanner is right.">
 
-[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (32 seconds, with sound).<br>
-It shows a browser version with the same scanner, which is not online yet.
+[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 32 seconds)
 
 </div>
 
@@ -58,12 +57,15 @@ A verdict, the attack in plain words, and every finding with its file, line and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
-  <img alt="The HTML report on a malicious demo skill: verdict CRITICAL, risk 100 of 100, and the attack chain that led to it" src="docs/images/report-light.png">
+  <img alt="The HTML report on a malicious demo skill: the verdict Do not install, risk 97 of 100, and the attack drawn as a line from the SKILL.md to the script that sends the keys away" src="docs/images/report-light.png">
 </picture>
+
+The design of `report.html` shown here is new and comes with the next release. Version 1.1.0 has the same content in an older
+layout.
 
 | Report | For | What is special about it |
 |---|---|---|
-| `report.html` | People | One page with filters and search. It loads nothing from the internet |
+| `report.html` | People | The verdict first, then the attack step by step. One page that loads nothing from the internet |
 | `report.md` | People and LLMs | Quotes the skill so that its text cannot give orders to the model that reads it |
 | `report.json` | Scripts | Everything, as structured data |
 | `report.sarif` | Code scanning | Findings appear on the lines they are about, on GitHub or in an editor |
