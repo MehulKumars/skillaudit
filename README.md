@@ -2,11 +2,11 @@
 
 ![The film without sound](preview.gif)
 
-[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (32 seconds, with sound, 3 MB). GitHub does not play a
+[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (34 seconds, with sound, 3 MB). GitHub does not play a
 video that is stored in a repository. The preview is the whole film without sound.
 
 This branch holds only the film, so that a download of [skillaudit](https://github.com/MehulKumars/skillaudit) stays
-small. The two files in it are one of skillaudit's demo skills, the terminal shows lines that the command printed, and the
+small. It opens on the browser version of skillaudit, which is not online yet. The two files in it are one of skillaudit's demo skills, the terminal shows lines that the command printed, and the
 report is the one that this scan wrote. The numbers are the
 [measured ones](https://github.com/MehulKumars/skillaudit/blob/main/benchmark/results/public-1.1.0.md).
 
