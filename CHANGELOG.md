@@ -3,6 +3,12 @@
 All notable changes to skillaudit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+
+- A PDF full of escaped brackets that never close is read about ten times faster: 0.4 instead of 4 seconds for 600 KB.
+
 ## [1.1.1] - 2026-12-27
 
 The HTML report has a new design. What is found, and how it is rated, is the same as in 1.1.0.

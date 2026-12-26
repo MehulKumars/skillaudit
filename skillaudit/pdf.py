@@ -27,7 +27,8 @@ _FLAT = rb"[^\\()]*(?:\\.[^\\()]*)*"
 _DEEP = rb"\(" + _FLAT + rb"\)"
 for _ in range(2):  # brackets may be nested without a backslash
     _DEEP = rb"\(" + _FLAT + rb"(?:" + _DEEP + _FLAT + rb")*\)"
-_DEEP = rb"(?<!\\)" + _DEEP + rb"|(?<=\\)\((?:[^\\()]|\\.){0,300}\)"  # a stray \( must not cost a search to the end of the file
+_DEEP = rb"(?<!\\)" + _DEEP + rb"|(?<=\\)\((?=[^)]{0,600}\))(?:[^\\()]|\\.){0,300}\)"  # a stray \( must not cost a search to the
+# end of the file, and the first look, for any bracket that closes, is the cheap one
 STRING = re.compile(rb"(" + _DEEP + rb")|<([0-9A-Fa-f\s]{2,8000})>", re.S)
 NUMBER = rb"[-+]?(?:\d{1,10}(?:\.\d{0,10})?|\.\d{1,10})"
 SHOWN = re.compile(STRING.pattern + rb"|(?<=[\s)>])(-\d{3,5})(?:\.\d+)?(?=\s*[(<])|(T[Jj]|['\"](?=\s|$))|"
