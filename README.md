@@ -16,9 +16,9 @@
 
 [Quick start](#quick-start) · [Architecture](#architecture) · [Security](#security) · [How good is it?](#how-good-is-it) · [Documentation](docs/README.md)
 
-<img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="880" alt="The film: a skill that says it reviews code; one command; the report's verdict, Do not install; the four lines that make the attack; the report's drawing of it; and how often the scanner is right.">
+<img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="880" alt="The film: the browser version's front page; a skill that says it reviews code; one command; the report's verdict, Do not install; the four lines that make the attack; the report's drawing of it; and how often the scanner is right.">
 
-[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 32 seconds)
+[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 34 seconds). The page at its start is the browser version, which is not online yet.
 
 </div>
 
