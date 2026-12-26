@@ -16,7 +16,7 @@ python skillaudit.pyz path/to/skill    # one skill: a folder, a SKILL.md, a .zip
 python skillaudit.pyz --discover       # every skill installed on this machine
 ```
 
-[How to use it]({repo}/blob/v{version}/README.md) · \
+[How to use it]({repo}/blob/v{version}/docs/USAGE.md) · \
 [GitHub Action]({repo}/blob/v{version}/docs/GITHUB-ACTION.md)
 
 To check the download, compare it with `SHA256SUMS`, or run `gh attestation verify skillaudit.pyz -R MehulKumars/skillaudit`.

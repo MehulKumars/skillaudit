@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520" role="img" aria-label="Trust boundaries: the skill is not trusted, the scanner reads it without running it, and only cleaned text reaches the reader"><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}</style>
+<rect x="4" y="4" width="250" height="330" rx="6" fill="#fdf0ee" stroke="#c42b1c" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="20" y="31" font-size="16" fill="#c42b1c" text-anchor="start" font-weight="600">The skill</text>
+<text x="20" y="52" font-size="14" fill="#59636e" text-anchor="start">Written by a stranger</text>
+<rect x="20" y="74" width="218" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="102" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Files and names</text>
+<text x="36" y="124" font-size="14" fill="#59636e" text-anchor="start">Any bytes, any name</text>
+<rect x="20" y="164" width="218" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="192" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Words and code</text>
+<text x="36" y="214" font-size="14" fill="#59636e" text-anchor="start">For people and models</text>
+<rect x="20" y="254" width="218" height="64" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="282" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Archives, links</text>
+<text x="36" y="304" font-size="14" fill="#59636e" text-anchor="start">Bombs, paths, traps</text>
+<rect x="376" y="4" width="250" height="330" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="392" y="31" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">skillaudit</text>
+<text x="392" y="52" font-size="14" fill="#59636e" text-anchor="start">Python, standard library</text>
+<rect x="392" y="74" width="218" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="408" y="102" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Read</text>
+<text x="408" y="124" font-size="14" fill="#59636e" text-anchor="start">In memory, within limits</text>
+<rect x="392" y="164" width="218" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="408" y="192" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Analyse</text>
+<text x="408" y="214" font-size="14" fill="#59636e" text-anchor="start">As text. Never executed</text>
+<rect x="392" y="254" width="218" height="64" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="408" y="282" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Clean</text>
+<text x="408" y="304" font-size="14" fill="#59636e" text-anchor="start">One step for all output</text>
+<rect x="746" y="4" width="250" height="330" rx="6" fill="#edf8f0" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="762" y="31" font-size="16" fill="#1a7f37" text-anchor="start" font-weight="600">The reader</text>
+<text x="762" y="52" font-size="14" fill="#59636e" text-anchor="start">Has something to lose</text>
+<rect x="762" y="74" width="218" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="778" y="102" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">You</text>
+<text x="778" y="124" font-size="14" fill="#59636e" text-anchor="start">Terminal, HTML report</text>
+<rect x="762" y="164" width="218" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="778" y="192" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Your LLM</text>
+<text x="778" y="214" font-size="14" fill="#59636e" text-anchor="start">Markdown report</text>
+<rect x="762" y="254" width="218" height="64" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="778" y="282" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Your pipeline</text>
+<text x="778" y="304" font-size="14" fill="#59636e" text-anchor="start">SARIF, JSON, exit code</text>
+<path d="M254 111 L391 111" fill="none" stroke="#c42b1c" stroke-width="1.75"/>
+<path d="M391 111 L382 116 L382 106Z" fill="#c42b1c"/>
+<circle cx="322" cy="111" r="12" fill="#1f2328"/>
+<text x="322" y="116" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">1</text>
+<path d="M501 148 L501 163" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M501 163 L506 154 L496 154Z" fill="#9aa4ae"/>
+<path d="M501 238 L501 253" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M501 253 L506 244 L496 244Z" fill="#9aa4ae"/>
+<path d="M626 286 L745 286" fill="none" stroke="#1a7f37" stroke-width="1.75"/>
+<path d="M745 286 L736 291 L736 281Z" fill="#1a7f37"/>
+<circle cx="686" cy="286" r="12" fill="#1f2328"/>
+<text x="686" y="291" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">2</text>
+<rect x="4" y="392" width="250" height="124" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="20" y="419" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Your settings</text>
+<text x="20" y="440" font-size="14" fill="#59636e" text-anchor="start">Allowlist, rules, lockfile</text>
+<text x="20" y="474" font-size="14" fill="#59636e" text-anchor="start">Come from you only,</text>
+<text x="20" y="494" font-size="14" fill="#59636e" text-anchor="start">never from the skill</text>
+<path d="M254 454 L440 454 L440 335" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M440 335 L435 344 L445 344Z" fill="#9aa4ae"/>
+<circle cx="347" cy="454" r="12" fill="#1f2328"/>
+<text x="347" y="459" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">3</text>
+<rect x="560" y="392" width="436" height="124" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="576" y="419" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Your computer and the internet</text>
+<text x="576" y="446" font-size="14" fill="#59636e" text-anchor="start">No connection is opened, no program is started,</text>
+<text x="576" y="466" font-size="14" fill="#59636e" text-anchor="start">nothing is unpacked to disk, no file of the skill</text>
+<text x="576" y="486" font-size="14" fill="#59636e" text-anchor="start">is changed. Only your reports are written.</text>
+<path d="M593 335 L593 391" fill="none" stroke="#c42b1c" stroke-width="1.75" stroke-dasharray="6 5"/>
+<circle cx="593" cy="363" r="11" fill="#ffffff" stroke="#c42b1c" stroke-width="2"/><path d="M588.5 358.5 l9 9 m0 -9 l-9 9" stroke="#c42b1c" stroke-width="2"/>
+<circle cx="626" cy="363" r="12" fill="#1f2328"/>
+<text x="626" y="368" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">4</text>
+</svg>

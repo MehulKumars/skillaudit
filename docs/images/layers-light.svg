@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 588" width="1000" height="588" role="img" aria-label="The seven detection layers, each with the question it answers and what it catches"><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}</style>
+<text x="74" y="24" font-size="14" fill="#59636e" text-anchor="start">Layer</text>
+<text x="224" y="24" font-size="14" fill="#59636e" text-anchor="start">The question</text>
+<text x="552" y="24" font-size="14" fill="#59636e" text-anchor="start">What it catches</text>
+<rect x="4" y="40" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="66" r="12" fill="#1f2328"/>
+<text x="36" y="71" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">1</text>
+<text x="74" y="72" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Files</text>
+<text x="224" y="72" font-size="15" fill="#1f2328" text-anchor="start">What is really in the folder?</text>
+<text x="552" y="72" font-size="14" fill="#59636e" text-anchor="start">Programs posing as images, hidden streams, stray links</text>
+<rect x="4" y="102" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="128" r="12" fill="#1f2328"/>
+<text x="36" y="133" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">2</text>
+<text x="74" y="134" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Hidden text</text>
+<text x="224" y="134" font-size="15" fill="#1f2328" text-anchor="start">What does the agent see that you do not?</text>
+<text x="552" y="134" font-size="14" fill="#59636e" text-anchor="start">Invisible Unicode, comments, text behind 100,000 blank lines</text>
+<rect x="4" y="164" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="190" r="12" fill="#1f2328"/>
+<text x="36" y="195" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">3</text>
+<text x="74" y="196" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Decoding</text>
+<text x="224" y="196" font-size="15" fill="#1f2328" text-anchor="start">What is packed inside?</text>
+<text x="552" y="196" font-size="14" fill="#59636e" text-anchor="start">Base64, hex, ROT13 and compressed code, opened up</text>
+<rect x="4" y="226" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="252" r="12" fill="#1f2328"/>
+<text x="36" y="257" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">4</text>
+<text x="74" y="258" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Patterns</text>
+<text x="224" y="258" font-size="15" fill="#1f2328" text-anchor="start">Does it look like a known attack?</text>
+<text x="552" y="258" font-size="14" fill="#59636e" text-anchor="start">225 rules, and published malware addresses and hashes</text>
+<rect x="4" y="288" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="314" r="12" fill="#1f2328"/>
+<text x="36" y="319" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">5</text>
+<text x="74" y="320" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Data flow</text>
+<text x="224" y="320" font-size="15" fill="#1f2328" text-anchor="start">Does anything run what was downloaded?</text>
+<text x="552" y="320" font-size="14" fill="#59636e" text-anchor="start">Shell, PowerShell, Python and JavaScript, read word by word</text>
+<rect x="4" y="350" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="376" r="12" fill="#1f2328"/>
+<text x="36" y="381" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">6</text>
+<text x="74" y="382" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Manifest</text>
+<text x="224" y="382" font-size="15" fill="#1f2328" text-anchor="start">What does it ask for, and does that fit?</text>
+<text x="552" y="382" font-size="14" fill="#59636e" text-anchor="start">Blanket permissions, hooks, fake prerequisites</text>
+<rect x="4" y="412" width="992" height="52" rx="4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.25"/>
+<circle cx="36" cy="438" r="12" fill="#1f2328"/>
+<text x="36" y="443" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">7</text>
+<text x="74" y="444" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Correlation</text>
+<text x="224" y="444" font-size="15" fill="#1f2328" text-anchor="start">Which findings belong together?</text>
+<text x="552" y="444" font-size="14" fill="#59636e" text-anchor="start">Reads a key and sends data: one attack, not two remarks</text>
+<path d="M500 466 L500 488" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M500 488 L505 479 L495 479Z" fill="#9aa4ae"/>
+<rect x="4" y="489" width="992" height="56" rx="4" fill="#fdf0ee" stroke="#c42b1c" stroke-width="1.25"/>
+<text x="500" y="523" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">One verdict: CRITICAL, HIGH, MEDIUM, LOW or CLEAN. Whatever could not be checked is a finding too.</text>
+</svg>

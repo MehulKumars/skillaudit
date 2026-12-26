@@ -436,7 +436,7 @@ class Readable(unittest.TestCase):
         self.assertEqual(redactor.clean(text).replace("[SECRET password ad.. 13 chars]", "administrator"), text)
 
     def test_ordinary_skills_are_not_touched(self):
-        for name in ("README.md", "docs/PLAN.md", "docs/THREAT-CATALOG.md"):
+        for name in ("README.md", "docs/ASSURANCE.md", "docs/THREAT-CATALOG.md"):
             with open(os.path.join(ROOT, *name.split("/")), encoding="utf-8") as fh:
                 text = fh.read()
             changed = [a for a, b in zip(text.split("\n"), clean(text).split("\n")) if a != b]

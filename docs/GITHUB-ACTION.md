@@ -34,7 +34,7 @@ All inputs are optional. Paths are relative to the workspace.
 | `baseline` | | An earlier `report.json` to compare with |
 | `lock` | | Lock file to check the skills against (made with `--write-lock`) |
 | `python-version` | the Python on the runner | Run the scanner with this version. Installed by `actions/setup-python`; the Python of your job does not change. |
-| `args` | | More [options](../README.md#usage-reference), quoted as in a shell: `--embed none --max-file-size 16` |
+| `args` | | More [options](USAGE.md#options), quoted as in a shell: `--embed none --max-file-size 16` |
 
 If there is nothing to scan (no such path, an empty folder, or no skills in the default places), the step fails with
 exit code 2. When only `.claude/skills` was scanned and the repository has skills elsewhere, the summary lists them.
@@ -43,7 +43,7 @@ exit code 2. When only `.claude/skills` was scanned and the repository has skill
 
 | Output | Value |
 |---|---|
-| `exit-code` | `0` scanned completely and nothing at or above `fail-on`, `1` a finding or a verdict at or above it, `2` the scan failed or is [incomplete](../README.md#usage-reference): a limit or a missing permission kept the scanner from some content. When findings reach `fail-on` in an incomplete scan it is `1`. 7z files, encrypted archives and compiled code are findings, not an incomplete scan. |
+| `exit-code` | `0` scanned completely and nothing at or above `fail-on`, `1` a finding or a verdict at or above it, `2` the scan failed or is [incomplete](USAGE.md#exit-codes): a limit or a missing permission kept the scanner from some content. When findings reach `fail-on` in an incomplete scan it is `1`. 7z files, encrypted archives and compiled code are findings, not an incomplete scan. |
 | `verdict` | The worst verdict of all skills: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW` or `CLEAN`. `ERROR` with exit code 2. |
 | `report-dir` | Absolute path of the reports: one folder per skill, or the reports themselves for a single skill |
 | `sarif-file` | Absolute path of one SARIF file for all skills. Empty after an error, or without the `sarif` format. |
@@ -116,7 +116,7 @@ tool in one category. It shows up to 5,000 findings, so `sarif-file` holds the 5
 - `@v1` follows new 1.x releases. Pin a full commit SHA if you want to review every update.
 - Do not write an output directly into a `run:` script. Pass it through `env:`.
 - A pass means that no known malicious pattern was found, not that a skill is safe. See
-  [How safe is a skill that passes?](../README.md#how-safe-is-a-skill-that-passes)
+  [How far to trust a verdict](ASSURANCE.md)
 
 ## Requirements
 

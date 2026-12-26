@@ -142,7 +142,7 @@ So the word for a good result is **CLEAN**, and it means “no known bad pattern
 
 **The price.** It cannot see what is downloaded later, what a date or a counter will trigger, or a polite sentence that is only bad in its meaning. In our test, 10 of 100 malicious skills were CLEAN.
 
-**In the code:** [`README.md`](../README.md) (“How safe is a skill that passes?” and “Limitations”)
+**In the code:** [`docs/ASSURANCE.md`](../docs/ASSURANCE.md) (what a verdict means, and what the scanner cannot see)
 
 ### Check yourself
 

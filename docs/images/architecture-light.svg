@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 690" width="1000" height="690" role="img" aria-label="Architecture: a skill is listed, identified, analysed, correlated, judged and cleaned before a report is written"><style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}</style>
+<rect x="4" y="4" width="196" height="682" rx="6" fill="#fdf0ee" stroke="#c42b1c" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="20" y="31" font-size="16" fill="#c42b1c" text-anchor="start" font-weight="600">The skill</text>
+<text x="20" y="52" font-size="14" fill="#59636e" text-anchor="start">Not trusted</text>
+<rect x="20" y="72" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="100" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Folder</text>
+<text x="36" y="122" font-size="14" fill="#59636e" text-anchor="start">with every subfolder</text>
+<rect x="20" y="215" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="243" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">SKILL.md</text>
+<text x="36" y="265" font-size="14" fill="#59636e" text-anchor="start">on its own</text>
+<rect x="20" y="358" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="386" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Archive</text>
+<text x="36" y="408" font-size="14" fill="#59636e" text-anchor="start">.zip .skill .tar.gz</text>
+<rect x="20" y="501" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="36" y="529" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Many skills</text>
+<text x="36" y="551" font-size="14" fill="#59636e" text-anchor="start">one report each</text>
+<rect x="236" y="4" width="528" height="682" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="252" y="31" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">skillaudit</text>
+<text x="252" y="52" font-size="14" fill="#59636e" text-anchor="start">One Python process. Reads only. No network, nothing is run.</text>
+<rect x="256" y="72" width="456" height="62" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="100" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">1</text>
+<text x="296" y="100" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">List</text>
+<text x="296" y="122" font-size="14" fill="#59636e" text-anchor="start">Every entry, hidden ones too. Links are never followed.</text>
+<rect x="256" y="156" width="456" height="62" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="184" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">2</text>
+<text x="296" y="184" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Identify</text>
+<text x="296" y="206" font-size="14" fill="#59636e" text-anchor="start">By the first bytes of the file, not by its name.</text>
+<rect x="256" y="382" width="456" height="62" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="410" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">4</text>
+<text x="296" y="410" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Manifest</text>
+<text x="296" y="432" font-size="14" fill="#59636e" text-anchor="start">What SKILL.md claims, asks for and tells the agent to run.</text>
+<rect x="256" y="458" width="456" height="62" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="486" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">5</text>
+<text x="296" y="486" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Correlate</text>
+<text x="296" y="508" font-size="14" fill="#59636e" text-anchor="start">Findings that belong together become an attack chain.</text>
+<rect x="256" y="534" width="456" height="62" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="562" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">6</text>
+<text x="296" y="562" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Judge</text>
+<text x="296" y="584" font-size="14" fill="#59636e" text-anchor="start">Your allowlist, then the score and the verdict.</text>
+<rect x="256" y="610" width="456" height="62" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="638" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">7</text>
+<text x="296" y="638" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Clean</text>
+<text x="296" y="660" font-size="14" fill="#59636e" text-anchor="start">Secrets masked, invisible characters written out.</text>
+<rect x="256" y="240" width="144" height="88" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="272" y="268" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Archives</text>
+<text x="272" y="290" font-size="14" fill="#59636e" text-anchor="start">in memory,</text>
+<text x="272" y="310" font-size="14" fill="#59636e" text-anchor="start">within limits</text>
+<path d="M328 218 L328 239" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M328 239 L333 230 L323 230Z" fill="#9aa4ae"/>
+<rect x="412" y="240" width="144" height="88" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="428" y="268" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Binaries</text>
+<text x="428" y="290" font-size="14" fill="#59636e" text-anchor="start">programs, PDF,</text>
+<text x="428" y="310" font-size="14" fill="#59636e" text-anchor="start">Office, images</text>
+<path d="M484 218 L484 239" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M484 239 L489 230 L479 230Z" fill="#9aa4ae"/>
+<rect x="568" y="240" width="144" height="88" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="584" y="268" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Text</text>
+<text x="584" y="290" font-size="14" fill="#59636e" text-anchor="start">rules, decoders,</text>
+<text x="584" y="310" font-size="14" fill="#59636e" text-anchor="start">data flow</text>
+<path d="M640 218 L640 239" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M640 239 L645 230 L635 230Z" fill="#9aa4ae"/>
+<text x="256" y="354" font-size="16" fill="#59636e" text-anchor="start" font-weight="600">3</text>
+<text x="276" y="354" font-size="14" fill="#59636e" text-anchor="start">What was packed or encoded goes round again, 4 levels at most</text>
+<path d="M712 284 L738 284 L738 187 L713 187" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M713 187 L722 182 L722 192Z" fill="#9aa4ae"/>
+<path d="M484 134 L484 155" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M484 155 L489 146 L479 146Z" fill="#9aa4ae"/>
+<path d="M696 360 L696 381" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M696 381 L701 372 L691 372Z" fill="#9aa4ae"/>
+<path d="M484 444 L484 457" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M484 457 L489 448 L479 448Z" fill="#9aa4ae"/>
+<path d="M484 520 L484 533" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M484 533 L489 524 L479 524Z" fill="#9aa4ae"/>
+<path d="M484 596 L484 609" fill="none" stroke="#9aa4ae" stroke-width="1.75"/>
+<path d="M484 609 L489 600 L479 600Z" fill="#9aa4ae"/>
+<path d="M200 107 L255 107" fill="none" stroke="#c42b1c" stroke-width="1.75"/>
+<path d="M255 107 L246 112 L246 102Z" fill="#c42b1c"/>
+<rect x="800" y="4" width="196" height="682" rx="6" fill="#edf8f0" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="816" y="31" font-size="16" fill="#1a7f37" text-anchor="start" font-weight="600">The result</text>
+<text x="816" y="52" font-size="14" fill="#59636e" text-anchor="start">Safe to open</text>
+<rect x="816" y="72" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="832" y="100" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600" class="m">report.md</text>
+<text x="832" y="122" font-size="14" fill="#59636e" text-anchor="start">people and LLMs</text>
+<rect x="816" y="199" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="832" y="227" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600" class="m">report.html</text>
+<text x="832" y="249" font-size="14" fill="#59636e" text-anchor="start">people</text>
+<rect x="816" y="326" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="832" y="354" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600" class="m">report.json</text>
+<text x="832" y="376" font-size="14" fill="#59636e" text-anchor="start">scripts</text>
+<rect x="816" y="453" width="164" height="74" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="832" y="481" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600" class="m">report.sarif</text>
+<text x="832" y="503" font-size="14" fill="#59636e" text-anchor="start">code scanning</text>
+<rect x="816" y="572" width="164" height="100" rx="4" fill="#ffffff" stroke="#9aa4ae" stroke-width="1.25"/>
+<text x="832" y="600" font-size="16" fill="#1f2328" text-anchor="start" font-weight="600">Exit code</text>
+<text x="832" y="622" font-size="14" fill="#59636e" text-anchor="start">0 pass, 1 found,</text>
+<text x="832" y="642" font-size="14" fill="#59636e" text-anchor="start">2 incomplete</text>
+<path d="M712 641 L782 641 L782 107 L815 107" fill="none" stroke="#1a7f37" stroke-width="1.75"/>
+<path d="M815 107 L806 112 L806 102Z" fill="#1a7f37"/>
+</svg>

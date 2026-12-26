@@ -12,9 +12,11 @@ Please use **GitHub private vulnerability reporting** (Security tab, then "Repor
 public issue. Include a minimal, defanged reproduction: use `203.0.113.0/24` addresses and `*.example.invalid`
 hosts, and never attach live malware.
 
+The attacker, the trust boundaries and the promises are described in the [security model](docs/SECURITY-MODEL.md).
+
 ## Scope notes
 
-- Static analysis has known limits (see the README section "Limitations"). Reports that a runtime-only or purely
+- Static analysis has known limits (see [Limitations](docs/ASSURANCE.md#limitations)). Reports that a runtime-only or purely
   semantic attack is not caught are still welcome, but may become documentation rather than a fix.
 - The rule and fixture files in this repository intentionally contain attack patterns. Antivirus tools or
   skillaudit itself may flag them; that is expected.

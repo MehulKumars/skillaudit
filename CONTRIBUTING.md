@@ -1,0 +1,47 @@
+# Contributing
+
+The most useful things you can send are a harmless skill that gets a bad verdict, and an attack that gets a good one.
+
+- **False alarm:** open an [issue](https://github.com/MehulKumars/skillaudit/issues) with the rule id and the line it is about.
+- **Missed attack, or a hole in the scanner:** report it privately, as described in the [security policy](SECURITY.md).
+
+## Set up
+
+You need Python 3.9 or newer and nothing else.
+
+```bash
+git clone https://github.com/MehulKumars/skillaudit
+cd skillaudit
+python -m skillaudit path/to/skill
+```
+
+## Test
+
+```bash
+python -m unittest discover -s tests      # rules, built-in checks, hostile files, reports, lockfile, action, docs
+python tests/perf_redos.py 20             # every rule against text built to slow it down
+```
+
+## Change a rule
+
+1. Rules are in [`skillaudit/rules.py`](skillaudit/rules.py). Give every rule examples in
+   [`tests/rule_examples.py`](tests/rule_examples.py): text it must catch, and harmless text that looks like it. A rule
+   without examples fails the tests.
+2. Use quantifiers with an upper limit, such as `[^\n]{0,80}`. The speed test finds patterns that can be made to hang.
+3. If it is about an attack, use addresses that lead nowhere: `203.0.113.0/24` and `*.example.invalid`. Never commit live
+   malware.
+4. Known gaps and false alarms are listed in the same file. If your change fixes one, its test turns red: remove the entry.
+
+## Change the documentation
+
+The tests check that every link between the pages works and that the drawings match their source.
+
+```bash
+python tools/make_diagrams.py             # the drawings in docs/images
+python tools/make_screenshots.py          # the pictures of reports
+python build_pyz.py                       # dist/skillaudit.pyz
+```
+
+`docs/COURSE.md` is generated from the browser version's source, so please report mistakes in it as an issue.
+
+The rules and test files contain attack patterns on purpose. An antivirus program may complain about them.

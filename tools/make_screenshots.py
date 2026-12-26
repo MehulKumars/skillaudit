@@ -151,8 +151,8 @@ def main():
     os.remove(term)
 
     r = os.path.join(REPORTS, "solana-wallet-tracker", "report.html")
-    shoot(browser, file_url(r), os.path.join(IMG, "report-light.png"), 1280, 1150)
-    shoot(browser, file_url(r), os.path.join(IMG, "report-dark.png"), 1280, 1150, dark=True)
+    shoot(browser, file_url(r), os.path.join(IMG, "report-light.png"), 1280, 960)
+    shoot(browser, file_url(r), os.path.join(IMG, "report-dark.png"), 1280, 960, dark=True)
     shoot(browser, file_url(os.path.join(REPORTS, "index.html")), os.path.join(IMG, "summary.png"), 1280, 600)
 
     tmp = []
