@@ -1,14 +1,14 @@
 # The film about skillaudit
 
-![Three moments of the film](preview.gif)
+![The film without sound](preview.gif)
 
-[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (32 seconds, with sound, 6 MB). GitHub does not play a
-video that is stored in a repository. The preview shows three moments of it.
+[Download the film](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (32 seconds, with sound, 3 MB). GitHub does not play a
+video that is stored in a repository. The preview is the whole film without sound.
 
 This branch holds only the film, so that a download of [skillaudit](https://github.com/MehulKumars/skillaudit) stays
-small. The malicious lines in the film are from skillaudit's demo skills (a few are cut short to fit), and the numbers are
-the [measured ones](https://github.com/MehulKumars/skillaudit/blob/main/benchmark/results/public-1.1.0.md). The page in it
-is a browser version with the same scanner, which is not online yet.
+small. The two files in it are one of skillaudit's demo skills, the terminal shows lines that the command printed, and the
+report is the one that this scan wrote. The numbers are the
+[measured ones](https://github.com/MehulKumars/skillaudit/blob/main/benchmark/results/public-1.1.0.md).
 
 ## Sound
 
