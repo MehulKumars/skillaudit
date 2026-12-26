@@ -60,9 +60,6 @@ A verdict, the attack in plain words, and every finding with its file, line and 
   <img alt="The HTML report on a malicious demo skill: the verdict Do not install, risk 97 of 100, and the attack drawn as a line from the SKILL.md to the script that sends the keys away" src="docs/images/report-light.png">
 </picture>
 
-The design of `report.html` shown here is new and comes with the next release. Version 1.1.0 has the same content in an older
-layout.
-
 | Report | For | What is special about it |
 |---|---|---|
 | `report.html` | People | The verdict first, then the attack step by step. One page that loads nothing from the internet |

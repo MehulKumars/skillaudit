@@ -3,7 +3,9 @@
 All notable changes to skillaudit are listed here. The format follows [Keep a Changelog](https://keepachangelog.com),
 and versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-27
+
+The HTML report has a new design. What is found, and how it is rated, is the same as in 1.1.0.
 
 ### Changed
 
@@ -90,5 +92,6 @@ standard library only.
 - A single-file build, `skillaudit.pyz`.
 - Threat catalog and rule catalog with sources.
 
+[1.1.1]: https://github.com/MehulKumars/skillaudit/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/MehulKumars/skillaudit/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/MehulKumars/skillaudit/releases/tag/v1.0.0
