@@ -119,7 +119,7 @@ export function courseMarkdown(hasFile: (path: string) => boolean): string {
   return `${[
     "# How skillaudit works: a course",
     "How malicious skills attack, how skillaudit finds them, and how the same scanner runs inside a web page. 24 short chapters in plain English, each with questions to check yourself. No knowledge of security is needed.",
-    "The browser version of skillaudit has this course with live demos. It is not online yet.",
+    "The browser version of skillaudit has [this course with live demos](https://mehulkumars.github.io/skillaudit/course.html).",
     ...contents,
     ...chapters.map((each, index) => chapter(each, index, hasFile)),
   ].join("\n\n")}\n`;

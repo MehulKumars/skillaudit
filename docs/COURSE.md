@@ -2,7 +2,7 @@
 
 How malicious skills attack, how skillaudit finds them, and how the same scanner runs inside a web page. 24 short chapters in plain English, each with questions to check yourself. No knowledge of security is needed.
 
-The browser version of skillaudit has this course with live demos. It is not online yet.
+The browser version of skillaudit has [this course with live demos](https://mehulkumars.github.io/skillaudit/course.html).
 
 **The problem**
 

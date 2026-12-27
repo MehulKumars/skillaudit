@@ -2,7 +2,7 @@
 
 Check an AI-agent skill for malware, prompt injection and hidden instructions in your browser, before you install it. The files you check never leave your machine.
 
-> **Status:** the page is complete and tested, but not online yet. Run it [on your own machine](#run-it).
+**[Open the site](https://mehulkumars.github.io/skillaudit/)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
