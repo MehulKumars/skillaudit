@@ -1,0 +1,105 @@
+/* The first page: the headline, the form a skill is handed over on, and the log of a running scan. */
+
+.intro { padding: 2.25rem 0 0; display: grid; gap: 1.25rem 4rem; }
+.intro h1 { font: 400 clamp(2.35rem, 1.5rem + 3.4vw, 4.1rem)/1.04 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
+.lead { font-size: 1.1rem; line-height: 1.6; color: var(--ink-2); max-width: 36rem; }
+.lead strong { display: block; margin-top: 0.5rem; color: var(--ink); }
+@media (width >= 60rem) {
+  .intro { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; padding-top: 3.5rem; }
+}
+
+/* The form is one sheet of paper: a skill of your own above, the examples along the bottom. */
+.sheet { margin: 2rem 0 3rem; background: var(--sheet); border: 1px solid var(--ink); min-width: 0; scroll-margin-top: 1rem; }
+.intake { display: grid; }
+.intake-part { padding: 1.4rem; min-width: 0; }
+.intake-part + .intake-part { border-top: 1px solid var(--rule); }
+@media (width >= 40rem) { .intake-part { padding: 1.6rem 1.75rem; } }
+@media (width >= 60rem) {
+  .sheet { margin: 2.75rem 0 4rem; }
+  .intake { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  form.intake-part { border-top: 0; border-left: 1px solid var(--rule); }
+  .intake-examples { grid-column: 1 / -1; }
+}
+
+.intake-title { display: block; font: 400 1.45rem/1.25 var(--serif); letter-spacing: -0.01em; }
+.intake-help { margin-top: 0.35rem; color: var(--ink-2); }
+.intake .actions { margin-top: 1rem; }
+/* A dashed line is the usual sign for "drop it here". The whole page accepts a drop. */
+@media (hover: hover) { .intake-drop { outline: 1px dashed var(--edge); outline-offset: -0.7rem; } }
+.intake .hint { margin-top: 0.8rem; }
+.intake .actions .hint { margin-top: 0; }
+.notice { margin-top: 0.6rem; font-weight: 600; }
+.kept { margin: 1.5rem 0 -0.5rem; }
+
+/* The words and the buttons follow what the device can do: dragging and folders need a pointer. */
+.for-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .for-pointer, .pick-folder { display: none; }
+  .for-touch { display: inline; }
+  .pick-files .button { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+  .button-small, .text-button { padding-block: 0.65rem; }
+}
+
+textarea, input[type="search"], select {
+  width: 100%; background: var(--paper); border: 1px solid var(--edge); border-radius: 2px;
+  font-size: 1rem; /* below 16px, phones zoom in on focus */
+}
+textarea { display: block; margin-top: 0.7rem; padding: 0.65rem 0.75rem; font: 1rem/1.5 var(--mono); resize: vertical; min-height: 6rem; max-height: 60vh; }
+@media (width >= 60rem) { textarea { font-size: 0.88rem; } }
+
+.examples { margin-top: 0.6rem; border-top: 1px solid var(--rule); }
+.examples li { border-bottom: 1px solid var(--rule); }
+.examples li:last-child { border-bottom: 0; }
+@media (width >= 40rem) {
+  .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 2rem; border-top: 0; }
+  .examples li { border-bottom: 0; }
+}
+@media (width >= 60rem) { .examples { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.example { display: grid; gap: 0 1.25rem; width: 100%; padding: 0.6rem 0; text-align: left; background: none; border: 0; cursor: pointer; line-height: 1.45; align-content: start; }
+.example-title { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.example-text { font-size: 0.92rem; color: var(--ink-2); }
+.example:hover .example-title { text-decoration-thickness: 2px; }
+
+.problem { margin-top: 1.1rem; padding: 0.9rem 1rem; background: var(--wash); border-left: 3px solid var(--ink); font-size: 0.95rem; display: grid; gap: 0.35rem; overflow-wrap: anywhere; }
+.problem-title { font-weight: 600; }
+.problem summary { font-size: 0.87rem; color: var(--ink-2); width: fit-content; }
+.problem-detail { margin-top: 0.5rem; max-height: 12rem; overflow: auto; white-space: pre-wrap; font: 0.8rem/1.5 var(--mono); }
+
+/* ---------------------------------------------------------------- the log */
+
+.scan-sheet { padding: 1.4rem; display: grid; gap: 1.25rem 3.5rem; }
+@media (width >= 40rem) { .scan-sheet { padding: 1.75rem; } }
+@media (width >= 60rem) { .scan-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); min-height: 20.5rem; align-items: start; } }
+.scan-name { margin-top: 0.2rem; font: 0.92rem/1.6 var(--mono); color: var(--ink-2); }
+.scan-sheet .actions { margin-top: 1.5rem; }
+.log { font: 0.88rem/2.1 var(--mono); }
+.log li { display: grid; grid-template-columns: 1.5rem auto minmax(1.25rem, 1fr) auto; align-items: baseline; color: var(--ink-3); }
+.log-what, .log-result { white-space: nowrap; }
+.log-result { font-variant-numeric: tabular-nums; }
+.log-unit { grid-column: 2 / -1; line-height: 1.5; font-size: 0.82rem; }
+.log-leader { position: relative; height: 3px; margin: 0 0.65rem; transform: translateY(-0.2rem); border-bottom: 1px dotted var(--rule-strong); }
+.log-fill { position: absolute; inset: 0; background: var(--ink); transform-origin: left; }
+@media (width < 30rem) {
+  .log { font-size: 0.8rem; }
+  .log li { grid-template-columns: 1.5rem minmax(0, 1fr) auto; }
+  .log .log-leader { display: none; }
+  .log .log-leader[role="progressbar"] { display: block; grid-column: 2 / -1; order: 1; margin: 0; }
+}
+@media (width < 22rem) { .log li:has([role="progressbar"]) .log-result { grid-column: 2 / -1; } }
+.log-glyph::before { content: "\00b7"; }
+.log [data-state="active"], .log [data-state="done"], .log [data-state="failed"] { color: var(--ink); }
+.log [data-state="active"] .log-glyph::before { content: "\203a"; }
+.log [data-state="active"] .log-what::after { content: ""; display: inline-block; width: 0.55em; height: 1.05em; margin-left: 0.35em; vertical-align: -0.18em; background: currentColor; animation: blink 1s steps(1) infinite; }
+@media (width < 30rem) { .log li:has([role="progressbar"]) .log-what::after { display: none; } }
+.log [data-state="done"] .log-glyph::before { content: "\2713"; }
+.log [data-state="skipped"] .log-glyph::before { content: "\2713"; }
+.log [data-state="failed"] .log-glyph::before { content: "\00d7"; font-weight: 700; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ---------------------------------------------------------------- dragging files over the page */
+
+.drop-veil {
+  position: fixed; inset: 0; z-index: 2; pointer-events: none; display: grid; place-items: center; padding: 2rem;
+  background: color-mix(in srgb, var(--paper) 88%, transparent); border: 0.75rem solid var(--ink);
+}
+.drop-veil p { font: 400 clamp(2rem, 6vw, 4rem)/1.1 var(--serif); text-align: center; }

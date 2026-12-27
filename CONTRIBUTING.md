@@ -42,6 +42,22 @@ python tools/make_screenshots.py          # the pictures of reports
 python build_pyz.py                       # dist/skillaudit.pyz
 ```
 
-`docs/COURSE.md` is generated from the browser version's source, so please report mistakes in it as an issue.
+`docs/COURSE.md` is written from the texts of the course in [`web/src/course`](web/src/course). Change them there, then run
+`node web/tools/course-markdown.ts`.
+
+## Change the browser version
+
+It is in [`web/`](web/README.md) and needs Node.js 22.12 or newer.
+
+```bash
+cd web
+npm ci
+npm run dev        # the site, with live reload
+npm test           # types, unit tests, and the comparison with the command line
+npm run test:e2e   # the built site in Chrome
+```
+
+It runs the released scanner in `web/vendor/skillaudit`, not the source beside it. So a change to a rule reaches the site with
+the next release.
 
 The rules and test files contain attack patterns on purpose. An antivirus program may complain about them.

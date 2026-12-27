@@ -5,6 +5,7 @@
 | Page | What it answers |
 |---|---|
 | [Usage](USAGE.md) | Every option, the exit codes, the limits, the lockfile, and how to hand a report to an LLM |
+| [Browser version](../web/README.md) | How the same scanner runs inside a web page, and how your files stay on your computer |
 | [GitHub Action](GITHUB-ACTION.md) | How to check the skills in a repository on every push |
 
 **Judge it**

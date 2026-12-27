@@ -3,7 +3,9 @@ name: action
 on:
   push:
     branches: [main]
+    paths-ignore: ["web/**"]
   pull_request:
+    paths-ignore: ["web/**"]
 
 permissions:
   contents: read
