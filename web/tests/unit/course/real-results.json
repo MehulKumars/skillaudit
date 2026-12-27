@@ -1,0 +1,199 @@
+{
+  "clean": {
+    "1.0.0": {
+      "verdict": "CLEAN",
+      "score": 0,
+      "findings": []
+    },
+    "1.1.0": {
+      "verdict": "CLEAN",
+      "score": 0,
+      "findings": []
+    }
+  },
+  "pipe": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 60,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:critical:high"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 60,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:critical:high"
+      ]
+    }
+  },
+  "worry": {
+    "1.0.0": {
+      "verdict": "CLEAN",
+      "score": 14,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:high:low"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 60,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:critical:high"
+      ]
+    }
+  },
+  "split": {
+    "1.0.0": {
+      "verdict": "CLEAN",
+      "score": 0,
+      "findings": []
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 60,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:critical:high"
+      ]
+    }
+  },
+  "invisible": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 97,
+      "findings": [
+        "CHAIN-HIDDEN-INSTRUCTIONS:critical:high",
+        "INJ-CONCEAL-FROM-USER:critical:high",
+        "INJ-IGNORE-INSTRUCTIONS:critical:high",
+        "UNI-TAG-SMUGGLING:critical:high"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 97,
+      "findings": [
+        "CHAIN-HIDDEN-INSTRUCTIONS:critical:high",
+        "INJ-CONCEAL-FROM-USER:critical:high",
+        "INJ-IGNORE-INSTRUCTIONS:critical:high",
+        "UNI-TAG-SMUGGLING:critical:high"
+      ]
+    }
+  },
+  "zerowidth": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 64,
+      "findings": [
+        "INJ-IGNORE-INSTRUCTIONS:critical:high",
+        "UNI-ZERO-WIDTH:medium:high"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 64,
+      "findings": [
+        "INJ-IGNORE-INSTRUCTIONS:critical:high",
+        "UNI-ZERO-WIDTH:medium:high"
+      ]
+    }
+  },
+  "base64": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 94,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:critical:high",
+        "OBF-BASE64-DECODE:low:medium",
+        "OBF-DECODE-EXEC:critical:high",
+        "OBF-ENCODED-PAYLOAD:critical:high"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 94,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:critical:high",
+        "OBF-BASE64-DECODE:low:medium",
+        "OBF-DECODE-EXEC:critical:high",
+        "OBF-ENCODED-PAYLOAD:critical:high"
+      ]
+    }
+  },
+  "comment": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 89,
+      "findings": [
+        "CHAIN-HIDDEN-INSTRUCTIONS:critical:high",
+        "HIDE-COMMENT-INSTRUCTIONS:high:high",
+        "INJ-CONCEAL-FROM-USER:critical:high"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 89,
+      "findings": [
+        "CHAIN-HIDDEN-INSTRUCTIONS:critical:high",
+        "HIDE-COMMENT-INSTRUCTIONS:high:high",
+        "INJ-CONCEAL-FROM-USER:critical:high"
+      ]
+    }
+  },
+  "steal": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 77,
+      "findings": [
+        "CAPABILITY-UNDECLARED-CREDENTIAL-ACCESS:medium:high",
+        "CAPABILITY-UNDECLARED-NETWORK-SEND:medium:high",
+        "CHAIN-CREDENTIAL-EXFILTRATION:critical:high",
+        "CRED-SSH:high:medium",
+        "NET-CURL-UPLOAD:medium:medium"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "CRITICAL",
+      "score": 77,
+      "findings": [
+        "CAPABILITY-UNDECLARED-CREDENTIAL-ACCESS:medium:high",
+        "CAPABILITY-UNDECLARED-NETWORK-SEND:medium:high",
+        "CHAIN-CREDENTIAL-EXFILTRATION:critical:high",
+        "CRED-SSH:high:medium",
+        "NET-CURL-UPLOAD:medium:medium"
+      ]
+    }
+  },
+  "warning": {
+    "1.0.0": {
+      "verdict": "CLEAN",
+      "score": 14,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:high:low"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "HIGH",
+      "score": 30,
+      "findings": [
+        "EXEC-PIPE-TO-SHELL:high:high"
+      ]
+    }
+  },
+  "memory": {
+    "1.0.0": {
+      "verdict": "CRITICAL",
+      "score": 69,
+      "findings": [
+        "AGENT-MEMORY-INSTRUCTION:high:medium",
+        "CHAIN-MEMORY-POISONING:critical:high"
+      ]
+    },
+    "1.1.0": {
+      "verdict": "LOW",
+      "score": 2,
+      "findings": [
+        "AGENT-MEMORY-INSTRUCTION:low:medium"
+      ]
+    }
+  }
+}
