@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>skillaudit film</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{font-family:"Inter Display",Inter;color:#161614;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+.layer{position:absolute;inset:0}
+.say{position:absolute;left:120px;top:84px;width:1760px;font-size:104px;line-height:1.1;font-weight:600;letter-spacing:-.032em;white-space:nowrap}
+.win{position:absolute;left:120px;top:250px;width:1680px;height:760px;overflow:hidden;border-radius:14px;box-shadow:0 2px 4px rgba(30,26,16,.12),0 36px 80px rgba(30,26,16,.20);transform-origin:50% 40%}
+.bar{height:76px;line-height:76px;padding:0 44px;font:500 32px/76px Inter;border-bottom:2px solid}
+.paper{background:#fff}.paper .bar{color:#625f58;border-color:#e4e1d8;background:#f7f5f0}
+.term{background:#161614;color:#ecebe5}.term .bar{color:#9c9a91;border-color:#2f2e29;background:#1d1c19}
+.mono{font-family:"Cascadia Mono";letter-spacing:-.01em;white-space:pre}
+.row{position:absolute;left:0;width:1680px;line-height:70px;font-size:44px}
+.row b{position:absolute;left:0;top:0;width:100%;height:100%;font-weight:inherit}
+.row span{white-space:pre}
+.row i{position:absolute;left:0;width:104px;text-align:right;font-style:normal;color:#a19d92;font-size:36px}
+.row span{position:absolute;left:148px}
+.row b,.row b i{color:#fff}
+iframe{position:absolute;left:0;top:0;border:0;width:1280px;height:9000px;transform-origin:0 0}
+.sum{position:absolute;left:120px;width:1680px}
+.sum p{display:flex;align-items:baseline;justify-content:space-between;font-size:60px;font-weight:500;letter-spacing:-.02em}
+.sum p span:last-child{font-size:104px;font-weight:600;letter-spacing:-.035em}
+.sum div{height:44px;margin-top:20px;background:rgba(22,22,20,.13)}
+.sum div b{display:block;height:100%;transform-origin:0 50%}
+</style>
+<body><script type="module">
+import { build } from "./scenes.js";
+window.ready = build();
+</script>
