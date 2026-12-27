@@ -3,9 +3,9 @@ name: action
 on:
   push:
     branches: [main]
-    paths-ignore: ["web/**"]
+    paths-ignore: ["web/**", ".github/workflows/web.yml"]
   pull_request:
-    paths-ignore: ["web/**"]
+    paths-ignore: ["web/**", ".github/workflows/web.yml"]
 
 permissions:
   contents: read
