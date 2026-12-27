@@ -3,9 +3,9 @@ name: tests
 on:
   push:
     branches: [main]
-    paths-ignore: ["web/**"]   # web.yml tests the browser version
+    paths-ignore: ["web/**", ".github/workflows/web.yml"]   # web.yml tests the browser version
   pull_request:
-    paths-ignore: ["web/**"]
+    paths-ignore: ["web/**", ".github/workflows/web.yml"]
   workflow_call:   # release.yml runs these tests before it publishes
 
 permissions:

@@ -38,6 +38,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: web/dist
 
   # The built site in real browsers: scans, failures, and proof that nothing leaves the page.
   browser:
@@ -71,3 +75,54 @@ jobs:
           name: ${{ matrix.browser }}-results
           path: web/test-results
           if-no-files-found: ignore
+
+  # GitHub Pages has to be switched on by hand. Until then the site is only tested, and nothing fails.
+  ready:
+    name: Is GitHub Pages on?
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      pages: ${{ steps.ask.outputs.pages }}
+    steps:
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          source="$(gh api "repos/$GH_REPO/pages" --jq .build_type 2> /dev/null)" || source=off
+          echo "Source: $source"
+          echo "pages=$source" >> "$GITHUB_OUTPUT"
+        working-directory: .
+
+  # Only after every test above. It publishes the files that the job "unit" built, and runs no code from the repository.
+  publish:
+    name: Publish
+    needs: [unit, browser, ready]
+    if: needs.ready.outputs.pages == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: The site answers, and the page has its policy
+        env:
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          get() { curl --silent --show-error --fail --location --retry 10 --retry-delay 6 --retry-all-errors "$@"; }
+          get "$SITE" > page.html
+          grep --quiet "Content-Security-Policy" page.html
+          get --output /dev/null "${SITE%/}/course.html"
+          script="$(grep --only-matching 'assets/[^"]*\.js' page.html | head -n 1)"
+          get --output /dev/null --write-out '%{url} %{content_type}\n' "${SITE%/}/$script"
+        working-directory: .
