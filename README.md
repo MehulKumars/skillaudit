@@ -6,7 +6,7 @@
 video that is stored in a repository. The preview is the whole film without sound.
 
 This branch holds only the film, so that a download of [skillaudit](https://github.com/MehulKumars/skillaudit) stays
-small. It opens on the browser version of skillaudit, which is not online yet. The two files in it are one of skillaudit's demo skills, the terminal shows lines that the command printed, and the
+small. It opens on the [browser version of skillaudit](https://mehulkumars.github.io/skillaudit/). The two files in it are one of skillaudit's demo skills, the terminal shows lines that the command printed, and the
 report is the one that this scan wrote. The numbers are the
 [measured ones](https://github.com/MehulKumars/skillaudit/blob/main/benchmark/results/public-1.1.0.md).
 
