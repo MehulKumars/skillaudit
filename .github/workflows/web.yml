@@ -112,6 +112,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      site: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
@@ -126,3 +128,26 @@ jobs:
           script="$(grep --only-matching 'assets/[^"]*\.js' page.html | head -n 1)"
           get --output /dev/null --write-out '%{url} %{content_type}\n' "${SITE%/}/$script"
         working-directory: .
+
+  # A visitor's first minute, on the published site.
+  live:
+    name: Scan a demo skill on the live site
+    needs: publish
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Open it, scan, read the verdict
+        env:
+          SITE: ${{ needs.publish.outputs.site }}
+        # A page that was published a moment ago can still mix old and new files for a visitor.
+        run: for i in 1 2 3; do node tools/check-live.mjs "$SITE" && exit 0; sleep 30; done; exit 1
