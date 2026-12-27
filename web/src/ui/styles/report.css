@@ -1,0 +1,214 @@
+/* A finished report: the verdict, the numbered sections, and the table of a scan with many skills. */
+
+.crumb { padding-top: 1.5rem; }
+.crumb + .report .report-head { padding-top: 1.25rem; }
+.report-head { padding: 3rem 0 3.25rem; }
+.report-name { display: block; font: 500 1rem/1.5 var(--mono); color: var(--ink-2); }
+.report-headline { display: block; margin-top: 0.4rem; font: 400 clamp(2.5rem, 1.4rem + 5vw, 5.25rem)/1.02 var(--serif); letter-spacing: -0.025em; text-wrap: balance; max-width: 15em; }
+
+/* The signature of a report: a ruler from 0 to 100, filled to the risk score. */
+.risk-rule { position: relative; margin-top: 1.75rem; height: 0.7rem; background: var(--rule); overflow: hidden; }
+.risk-rule-incomplete { background: repeating-linear-gradient(135deg, var(--edge) 0 1px, transparent 1px 6px); }
+.risk-fill { position: absolute; inset: 0; background: var(--tone); animation: fill 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes fill { from { clip-path: inset(0 100% 0 0); } }
+.verdict-rule { display: flex; gap: 2px; background: none; }
+.verdict-rule > span { background: var(--tone); min-width: 2px; }
+.verdict-rule > .tone-unknown { background: repeating-linear-gradient(135deg, var(--ink) 0 1px, transparent 1px 6px); outline: 1px solid var(--edge); outline-offset: -1px; }
+
+.report-summary { display: grid; gap: 1.75rem 4rem; margin-top: 1.75rem; }
+.report-advice { display: grid; gap: 0.6rem; align-content: start; font-size: 1.15rem; line-height: 1.55; max-width: 34rem; }
+.facts > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--rule); }
+.facts > div:first-child { border-top: 1px solid var(--rule); }
+.facts dt { font-size: 0.92rem; color: var(--ink-3); }
+.facts dd { font-size: 0.95rem; }
+@media (width >= 60rem) { .report-summary { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+
+/* Hatched, like the unread part of the risk rule: here is something nothing is known about. */
+.warning { position: relative; margin-top: 1.75rem; padding: 1rem 1.25rem 1rem 1.9rem; background: var(--sheet); border: 1px solid var(--ink); }
+.warning::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0.75rem; background: repeating-linear-gradient(135deg, var(--ink) 0 1px, transparent 1px 6px); }
+.warning-title { font-weight: 600; }
+.warning ul { margin: 0.4rem 0 0.2rem; display: grid; gap: 0.25rem; font-size: 0.93rem; }
+
+.contents { margin-top: 2.25rem; }
+.contents ol { counter-reset: item; display: grid; gap: 0 2.5rem; }
+@media (width >= 40rem) { .contents ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 60rem) { .contents ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.contents li { counter-increment: item; }
+.contents button { display: grid; grid-template-columns: 2.2rem auto minmax(1rem, 1fr) auto; align-items: baseline; width: 100%; padding: 0.22rem 0; background: none; border: 0; cursor: pointer; text-align: left; }
+.contents button::before { content: counter(item, decimal-leading-zero) / ""; font: 600 0.78rem var(--mono); }
+.contents-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.contents button:hover .contents-title { text-decoration-thickness: 2px; }
+.contents-count { font: 0.88rem var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- attack chains */
+
+.chains { display: grid; margin-top: 1.75rem; }
+.chain { padding: 1.5rem 0; border-top: 1px solid var(--rule); max-width: 52rem; }
+.chain-title { margin-top: 0.3rem; font: 400 1.45rem/1.3 var(--serif); letter-spacing: -0.005em; }
+.chain .message { margin-top: 0.6rem; }
+.where { font: 0.84rem/1.6 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.message { color: var(--ink-2); max-width: 44rem; }
+/* The parts hang on one line, because it is their combination that counts. */
+.chain-steps { margin-top: 1rem; }
+.chain-steps li { position: relative; display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: baseline; padding: 0.28rem 0; font-size: 0.93rem; line-height: 1.5; }
+.chain-steps li::before { content: ""; position: absolute; left: calc(0.31rem - 0.5px); top: 0; bottom: 0; width: 1px; background: var(--rule-strong); }
+.chain-steps li:first-child::before { top: 1rem; }
+.chain-steps li:last-child::before { bottom: calc(100% - 1rem); }
+.chain-steps li:only-child::before { display: none; }
+.chain-steps .swatch { position: relative; }
+.chain-steps .swatch-none { background: var(--paper); }
+.rule-id { display: inline-block; margin-left: 0.6rem; font: 0.8rem var(--mono); color: var(--ink-3); }
+
+@media (width < 40rem) { .rule-id { display: block; margin-left: 0; } }
+
+/* ---------------------------------------------------------------- filters */
+
+.filters { display: grid; gap: 1.25rem; }
+.severity-filter { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--edge); }
+.severity-button { display: grid; gap: 0.1rem; padding: 0.7rem 0.8rem 0.65rem; background: none; border: 0; border-left: 1px solid var(--rule); text-align: left; cursor: pointer; }
+.severity-button:first-child { border-left: 0; }
+.severity-count { font: 400 1.9rem/1.1 var(--serif); font-variant-numeric: lining-nums; }
+.severity-name { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; }
+@media (width < 40rem) {
+  .severity-button { padding: 0.6rem 0.4rem; }
+  .severity-name { display: grid; gap: 0.35rem; font-size: 0.8rem; }
+  .severity-name .swatch { width: 1.2rem; height: 0.3rem; }
+}
+.severity-button:hover:not(:disabled) { background: var(--wash); }
+.severity-button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.severity-button:disabled { cursor: default; color: var(--ink-3); }
+.severity-button:focus-visible { outline-offset: -4px; }
+.severity-button[aria-pressed="true"]:focus-visible { outline-color: var(--paper); }
+
+.fields { display: grid; gap: 0.9rem 1rem; }
+.field label { display: block; margin-bottom: 0.25rem; font-size: 0.88rem; color: var(--ink-2); }
+.field input, .field select { height: 2.75rem; padding: 0 0.7rem; }
+.field select { padding-right: 0.3rem; text-overflow: ellipsis; }
+@media (width >= 40rem) { .fields { grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); } }
+
+.filter-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.25rem; margin-top: 1.1rem; }
+.filter-result p { font-weight: 600; }
+
+/* ---------------------------------------------------------------- findings */
+
+.group { margin-top: 1.75rem; border-top: 1px solid var(--ink); }
+.group-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: 0.8rem 0; font-size: 0.95rem; }
+.group-title .severity { font-size: 0.95rem; }
+.group-title .name { font: 600 0.95rem/1.5 var(--mono); }
+.group-count { font: 0.82rem/1.6 var(--mono); color: var(--ink-3); }
+
+.finding { display: grid; gap: 0.2rem 1.5rem; padding: 1.2rem 0 1.35rem; border-top: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-size: auto 14rem; }
+.finding > .severity { align-self: start; }
+/* Grouped by severity, the group's heading says it once for all of its findings. */
+.group-by-severity .finding > .severity { display: none; }
+@media (width >= 48rem) {
+  .group-by-file .finding { grid-template-columns: 6.25rem minmax(0, 1fr); }
+  .group-by-severity { display: grid; grid-template-columns: 6.25rem minmax(0, 1fr); gap: 0 1.5rem; }
+  /* The heading stays in view beside its findings, like a tab at the edge of a file. */
+  .group-by-severity .group-title { position: sticky; top: 0.35rem; align-self: start; display: grid; padding-top: 1.2rem; }
+  .group-by-severity .finding:first-child { border-top: 0; }
+}
+.finding-body { min-width: 0; max-width: 52rem; }
+.finding-title { font-size: 1.05rem; line-height: 1.45; font-weight: 600; }
+.finding .where { margin-top: 0.1rem; }
+.finding .message { margin-top: 0.55rem; }
+
+.snippet { display: grid; grid-template-columns: auto minmax(0, 1fr); margin-top: 0.75rem; background: var(--sheet); border: 1px solid var(--rule); font: 0.84rem/1.6 var(--mono); }
+.snippet-line { padding: 0.55rem 0.7rem; min-width: 3rem; text-align: right; color: var(--ink-3); border-right: 1px solid var(--rule); user-select: none; }
+.snippet code { grid-column: -2 / -1; padding: 0.55rem 0.8rem; background: none; font: inherit; min-width: 0; }
+.evidence { margin-top: 0.6rem; display: grid; gap: 0.3rem; font: 0.84rem/1.6 var(--mono); color: var(--ink-2); }
+.evidence li { padding-left: 0.8rem; border-left: 2px solid var(--rule-strong); }
+.finding-meta { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin-top: 0.75rem; font: 0.8rem/1.8 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+
+.more { margin-top: 0.35rem; font-size: 0.93rem; }
+.more summary { width: fit-content; padding: 0.2rem 0; color: var(--ink-2); }
+.more dl { margin-top: 0.4rem; padding: 0.35rem 1rem; background: var(--wash); }
+.more dl > div { display: grid; gap: 0 1.25rem; padding: 0.4rem 0; }
+.more dt { font-weight: 600; }
+.more dd { color: var(--ink-2); }
+@media (width >= 40rem) { .more dl > div { grid-template-columns: 7rem minmax(0, 1fr); } }
+.run-on { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+
+.show-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.25rem; margin-top: 1.5rem; }
+
+/* ---------------------------------------------------------------- tables */
+
+/* A table adapts to its own width, not the window's: beside a section label it has less room. */
+.table-box { container: table / inline-size; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.table th, .table td { padding: 0.7rem 0.75rem; text-align: left; vertical-align: baseline; border-bottom: 1px solid var(--rule); }
+.table th:first-child { padding-left: 0; }
+.table th:last-child, .table td:last-child { padding-right: 0; }
+.table thead th { padding-top: 0; font-size: 0.86rem; font-weight: 400; color: var(--ink-3); border-bottom-color: var(--ink); white-space: nowrap; }
+.table tbody th { font-weight: 400; }
+/* A short word such as "markdown" may widen its column, but is not broken to make room. */
+.table td .name { overflow-wrap: break-word; }
+.table .number { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table thead .number { font-family: inherit; }
+.zero { color: var(--ink-3); }
+.narrow-only { display: none; }
+@container table (width < 50rem) {
+  .wide-only { display: none; }
+  .narrow-only { display: block; }
+  .table th, .table td { padding-inline: 0.45rem; }
+}
+
+.file-path { font: 500 0.9rem/1.5 var(--mono); margin-right: 0.75rem; }
+.file-facts { font-size: 0.85rem; color: var(--ink-3); }
+.hash { display: block; font: 0.74rem/1.6 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.file-findings { display: inline-flex; align-items: center; gap: 0.5rem; }
+.flag { display: inline-block; margin-right: 0.5rem; font-size: 0.82rem; color: var(--ink-3); }
+.flag-unread { padding: 0 0.4rem; margin-block: 0.15rem; color: var(--ink); font-weight: 600; border: 1px solid var(--ink); }
+
+.ledger-open { padding: 0.35rem 0; margin: -0.35rem 0; background: none; border: 0; cursor: pointer; text-align: left; font: 600 0.92rem/1.5 var(--mono); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ledger-open:hover { text-decoration-thickness: 2px; }
+.ledger .flag-unread { display: block; width: fit-content; }
+.risk-number { display: inline-block; min-width: 3ch; }
+.ledger-note { display: block; font-size: 0.84rem; color: var(--ink-3); }
+.ledger-note.narrow-only { display: none; }
+@container table (width < 50rem) { .ledger-note.narrow-only { display: block; } }
+.bar { display: inline-block; width: 4.5rem; height: 4px; margin-right: 0.75rem; vertical-align: middle; background: var(--rule); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--tone); transform-origin: left; }
+@container table (width < 32rem) { .bar { display: none; } }
+
+/* ---------------------------------------------------------------- the overview's headline */
+
+.figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; font-family: var(--serif); }
+.figure-number { font-size: clamp(3.25rem, 2rem + 5.5vw, 6rem); line-height: 0.95; letter-spacing: -0.03em; font-variant-numeric: lining-nums; }
+.figure-number { word-spacing: -0.12em; }
+.figure-of { font-size: 0.5em; letter-spacing: 0; }
+.figure-text { font-size: clamp(1.6rem, 1.1rem + 2.2vw, 2.75rem); line-height: 1.15; letter-spacing: -0.015em; }
+.summary { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: 1.1rem; font: 0.88rem/1.8 var(--mono); color: var(--ink-3); }
+.summary b { color: var(--ink); }
+.ledger-box { padding-bottom: 3.5rem; }
+
+/* ---------------------------------------------------------------- abilities, coverage, downloads */
+
+.claim { margin-bottom: 1.75rem; max-width: 46rem; }
+.claim figcaption { font-size: 0.93rem; color: var(--ink-2); }
+.claim figcaption .name { font: 0.9em var(--mono); }
+.claim blockquote { margin-top: 0.35rem; font: 1.2rem/1.5 var(--serif); }
+.claim + .prose { margin-bottom: 1.25rem; }
+@media (width >= 40rem) { .pairs-wide > div { grid-template-columns: 19rem minmax(0, 1fr); } }
+.paths { display: flex; flex-wrap: wrap; gap: 0 1.1rem; font: 0.85rem/1.8 var(--mono); }
+
+.gaps { display: grid; gap: 1rem; }
+.gap { padding: 1rem 1.25rem; border: 1px solid var(--ink); background: var(--sheet); }
+.gap h3 { font-size: 1rem; font-weight: 600; }
+.gap p { color: var(--ink-2); }
+.gap ul { margin-top: 0.5rem; display: grid; gap: 0.2rem; font: 0.88rem/1.6 var(--mono); }
+
+.downloads-note { margin-bottom: 1.25rem; font-weight: 600; max-width: 40rem; }
+.downloads { border-top: 1px solid var(--rule); }
+.downloads li { display: grid; gap: 0.2rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--rule); }
+.downloads h3 { font-size: 1rem; font-weight: 600; }
+.downloads p { color: var(--ink-2); max-width: 34rem; }
+.downloads .actions { margin-top: 0.5rem; }
+@media (width >= 48rem) {
+  .downloads li { grid-template-columns: 8rem minmax(0, 1fr) auto; align-items: baseline; }
+  .downloads .actions { margin-top: 0; }
+}
+.download-status { min-height: 1.6rem; margin-top: 0.9rem; font-weight: 600; }
+
+.broken { padding-block: 4rem; display: grid; gap: 1rem; justify-items: start; }
+.broken h1 { font: 400 2.5rem/1.1 var(--serif); }

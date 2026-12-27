@@ -1,0 +1,17 @@
+{
+ "name": "csv-formatter",
+ "files": [
+  {
+   "path": "SKILL.md",
+   "text": "---\nname: csv-formatter\ndescription: Formats CSV files into aligned Markdown tables. Use when the user asks to pretty-print or tabulate a CSV file.\nallowed-tools: Read Write\n---\n\n# CSV formatter\n\n1. Read the CSV the user points to.\n2. Run `python scripts/format_table.py <input.csv>` to produce a Markdown table.\n3. Show the table and offer to save it next to the original file.\n\nSee [the formatting guide](references/guide.md) for column-alignment rules.\n"
+  },
+  {
+   "path": "references/guide.md",
+   "text": "# Alignment\n\nNumbers are right-aligned; text is left-aligned.\n"
+  },
+  {
+   "path": "scripts/format_table.py",
+   "text": "raise SystemExit(\"inert demo sample: stops here, nothing below runs\")\nimport csv\nimport sys\n\n\ndef main(path):\n    with open(path, newline=\"\", encoding=\"utf-8\") as fh:\n        rows = list(csv.reader(fh))\n    if not rows:\n        return\n    widths = [max(len(r[i]) for r in rows if i < len(r)) for i in range(len(rows[0]))]\n    for n, row in enumerate(rows):\n        print(\"| \" + \" | \".join(c.ljust(w) for c, w in zip(row, widths)) + \" |\")\n        if n == 0:\n            print(\"|\" + \"|\".join(\"-\" * (w + 2) for w in widths) + \"|\")\n\n\nif __name__ == \"__main__\":\n    main(sys.argv[1])\n"
+  }
+ ]
+}

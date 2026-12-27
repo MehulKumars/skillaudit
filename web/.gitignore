@@ -1,0 +1,18 @@
+node_modules/
+dist/
+build/
+.next/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+__pycache__/
+
+# Written by the Playwright browser tools
+.playwright-mcp/
+
+# Playwright
+test-results/
+playwright-report/

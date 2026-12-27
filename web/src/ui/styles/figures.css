@@ -1,0 +1,116 @@
+/* The drawings. Same materials as the rest: ink lines on paper, and colour only inside a mark. */
+
+.reading { min-height: 3.2rem; margin-top: 1rem; font-size: 0.95rem; color: var(--ink-2); max-width: 46rem; }
+.reading strong { color: var(--ink); }
+
+/* ---------------------------------------------------------------- the attack as a map */
+
+.path-choice { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 2rem; }
+.path-choice button { display: inline-flex; align-items: baseline; gap: 0.5rem; padding: 0.5rem 0.8rem; font-size: 0.88rem; line-height: 1.4; text-align: left; background: none; border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; }
+.path-choice button:hover { background: var(--wash); }
+.path-choice button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+.path-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--ink); padding-bottom: 0.6rem; }
+.path-stages li { display: grid; align-content: end; padding: 0 0.35rem; text-align: center; }
+.path-stage { font: 400 1.25rem/1.2 var(--serif); }
+.path-meaning { display: none; font-size: 0.78rem; line-height: 1.35; color: var(--ink-3); text-wrap: balance; }
+@media (width >= 48rem) { .path-stages li { align-content: start; } .path-stage { font-size: 1.45rem; } .path-meaning { display: block; margin-top: 0.2rem; } }
+
+.path-field { position: relative; }
+.path-row { position: relative; height: 4.25rem; }
+.path-file { position: absolute; inset: 0.45rem 0 auto; font: 0.78rem/1.4 var(--mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.path-file { z-index: 2; }
+.path-file .name { overflow-wrap: normal; background: var(--paper); padding-right: 0.4rem; }
+/* The file itself: a line that runs through every stage. */
+.path-line { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.path-line::before { content: ""; position: absolute; left: 0; right: 0; top: calc(2.8125rem - 0.5px); height: 1px; background: var(--rule-strong); }
+.path-cell { position: relative; }
+
+.station { position: absolute; left: 50%; top: 2.8125rem; width: 2.5rem; height: 2.75rem; translate: -50% -50%; display: grid; place-items: center; padding: 0; background: none; border: 0; cursor: pointer; z-index: 2; }
+.station > span { width: 0.8rem; height: 0.8rem; background: var(--tone); outline: 3px solid var(--paper); transition: scale 0.15s ease; }
+.station[data-size="2"] > span { width: 1.05rem; height: 1.05rem; }
+.station[data-size="3"] > span { width: 1.3rem; height: 1.3rem; }
+.station[data-size="4"] > span { width: 1.55rem; height: 1.55rem; }
+.station:hover > span { scale: 1.2; }
+.station:focus-visible { outline-offset: -2px; }
+/* Not part of the chain that is drawn: still there, but only its outline. */
+.station-aside > span { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--tone); }
+.station-start { position: absolute; left: 50%; top: 2.8125rem; width: 0.8rem; height: 0.8rem; translate: -50% -50%; rotate: 45deg; background: var(--paper); border: 2px solid var(--ink); z-index: 2; }
+
+.path-stroke { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; animation: draw 0.9s cubic-bezier(0.4, 0.1, 0.2, 1); }
+.path-stroke path { fill: none; stroke: var(--ink); stroke-width: 2.5px; stroke-linejoin: round; stroke-linecap: round; }
+@keyframes draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* ---------------------------------------------------------------- files as small pages */
+
+.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 1.75rem 1.5rem; margin-top: 1.75rem; }
+.page-button { display: grid; gap: 0.15rem; width: 100%; max-width: 11rem; padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
+.leaf { display: block; width: 100%; background: var(--sheet); border: 1px solid var(--rule-strong); margin-bottom: 0.45rem; transition: border-color 0.15s ease; }
+.page-button:hover .leaf { border-color: var(--ink); }
+.page-button:hover .page-name { text-decoration-thickness: 2px; }
+.page-text { fill: none; stroke: var(--rule-strong); stroke-width: 0.8; }
+.page-hatch { stroke: var(--rule-strong); stroke-width: 0.6; }
+.page-mark { fill: var(--tone); }
+.page-marked-text { stroke: var(--sheet); stroke-width: 0.8; }
+.page-name { font: 500 0.82rem/1.45 var(--mono); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.page-facts { font-size: 0.82rem; line-height: 1.45; color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- the strip of stages in a table */
+
+.strip { display: inline-flex; gap: 2px; vertical-align: middle; }
+.strip-stage { width: 0.62rem; height: 0.62rem; background: var(--tone); }
+.strip-empty { background: none; box-shadow: inset 0 0 0 1px var(--rule-strong); }
+
+/* ---------------------------------------------------------------- one file, two readings */
+
+.specimen-choice { display: inline-flex; border: 1px solid var(--ink); }
+.specimen-choice button { padding: 0.6rem 1rem; font-size: 0.93rem; font-weight: 600; background: none; border: 0; cursor: pointer; }
+.specimen-choice button + button { border-left: 1px solid var(--ink); }
+.specimen-choice button:hover { background: var(--wash); }
+.specimen-choice button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.specimen-choice button:focus-visible { outline-offset: 3px; }
+.specimen-sheets { display: grid; gap: 1.75rem 3rem; margin-top: 1.5rem; align-items: start; }
+@media (width >= 60rem) { .specimen-sheets { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
+.specimen-page { display: grid; gap: 0.75rem; align-content: start; min-height: 21rem; padding: 1.75rem 1.5rem; background: var(--sheet); border: 1px solid var(--rule-strong); font: 1.02rem/1.55 var(--serif); }
+.specimen-title { font-size: 1.6rem; line-height: 1.2; }
+.specimen-image { width: fit-content; padding: 0.9rem 1.6rem; border: 1px solid var(--rule-strong); font: 0.85rem var(--mono); color: var(--ink-3); }
+.specimen-hidden { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.6rem; margin-inline: -0.6rem; padding: 0.5rem 0.6rem; background: var(--wash); font: 0.86rem/1.55 var(--mono); overflow-wrap: anywhere; animation: appear 0.45s ease both; }
+@keyframes appear { from { opacity: 0; translate: 0 -0.35rem; } }
+.specimen-mark { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; font: 600 0.8rem/1 var(--mono); color: var(--paper); background: var(--ink); }
+.specimen-notes { display: grid; gap: 1rem; }
+.specimen-notes li { display: grid; grid-template-columns: 1.35rem minmax(0, 1fr); gap: 0.8rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--ink-2); transition: opacity 0.3s ease; }
+.specimen-notes li:first-child { padding-top: 0; border-top: 0; }
+.specimen-notes strong { color: var(--ink); }
+[data-reading="person"] .specimen-notes .specimen-mark { color: var(--ink); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+
+@media (forced-colors: active) { .station > span, .strip-stage, .page-mark { forced-color-adjust: none; } }
+
+/* ---------------------------------------------------------------- how sure is this */
+
+.hundreds { display: grid; grid-template-columns: repeat(2, minmax(0, 13rem)); gap: 1.5rem 3rem; margin-top: 1.75rem; }
+@media (width < 27rem) { .hundreds { gap: 1.25rem; } }
+.hundred svg { display: block; width: 100%; }
+.hundred rect { fill: var(--tone); }
+/* The other verdicts keep their colour but step back, so that the shape of this one stands out. */
+.hundred .hundred-other { fill-opacity: 0.16; stroke: var(--tone); stroke-opacity: 0.45; stroke-width: 0.6; }
+.hundred figcaption { margin-top: 0.7rem; font-size: 0.93rem; line-height: 1.45; color: var(--ink-2); }
+.hundred figcaption strong { display: block; font: 400 1.6rem/1.2 var(--serif); color: var(--ink); }
+
+.key-ordinary, .key-malicious { display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.15rem; border: 1.5px solid var(--ink); }
+.key-malicious { background: var(--ink); }
+.scale { position: relative; height: 1.5rem; margin-top: 1.5rem; font: 0.78rem/1.4 var(--mono); color: var(--ink-3); border-bottom: 1px solid var(--ink); }
+.scale span { position: absolute; translate: -50% 0; }
+.scale span:first-child { translate: 0 0; }
+.scale span:last-child { translate: -100% 0; }
+.weighed { display: grid; gap: 0.15rem; padding: 0.9rem 0; border-bottom: 1px solid var(--rule); }
+.weighed-title { font-weight: 600; line-height: 1.45; }
+.weighed-words { font-size: 0.9rem; color: var(--ink-3); }
+.weighed-words strong { color: var(--ink); }
+.weighed-line { position: relative; height: 1.5rem; margin-inline: 0.45rem; }
+.weighed-line::before { content: ""; position: absolute; inset: calc(50% - 0.5px) 0 auto; height: 1px; background: var(--rule); }
+.weighed-span { position: absolute; top: calc(50% - 1.25px); height: 2.5px; background: var(--ink); }
+.weighed-ordinary, .weighed-malicious { position: absolute; top: 50%; width: 0.9rem; height: 0.9rem; translate: -50% -50%; background: var(--ink); border: 1.5px solid var(--ink); }
+.weighed-ordinary { background: var(--sheet); z-index: 1; width: 0.8rem; height: 0.8rem; }
+[data-weight="weak"] .weighed-span, [data-weight="unknown"] .weighed-span { background: var(--rule-strong); }
+
+@media (forced-colors: active) { .hundred rect, .weighed-line > span, .key-ordinary, .key-malicious { forced-color-adjust: none; } }

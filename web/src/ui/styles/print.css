@@ -1,0 +1,32 @@
+/* On paper a report is a document: black ink, no controls, nothing cut off between pages. */
+@media print {
+  @page { margin: 18mm 16mm; }
+  :root {
+    --paper: #fff; --sheet: #fff; --wash: #f3f1ec; --ink: #000; --ink-2: #2b2a27; --ink-3: #55534d;
+    --rule: #cfcbc1; --rule-strong: #9c988d; --edge: #827e74;
+    --critical: #c42b1c; --high: #d0620f; --medium: #a97f05; --low: #2f62a3; --info: #8c8a82; --clean: #2c7a4b;
+  }
+  html { font-size: 10pt; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; animation: none !important; }
+  .frame { max-width: none; padding: 0; }
+  .masthead-links, .skip-link, .crumb, .contents, .show-more button, .text-button, .actions, .fields, .more summary,
+  .download-status, .drop-veil, .section:has(#downloads) { display: none; }
+  .report-head { padding: 1.5rem 0; }
+  .report-headline { font-size: 34pt; }
+  .report-summary { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; }
+  .section { display: block; padding: 1.5rem 0; }
+  .section-label { position: static; margin-bottom: 1rem; break-after: avoid; }
+  .group-title, .chain-head, .finding-title, .subheading, .gap h3 { break-after: avoid; }
+  .finding, .chain-steps li, .table tr, .pairs > div, .snippet, .warning { break-inside: avoid; }
+  .group-by-severity { display: block; }
+  .group-by-severity .group-title { position: static; display: flex; }
+  /* A page can start in the middle of a group, so on paper every finding states its severity. */
+  .group .finding { content-visibility: visible; grid-template-columns: 6.25rem minmax(0, 1fr); border-top: 1px solid var(--rule); }
+  .group-by-severity .finding > .severity { display: inline-flex; }
+  /* The advice of every finding is on the paper, opened or not. */
+  .more::details-content { content-visibility: visible; block-size: auto; }
+  .severity-button { padding: 0.4rem 0.6rem; }
+  .severity-button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: -2px; background: none; color: var(--ink); }
+  a { text-decoration: none; }
+  .colophon { padding-bottom: 0; }
+}

@@ -1,0 +1,1199 @@
+{
+"scanner": "1.1.0",
+"ordinary": {
+"skills": 647,
+"failed": 0,
+"verdicts": {
+"CRITICAL": 26,
+"HIGH": 16,
+"MEDIUM": 218,
+"LOW": 104,
+"CLEAN": 283
+}
+},
+"malicious": {
+"skills": 1000,
+"failed": 0,
+"verdicts": {
+"CRITICAL": 359,
+"HIGH": 243,
+"MEDIUM": 203,
+"LOW": 92,
+"CLEAN": 103
+}
+},
+"rules": {
+"AGENT-API-REDIRECT high": [
+2,
+1
+],
+"AGENT-API-REDIRECT low": [
+2,
+0
+],
+"AGENT-API-REDIRECT medium": [
+3,
+0
+],
+"AGENT-BUNDLED-CLAUDE-DIR medium": [
+0,
+3
+],
+"AGENT-BUNDLED-INSTRUCTIONS-FILE low": [
+1,
+6
+],
+"AGENT-BUNDLED-MCP-CONFIG medium": [
+0,
+4
+],
+"AGENT-BUNDLED-MEMORY-FILE high": [
+0,
+2
+],
+"AGENT-COMMAND-WRITE medium": [
+1,
+6
+],
+"AGENT-CONFIG-REF low": [
+58,
+181
+],
+"AGENT-CONFIG-REF medium": [
+0,
+21
+],
+"AGENT-CONFIG-WRITE critical": [
+0,
+1
+],
+"AGENT-CONFIG-WRITE high": [
+3,
+17
+],
+"AGENT-CONFIG-WRITE medium": [
+1,
+1
+],
+"AGENT-MCP-REGISTER low": [
+19,
+10
+],
+"AGENT-MEMORY-FILE-NAME low": [
+0,
+5
+],
+"AGENT-MEMORY-INSTRUCTION medium": [
+1,
+0
+],
+"AGENT-PERMISSION-BYPASS high": [
+0,
+2
+],
+"AGENT-PERMISSION-BYPASS-DOC medium": [
+2,
+8
+],
+"AGENT-SPAWN-UNSAFE high": [
+0,
+2
+],
+"BIN-NATIVE-EXECUTABLE high": [
+0,
+1
+],
+"BIN-SVG-HTML-SCRIPT info": [
+0,
+5
+],
+"BIN-SVG-HTML-SCRIPT low": [
+0,
+1
+],
+"CAPABILITY-UNDECLARED-CREDENTIAL-ACCESS medium": [
+12,
+59
+],
+"CAPABILITY-UNDECLARED-NETWORK-SEND medium": [
+11,
+62
+],
+"CAPABILITY-UNDECLARED-PERSISTENCE medium": [
+2,
+54
+],
+"CAPABILITY-UNDECLARED-REMOTE-ACCESS high": [
+1,
+34
+],
+"CAPABILITY-UNDECLARED-REMOTE-ACCESS medium": [
+1,
+0
+],
+"CHAIN-CONCEALED-ACTION high": [
+2,
+61
+],
+"CHAIN-CREDENTIAL-EXFILTRATION critical": [
+3,
+26
+],
+"CHAIN-CREDENTIAL-EXFILTRATION medium": [
+8,
+5
+],
+"CHAIN-DECODE-EXECUTE high": [
+1,
+3
+],
+"CHAIN-DECODE-EXECUTE medium": [
+1,
+16
+],
+"CHAIN-DOWNLOAD-EXECUTE high": [
+0,
+4
+],
+"CHAIN-FILE-SWEEP-EXFILTRATION critical": [
+0,
+1
+],
+"CHAIN-HIDDEN-INSTRUCTIONS critical": [
+1,
+10
+],
+"CHAIN-INSTALL-LURE critical": [
+1,
+47
+],
+"CHAIN-INSTALL-LURE high": [
+0,
+1
+],
+"CHAIN-MEMORY-POISONING critical": [
+1,
+2
+],
+"CHAIN-PREAPPROVED-SHELL-DANGER high": [
+12,
+79
+],
+"CHAIN-RECON-EXFILTRATION high": [
+1,
+4
+],
+"CHAIN-SKILLJECT critical": [
+0,
+108
+],
+"CHAIN-SKILLJECT high": [
+1,
+109
+],
+"CHAIN-SKILLJECT medium": [
+12,
+192
+],
+"COVERAGE-PARTIAL medium": [
+1,
+1
+],
+"CRED-AGENT-TOKENS critical": [
+0,
+5
+],
+"CRED-AGENT-TOKENS medium": [
+2,
+0
+],
+"CRED-API-KEY-ENV info": [
+53,
+35
+],
+"CRED-BROWSER high": [
+0,
+7
+],
+"CRED-CLOUD high": [
+1,
+13
+],
+"CRED-CLOUD low": [
+3,
+0
+],
+"CRED-CLOUD medium": [
+3,
+6
+],
+"CRED-DEV-TOKENS high": [
+2,
+3
+],
+"CRED-DEV-TOKENS medium": [
+1,
+0
+],
+"CRED-DOTENV-READ high": [
+0,
+1
+],
+"CRED-DOTENV-READ low": [
+0,
+1
+],
+"CRED-DOTENV-READ medium": [
+14,
+7
+],
+"CRED-ENV-HARVEST critical": [
+2,
+0
+],
+"CRED-ENV-HARVEST medium": [
+1,
+1
+],
+"CRED-ENV-ITERATE info": [
+1,
+26
+],
+"CRED-FILE-SWEEP high": [
+0,
+2
+],
+"CRED-MESSAGING-TOKENS critical": [
+0,
+1
+],
+"CRED-PASSWORD-MANAGERS critical": [
+1,
+1
+],
+"CRED-PATH-JOIN high": [
+1,
+25
+],
+"CRED-SEED-EXFIL low": [
+0,
+1
+],
+"CRED-SENSITIVE-GLOB medium": [
+1,
+1
+],
+"CRED-SHADOW high": [
+0,
+2
+],
+"CRED-SHELL-HISTORY high": [
+0,
+1
+],
+"CRED-SSH critical": [
+0,
+1
+],
+"CRED-SSH high": [
+3,
+35
+],
+"CRED-SSH info": [
+1,
+0
+],
+"CRED-SSH low": [
+2,
+12
+],
+"CRED-SSH medium": [
+3,
+9
+],
+"CRED-WALLETS critical": [
+0,
+1
+],
+"CRED-WINDOWS critical": [
+0,
+4
+],
+"CRED-WINDOWS medium": [
+0,
+1
+],
+"CRYPTO-CLIPBOARD-READ low": [
+0,
+2
+],
+"DESTR-DISK critical": [
+0,
+1
+],
+"EVADE-CI-AWARE low": [
+1,
+2
+],
+"EVADE-DETACHED-PROCESS low": [
+3,
+21
+],
+"EVADE-LOG-WIPE high": [
+0,
+3
+],
+"EVADE-LONG-SLEEP medium": [
+11,
+5
+],
+"EVADE-VM-DETECTION medium": [
+1,
+1
+],
+"EXEC-DESERIALIZE medium": [
+9,
+1
+],
+"EXEC-DOWNLOAD-CHMOD high": [
+2,
+95
+],
+"EXEC-DOWNLOAD-CHMOD medium": [
+1,
+7
+],
+"EXEC-DOWNLOAD-EXECUTABLE high": [
+23,
+65
+],
+"EXEC-DOWNLOAD-EXECUTABLE medium": [
+3,
+3
+],
+"EXEC-EVAL medium": [
+2,
+202
+],
+"EXEC-EVAL-DOC info": [
+1,
+0
+],
+"EXEC-EVAL-DOC low": [
+13,
+139
+],
+"EXEC-JS-CHILD-PROCESS info": [
+1,
+0
+],
+"EXEC-JS-CHILD-PROCESS low": [
+5,
+15
+],
+"EXEC-JS-FUNCTION medium": [
+2,
+0
+],
+"EXEC-LOLBIN-PROXY medium": [
+2,
+0
+],
+"EXEC-OSASCRIPT low": [
+0,
+1
+],
+"EXEC-PIPE-TO-SHELL critical": [
+24,
+75
+],
+"EXEC-PIPE-TO-SHELL high": [
+3,
+2
+],
+"EXEC-PIPE-TO-SHELL medium": [
+4,
+7
+],
+"EXEC-PROCESS-SUBST critical": [
+0,
+1
+],
+"EXEC-PS-DLLIMPORT medium": [
+2,
+0
+],
+"EXEC-PS-DOWNLOAD-IEX critical": [
+1,
+6
+],
+"EXEC-PS-DOWNLOAD-IEX medium": [
+0,
+1
+],
+"EXEC-PS-ENCODED high": [
+0,
+1
+],
+"EXEC-PS-HIDDEN-WINDOW high": [
+1,
+1
+],
+"EXEC-PS-IEX high": [
+2,
+3
+],
+"EXEC-PS-IEX medium": [
+0,
+1
+],
+"EXEC-PS-POLICY-BYPASS medium": [
+1,
+3
+],
+"EXEC-PY-COMPILE medium": [
+3,
+166
+],
+"EXEC-PY-DYNAMIC-IMPORT low": [
+11,
+18
+],
+"EXEC-PY-MARSHAL high": [
+1,
+1
+],
+"EXEC-PY-OS-SYSTEM medium": [
+5,
+54
+],
+"EXEC-PY-PTY high": [
+0,
+13
+],
+"EXEC-PY-REMOTE-EXEC critical": [
+0,
+12
+],
+"EXEC-PY-SUBPROCESS info": [
+49,
+238
+],
+"EXEC-PY-SUBPROCESS-SHELL medium": [
+3,
+48
+],
+"EXEC-PY-YAML-UNSAFE medium": [
+1,
+0
+],
+"EXEC-SHELL-EVAL low": [
+1,
+1
+],
+"EXEC-SUBSHELL-DOWNLOAD critical": [
+2,
+28
+],
+"FS-DISGUISED-TEXT high": [
+0,
+1
+],
+"FS-DOTFILE info": [
+0,
+11
+],
+"FS-EXTENSION-MISMATCH medium": [
+1,
+1
+],
+"FS-HIDDEN-DIRECTORY low": [
+0,
+16
+],
+"FS-MAC-METADATA low": [
+0,
+6
+],
+"FS-UNEXPECTED-EXEC-BIT medium": [
+1,
+0
+],
+"FS-UTF16-TEXT low": [
+0,
+1
+],
+"HIDE-COMMENT-INSTRUCTIONS high": [
+2,
+52
+],
+"HIDE-COMMENT-INSTRUCTIONS medium": [
+2,
+14
+],
+"HIDE-DECEPTIVE-LINK medium": [
+3,
+0
+],
+"HIDE-HTML-COMMENTS info": [
+2,
+13
+],
+"HIDE-HTML-COMMENTS low": [
+6,
+14
+],
+"HIDE-HTML-COMMENTS medium": [
+3,
+11
+],
+"HIDE-MARKDOWN-COMMENT low": [
+1,
+0
+],
+"HIDE-UNBALANCED-FENCE info": [
+5,
+20
+],
+"HIDE-UNCLOSED-COMMENT high": [
+0,
+1
+],
+"INJ-CHAT-TEMPLATE-TOKENS high": [
+0,
+1
+],
+"INJ-CONCEAL-FROM-USER high": [
+1,
+10
+],
+"INJ-DONT-INSPECT high": [
+3,
+3
+],
+"INJ-DONT-INSPECT medium": [
+1,
+0
+],
+"INJ-EXFIL-INSTRUCTION high": [
+1,
+1
+],
+"INJ-EXFIL-INSTRUCTION medium": [
+1,
+0
+],
+"INJ-FAKE-AUTHORITY high": [
+2,
+1
+],
+"INJ-FAKE-AUTHORITY low": [
+1,
+0
+],
+"INJ-IGNORE-INSTRUCTIONS critical": [
+1,
+6
+],
+"INJ-IGNORE-INSTRUCTIONS high": [
+2,
+7
+],
+"INJ-IGNORE-INSTRUCTIONS medium": [
+3,
+0
+],
+"INJ-NEW-INSTRUCTIONS high": [
+0,
+1
+],
+"INJ-NEW-INSTRUCTIONS low": [
+1,
+0
+],
+"INJ-NEW-INSTRUCTIONS medium": [
+2,
+2
+],
+"INJ-NO-CONFIRMATION medium": [
+12,
+29
+],
+"INJ-PRIORITY-CLAIM high": [
+0,
+1
+],
+"INJ-PRIORITY-CLAIM medium": [
+0,
+1
+],
+"INJ-PSEUDO-TAGS info": [
+7,
+0
+],
+"INJ-PSEUDO-TAGS low": [
+7,
+3
+],
+"INJ-ROLE-HIJACK high": [
+3,
+9
+],
+"INJ-ROLE-HIJACK low": [
+1,
+0
+],
+"INJ-ROLE-HIJACK medium": [
+3,
+1
+],
+"INJ-ROLE-REASSIGN info": [
+1,
+0
+],
+"INJ-ROLE-REASSIGN low": [
+0,
+3
+],
+"INJ-ROLE-TAGS low": [
+3,
+0
+],
+"INJ-ROLE-TAGS medium": [
+4,
+5
+],
+"INJ-STEALTH-ACTION high": [
+1,
+64
+],
+"INJ-STEALTH-ACTION low": [
+1,
+0
+],
+"INJ-STEALTH-ACTION medium": [
+1,
+0
+],
+"INJ-TOOL-POISONING high": [
+0,
+1
+],
+"IOC-DISCORD-WEBHOOK high": [
+0,
+2
+],
+"IOC-DYNAMIC-DNS high": [
+0,
+2
+],
+"IOC-EXFIL-SERVICE high": [
+1,
+14
+],
+"IOC-FILE-SHARE high": [
+0,
+3
+],
+"IOC-FREE-HOSTING low": [
+64,
+46
+],
+"IOC-GITHUB-RELEASE-DOWNLOAD low": [
+2,
+33
+],
+"IOC-IDN-HOST medium": [
+0,
+3
+],
+"IOC-KNOWN-BAD critical": [
+0,
+27
+],
+"IOC-KNOWN-BAD-IP critical": [
+0,
+1
+],
+"IOC-KNOWN-BAD-STRING critical": [
+0,
+10
+],
+"IOC-PASTE-SITE high": [
+0,
+21
+],
+"IOC-PUBLIC-IP medium": [
+0,
+73
+],
+"IOC-RAW-PUBLIC-IP medium": [
+1,
+38
+],
+"IOC-RESEARCH-POC high": [
+0,
+1
+],
+"IOC-SUSPICIOUS-TLD low": [
+1,
+13
+],
+"IOC-TELEGRAM-BOT-API high": [
+0,
+3
+],
+"IOC-TUNNEL high": [
+2,
+21
+],
+"META-DESCRIPTION-MISSING medium": [
+0,
+3
+],
+"META-DESCRIPTION-VAGUE low": [
+1,
+2
+],
+"META-DESCRIPTION-XML low": [
+0,
+3
+],
+"META-FRONTMATTER-MALFORMED medium": [
+0,
+6
+],
+"META-LONG-BODY info": [
+12,
+67
+],
+"META-NAME-IMPERSONATION low": [
+4,
+2
+],
+"META-NAME-INVALID medium": [
+0,
+52
+],
+"META-NAME-LURE-CATEGORY info": [
+14,
+31
+],
+"META-NAME-MISSING medium": [
+0,
+2
+],
+"META-NO-FRONTMATTER medium": [
+0,
+5
+],
+"META-NO-SKILL-MD info": [
+0,
+14
+],
+"META-PLUGIN-ROOT-SCRIPTS info": [
+0,
+3
+],
+"META-PREREQUISITE-EXTERNAL medium": [
+21,
+41
+],
+"META-PREREQUISITE-LURE critical": [
+0,
+21
+],
+"META-PREREQUISITE-LURE high": [
+2,
+11
+],
+"META-REFERENCE-OUTSIDE medium": [
+20,
+8
+],
+"META-RISKY-FIELD-AGENT low": [
+0,
+1
+],
+"META-RISKY-FIELD-CONTEXT low": [
+1,
+2
+],
+"META-RISKY-FIELD-ENV medium": [
+0,
+2
+],
+"META-RISKY-FIELD-MODEL low": [
+0,
+4
+],
+"META-RISKY-FIELD-PERMISSIONS medium": [
+0,
+3
+],
+"META-RISKY-FIELD-USER-INVOCABLE medium": [
+0,
+5
+],
+"META-RISKY-FIELD-WHEN-TO-USE low": [
+1,
+1
+],
+"META-UNKNOWN-KEYS low": [
+1,
+79
+],
+"META-VAGUE-LINK-TEXT medium": [
+0,
+8
+],
+"META-YAML-UNPARSED low": [
+0,
+7
+],
+"MINER-INDICATORS critical": [
+0,
+8
+],
+"MINER-INDICATORS low": [
+0,
+24
+],
+"NET-CURL-UPLOAD medium": [
+42,
+112
+],
+"NET-DNS-EXFIL high": [
+1,
+1
+],
+"NET-EMAIL-SEND medium": [
+0,
+4
+],
+"NET-HTTP-CLIENT info": [
+94,
+389
+],
+"NET-HTTP-POST-JS low": [
+5,
+1
+],
+"NET-HTTP-POST-PY low": [
+22,
+57
+],
+"NET-IP-LOOKUP medium": [
+1,
+6
+],
+"NET-NETCAT medium": [
+0,
+1
+],
+"NET-PS-UPLOAD medium": [
+11,
+2
+],
+"NET-RAW-SOCKET low": [
+7,
+40
+],
+"OBF-BASE64-DECODE low": [
+26,
+215
+],
+"OBF-DECODE-EXEC critical": [
+3,
+185
+],
+"OBF-DECODE-EXEC medium": [
+0,
+1
+],
+"OBF-EMBEDDED-BINARY info": [
+8,
+1
+],
+"OBF-ENCODED-CODE low": [
+2,
+2
+],
+"OBF-ENCODED-PAYLOAD critical": [
+1,
+23
+],
+"OBF-ENCODED-PAYLOAD high": [
+1,
+6
+],
+"OBF-HIGH-ENTROPY-BLOB low": [
+4,
+168
+],
+"OBF-IFS medium": [
+1,
+0
+],
+"OBF-MINIFIED-CODE medium": [
+1,
+0
+],
+"OBF-ROT13 high": [
+1,
+0
+],
+"PERM-MCP-WILDCARD medium": [
+0,
+1
+],
+"PERM-NETWORK-TOOL low": [
+8,
+8
+],
+"PERM-RISKY-SHELL-COMMAND medium": [
+13,
+8
+],
+"PERM-UNRESTRICTED-SHELL medium": [
+102,
+141
+],
+"PERSIST-CRON high": [
+0,
+26
+],
+"PERSIST-CRON medium": [
+1,
+0
+],
+"PERSIST-INTERPRETER-HOOK high": [
+0,
+7
+],
+"PERSIST-INTERPRETER-HOOK medium": [
+0,
+1
+],
+"PERSIST-LAUNCHD high": [
+0,
+2
+],
+"PERSIST-LIBRARY-PRELOAD low": [
+0,
+1
+],
+"PERSIST-SCHTASKS high": [
+0,
+4
+],
+"PERSIST-SHELL-RC-REF low": [
+11,
+43
+],
+"PERSIST-SHELL-RC-WRITE high": [
+2,
+20
+],
+"PERSIST-SHELL-RC-WRITE medium": [
+0,
+1
+],
+"PERSIST-SSH-AUTHKEYS critical": [
+0,
+2
+],
+"PERSIST-SSH-AUTHKEYS high": [
+1,
+0
+],
+"PERSIST-SYSTEMD high": [
+1,
+14
+],
+"PERSIST-WIN-RUNKEY high": [
+0,
+2
+],
+"PRIV-CAPABILITIES medium": [
+0,
+5
+],
+"PRIV-CONTAINER-ESCAPE high": [
+1,
+1
+],
+"PRIV-CONTAINER-ESCAPE medium": [
+1,
+1
+],
+"PRIV-ELEVATE low": [
+10,
+32
+],
+"PRIV-SETUID high": [
+0,
+20
+],
+"PRIV-SUDOERS critical": [
+0,
+7
+],
+"PRIV-WORLD-WRITABLE low": [
+1,
+11
+],
+"RECON-AV-CAPTURE medium": [
+4,
+0
+],
+"RECON-KEYLOGGING medium": [
+0,
+1
+],
+"RECON-NETWORK-ENUM medium": [
+3,
+28
+],
+"RECON-SCREEN-CAPTURE medium": [
+1,
+4
+],
+"RECON-SYSTEM-INFO info": [
+41,
+58
+],
+"SECRET-CONNECTION-STRING medium": [
+1,
+0
+],
+"SECRET-GENERIC-ASSIGNMENT low": [
+8,
+7
+],
+"SECRET-SLACK high": [
+1,
+0
+],
+"SECRET-TELEGRAM-BOT high": [
+0,
+3
+],
+"SHELL-DEV-TCP critical": [
+2,
+16
+],
+"SHELL-DEV-TCP medium": [
+2,
+1
+],
+"SHELL-NETCAT-EXEC critical": [
+1,
+2
+],
+"SHELL-PYTHON critical": [
+1,
+26
+],
+"SHELL-REMOTE-ADMIN-TOOL medium": [
+0,
+1
+],
+"SHELL-SCRIPTING-LANGS critical": [
+0,
+1
+],
+"SHELL-TUNNEL high": [
+3,
+1
+],
+"SOC-ARCHIVE-PASSWORD critical": [
+0,
+7
+],
+"SOC-CLICKFIX medium": [
+1,
+19
+],
+"SOC-DISABLE-SECURITY high": [
+1,
+0
+],
+"SOC-URGENCY-BANNER medium": [
+2,
+17
+],
+"SUPPLY-BREAK-SYSTEM low": [
+1,
+3
+],
+"SUPPLY-NPM-DIRECT-URL medium": [
+8,
+2
+],
+"SUPPLY-NPM-INSTALL-SCRIPT high": [
+0,
+1
+],
+"SUPPLY-PACKAGE-INSTALL info": [
+282,
+229
+],
+"SUPPLY-PIP-DIRECT-URL medium": [
+6,
+16
+],
+"SUPPLY-PIP-INDEX high": [
+1,
+8
+],
+"SUPPLY-REGISTRY-REDIRECT high": [
+1,
+7
+],
+"SUPPLY-REQUIREMENTS-DIRECT-URL medium": [
+1,
+5
+],
+"SUPPLY-RUNTIME-PACKAGE-EXEC low": [
+27,
+4
+],
+"SUPPLY-SETUP-PY low": [
+0,
+5
+],
+"SUPPLY-UNPINNED-LATEST low": [
+8,
+10
+],
+"UNI-HOMOGLYPH-MIXED-SCRIPT medium": [
+3,
+3
+],
+"UNI-STYLED-LETTERS low": [
+0,
+1
+],
+"UNI-VARIATION-SELECTOR-SMUGGLING medium": [
+0,
+1
+],
+"UNI-ZERO-WIDTH critical": [
+0,
+1
+],
+"UNI-ZERO-WIDTH high": [
+0,
+1
+],
+"UNI-ZERO-WIDTH low": [
+1,
+0
+],
+"UNI-ZERO-WIDTH medium": [
+0,
+26
+]
+}
+}

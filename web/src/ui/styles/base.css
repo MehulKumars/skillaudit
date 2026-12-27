@@ -1,0 +1,183 @@
+:root {
+  --paper: #f5f3ee;
+  --sheet: #fcfbf8;
+  --wash: #ebe8e0;
+  --ink: #161614;
+  --ink-2: #45443f;
+  --ink-3: #625f58;
+  --rule: #d9d5cb;
+  --rule-strong: #b3aea2;
+  /* The edge of a control has to stand out from the page (WCAG 1.4.11). */
+  --edge: #827e74;
+
+  --critical: #c42b1c;
+  --high: #d0620f;
+  --medium: #a97f05;
+  --low: #2f62a3;
+  --info: #8c8a82;
+  --clean: #2c7a4b;
+
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, "Bitstream Charter", Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121210;
+    --sheet: #1a1916;
+    --wash: #23221e;
+    --ink: #ecebe5;
+    --ink-2: #bdbbb2;
+    --ink-3: #9c9a91;
+    --rule: #2f2e29;
+    --rule-strong: #4f4d46;
+    --edge: #7b786f;
+    --critical: #ff6a5c;
+    --high: #f08a3c;
+    --medium: #e3b53c;
+    --low: #78a6e8;
+    --info: #8f8d85;
+    --clean: #5cc285;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+/* A display rule on a class would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
+
+html { background: var(--paper); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure, blockquote, pre { margin: 0; font-weight: inherit; }
+ol, ul { padding: 0; list-style: none; }
+strong, b { font-weight: 600; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+code { font: 0.88em var(--mono); background: var(--wash); padding: 0.1em 0.3em; }
+button, input, select, textarea { font: inherit; color: inherit; }
+summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* Headings and boxes that receive focus from the page itself, not from the Tab key. */
+[tabindex="-1"]:focus { outline: none; }
+::selection { background: var(--ink); color: var(--paper); }
+
+.frame { max-width: 74rem; margin: 0 auto; padding: 0 1.25rem; }
+@media (width >= 48rem) { .frame { padding: 0 2rem; } }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 3; padding: 0.6rem 1rem; background: var(--ink); color: var(--paper); }
+.skip-link:focus { top: 0.5rem; }
+
+/* Text from a stranger's files: always wraps, never reorders the words around it. */
+.name, .passage { unicode-bidi: isolate; overflow-wrap: anywhere; }
+.passage { white-space: pre-wrap; }
+.passage + .text-button { margin-left: 0.75rem; }
+
+/* ---------------------------------------------------------------- masthead and foot */
+
+.masthead { border-bottom: 1px solid var(--ink); }
+.masthead-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; }
+.wordmark { display: inline-flex; align-items: center; gap: 0.5rem; font: 600 0.95rem var(--mono); letter-spacing: -0.01em; }
+.wordmark-web { color: var(--ink-3); font-weight: 400; }
+.shield { width: 1.2rem; height: 1.2rem; flex: none; }
+.shield-body { fill: var(--ink); }
+.shield-glass { fill: none; stroke: var(--paper); stroke-width: 7; stroke-linecap: round; }
+.masthead-links { display: flex; align-items: center; gap: 0 1.5rem; font-size: 0.9rem; white-space: nowrap; }
+@media (width < 27rem) { .wordmark-web { display: none; } .masthead-links { gap: 0 0.9rem; font-size: 0.86rem; } }
+@media (width < 22rem) { .masthead-inner { flex-wrap: wrap; gap: 0 1rem; padding-block: 0.5rem; } }
+
+.colophon {
+  margin-top: 1rem; border-top: 1px solid var(--ink); padding: 1.25rem 0 3rem;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.35rem 2rem;
+  font-size: 0.85rem; color: var(--ink-3);
+}
+.colophon a { color: var(--ink); }
+
+/* ---------------------------------------------------------------- controls */
+
+.button {
+  font: 600 0.95rem/1.3 var(--sans);
+  color: var(--paper); background: var(--ink); border: 1px solid var(--ink);
+  padding: 0.75rem 1.25rem; border-radius: 2px; cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.button:hover { background: var(--ink-2); }
+.button-quiet { color: var(--ink); background: transparent; border-color: var(--edge); }
+.button-quiet:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.button-small { font-size: 0.88rem; padding: 0.5rem 0.9rem; }
+.text-button {
+  padding: 0.3rem 0; background: none; border: 0; cursor: pointer; text-align: left;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.text-button:hover { text-decoration-thickness: 2px; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.75rem; }
+.hint { font-size: 0.87rem; line-height: 1.5; color: var(--ink-3); text-wrap: pretty; }
+
+/* ---------------------------------------------------------------- numbered sections */
+
+main { counter-reset: section; }
+main:focus { outline: none; }
+.section { counter-increment: section; display: grid; gap: 1.5rem 2.5rem; padding: 3rem 0; border-top: 1px solid var(--ink); }
+.section-body { min-width: 0; }
+.section-label { font: 500 0.78rem/1.5 var(--mono); color: var(--ink-2); align-self: start; scroll-margin-top: 3rem; display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); }
+.section-label::before { content: counter(section, decimal-leading-zero) / ""; color: var(--ink); font-weight: 600; }
+@media (width >= 60rem) {
+  .section { grid-template-columns: 11rem minmax(0, 1fr); padding: 3.5rem 0; }
+  .section-label { position: sticky; top: 1.5rem; padding-top: 0.2rem; }
+}
+
+.prose { max-width: 40rem; color: var(--ink-2); }
+.subheading { font: 400 1.3rem/1.3 var(--serif); margin: 2.25rem 0 0.75rem; }
+.empty { font: 1.4rem/1.35 var(--serif); color: var(--ink-3); }
+
+/* term on the left, words on the right */
+.pairs { border-top: 1px solid var(--rule); max-width: 52rem; }
+.pairs > div { display: grid; gap: 0.1rem 1.5rem; padding: 0.8rem 0; border-bottom: 1px solid var(--rule); }
+.pairs dt { font-weight: 600; }
+.pairs dd { color: var(--ink-2); min-width: 0; }
+.pairs dd strong { color: var(--ink); }
+@media (width >= 40rem) { .pairs > div { grid-template-columns: 13rem minmax(0, 1fr); } }
+
+.statements { max-width: 52rem; border-top: 1px solid var(--rule); }
+.statements li { padding: 0.8rem 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); }
+.statements strong { color: var(--ink); }
+
+.steps { counter-reset: step; display: grid; gap: 0.7rem; max-width: 42rem; color: var(--ink-2); }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); }
+.steps li::before { content: counter(step) "."; font: 0.95rem/1.7 var(--mono); color: var(--ink); }
+
+/* ---------------------------------------------------------------- marks of risk */
+
+.tone-critical { --tone: var(--critical); }
+.tone-high { --tone: var(--high); }
+.tone-medium { --tone: var(--medium); }
+.tone-low { --tone: var(--low); }
+.tone-info { --tone: var(--info); }
+.tone-clean { --tone: var(--clean); }
+
+.swatch { flex: none; display: inline-block; width: 0.62rem; height: 0.62rem; background: var(--tone); }
+/* Hatched means unread: nothing is known about it. */
+.swatch-unknown { border: 1px solid var(--ink); background: repeating-linear-gradient(135deg, var(--ink) 0 1px, transparent 1px 3px); }
+.swatch-none { background: none; border: 1px solid var(--edge); }
+.verdict { display: inline-flex; align-items: center; gap: 0.5rem; font: 600 0.8rem/1.6 var(--mono); letter-spacing: 0.05em; white-space: nowrap; }
+.severity { display: inline-flex; align-items: center; gap: 0.5rem; font: 600 0.82rem/1.6 var(--mono); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* Windows high contrast replaces every background, and the marks are backgrounds. */
+@media (forced-colors: active) {
+  .swatch, .risk-fill, .verdict-rule > span, .bar > span, .log-fill { forced-color-adjust: none; }
+}
