@@ -7,7 +7,9 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PAGES = [ROOT / n for n in ("README.md", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md", "benchmark/README.md")] + \
-    sorted((ROOT / "docs").glob("*.md"))
+    sorted((ROOT / "docs").glob("*.md")) + \
+    [ROOT / "web" / n for n in ("README.md", "tools/demo/README.md", "vendor/skillaudit/README.md")] + \
+    sorted((ROOT / "web" / "docs").rglob("*.md"))
 FENCE = re.compile(r"^( *)```.*?^\1```", re.M | re.S)
 
 

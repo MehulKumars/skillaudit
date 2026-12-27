@@ -18,7 +18,7 @@
 
 <img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="880" alt="The film: the browser version's front page; a skill that says it reviews code; one command; the report's verdict, Do not install; the four lines that make the attack; the report's drawing of it; and how often the scanner is right.">
 
-[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 34 seconds). The page at its start is the browser version, which is not online yet.
+[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 34 seconds). It opens on the [browser version](web/README.md).
 
 </div>
 
@@ -44,6 +44,9 @@ Download `skillaudit.pyz` from the [latest release](https://github.com/MehulKuma
 python skillaudit.pyz path/to/skill    # one skill: a folder, a SKILL.md, a .zip or a .skill
 python skillaudit.pyz --discover       # every skill installed on this computer
 ```
+
+**In a browser.** The same scanner also runs inside a web page, and the files you check never leave it. The site is in
+[`web/`](web/README.md) and is not online yet.
 
 It works with skills for Claude Code, Codex, Cursor, Gemini, OpenClaw and others. All options are in [Usage](docs/USAGE.md).
 
@@ -154,10 +157,10 @@ on top of it. [The full record](benchmark/results/public-1.1.0.md) has every num
 | Use it | Judge it | Understand it |
 |---|---|---|
 | [Usage](docs/USAGE.md) | [How far to trust a verdict](docs/ASSURANCE.md) | [Architecture](docs/ARCHITECTURE.md) |
-| [GitHub Action](docs/GITHUB-ACTION.md) | [Security model](docs/SECURITY-MODEL.md) | [Detection](docs/DETECTION.md) |
-| [Changelog](CHANGELOG.md) | [Benchmark](benchmark/results/public-1.1.0.md) | [Rule catalog](docs/RULES.md) |
-| [Contributing](CONTRIBUTING.md) | [Security policy](SECURITY.md) | [Threat catalog](docs/THREAT-CATALOG.md) |
-| | [Roadmap](docs/ROADMAP.md) | [Course: how it all works](docs/COURSE.md) |
+| [Browser version](web/README.md) | [Security model](docs/SECURITY-MODEL.md) | [Detection](docs/DETECTION.md) |
+| [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.1.0.md) | [Rule catalog](docs/RULES.md) |
+| [Changelog](CHANGELOG.md) | [Security policy](SECURITY.md) | [Threat catalog](docs/THREAT-CATALOG.md) |
+| [Contributing](CONTRIBUTING.md) | [Roadmap](docs/ROADMAP.md) | [Course: how it all works](docs/COURSE.md) |
 
 ## Credits
 

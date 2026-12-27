@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner inside a web page.
+
 ### Fixed
 
 - A PDF full of escaped brackets that never close is read about ten times faster: 0.4 instead of 4 seconds for 600 KB.
