@@ -14,11 +14,13 @@
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-1f2328)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1f2328)](LICENSE)
 
+**[Try it in your browser](https://mehulkumars.github.io/skillaudit/)**
+
 [Quick start](#quick-start) · [Architecture](#architecture) · [Security](#security) · [How good is it?](#how-good-is-it) · [Documentation](docs/README.md)
 
 <img src="https://raw.githubusercontent.com/MehulKumars/skillaudit/media/preview.gif" width="880" alt="The film: the browser version's front page; a skill that says it reviews code; one command; the report's verdict, Do not install; the four lines that make the attack; the report's drawing of it; and how often the scanner is right.">
 
-[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 34 seconds). It opens on the [browser version](web/README.md).
+[The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (download, 34 seconds). It opens on the [browser version](https://mehulkumars.github.io/skillaudit/).
 
 </div>
 
@@ -32,21 +34,22 @@ You cannot check a skill by looking at it, because the agent reads things you do
 encoded commands, scripts three folders down. skillaudit reads all of it and tells you what it found, in which line, and why
 it matters.
 
-- **On your computer.** No upload, no account, and no AI model that a skill could talk into a good verdict.
+- **On your computer,** also in the browser. No upload, no account, and no AI model that a skill could talk into a good verdict.
 - **Without running anything.** The skill is only read.
 - **In one file.** Python 3.9 or newer is all it needs.
 
 ## Quick start
 
-Download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest), then:
+**In your browser.** Open [the site](https://mehulkumars.github.io/skillaudit/) and drop a skill on it. Nothing to install, and the files
+never leave the page. [How that is enforced](web/README.md#nothing-leaves-the-page-and-how-that-is-enforced).
+
+**On your computer.** It checks more, such as links and file permissions, and has no limit of 10 MB. Download
+`skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest), then:
 
 ```bash
 python skillaudit.pyz path/to/skill    # one skill: a folder, a SKILL.md, a .zip or a .skill
 python skillaudit.pyz --discover       # every skill installed on this computer
 ```
-
-**In a browser.** The same scanner also runs inside a web page, and the files you check never leave it. The site is in
-[`web/`](web/README.md) and is not online yet.
 
 It works with skills for Claude Code, Codex, Cursor, Gemini, OpenClaw and others. All options are in [Usage](docs/USAGE.md).
 

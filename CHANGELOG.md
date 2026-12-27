@@ -7,7 +7,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 
-- The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner inside a web page.
+- The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
+  inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 
 ### Fixed
 
