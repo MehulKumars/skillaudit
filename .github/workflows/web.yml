@@ -66,8 +66,16 @@ jobs:
       - run: npm ci
       # Chrome is part of the runner; the others are Playwright's own builds.
       - if: matrix.browser != 'chrome'
-        # The download sometimes hangs for good. Give it four minutes, then start again.
-        run: for i in 1 2 3; do timeout 240 npx playwright install --with-deps ${{ matrix.browser }} && exit 0; done; exit 1
+        # It sometimes hangs for good. Then stop what it left running, which would hold the lock of the package system,
+        # repair that system, and start again.
+        run: |
+          for i in 1 2 3; do
+            timeout 300 npx playwright install --with-deps ${{ matrix.browser }} && exit 0
+            sudo pkill -KILL -x 'apt-get|dpkg' || true
+            sleep 2
+            sudo dpkg --configure -a || true
+          done
+          exit 1
       - run: npm run test:e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
