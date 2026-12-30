@@ -18,9 +18,13 @@ python -m skillaudit path/to/skill
 ## Test
 
 ```bash
+bash scripts/check.sh                     # what GitHub runs for a pull request. Everything in the next line, and the build
 python -m unittest discover -s tests      # rules, built-in checks, hostile files, reports, lockfile, action, docs
 python tests/perf_redos.py 20             # every rule against text built to slow it down
 ```
+
+`git config core.hooksPath .githooks` makes the first one run before every push. The same tests run on a Mac every night
+when something changed.
 
 ## Change a rule
 

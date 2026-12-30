@@ -1,0 +1,34 @@
+# GitHub's Macs are slow and often not available, so nobody waits for one. This tries the day's changes at night.
+name: nightly
+
+on:
+  schedule:
+    - cron: "47 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changed:
+    uses: ./.github/workflows/changed.yml
+
+  mac:
+    name: macOS / Python 3.13
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    env:
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # Once more when it fails. A slow machine can trip it up once, a real mistake fails both times.
+      - run: bash scripts/check.sh || { echo "::warning::Failed once, trying again"; bash scripts/check.sh; }

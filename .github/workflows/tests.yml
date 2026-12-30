@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     paths-ignore: ["web/**", ".github/workflows/web.yml"]   # web.yml tests the browser version
-  pull_request:
-    paths-ignore: ["web/**", ".github/workflows/web.yml"]
+  pull_request:   # always, because main waits for the check below
   workflow_call:   # release.yml runs these tests before it publishes
 
 permissions:
@@ -32,27 +31,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Unit and end-to-end tests
-        run: python -m unittest discover -s tests -v
-      - name: Single-file build smoke test
-        run: |
-          python build_pyz.py
-          python dist/skillaudit.pyz --version
-          python dist/skillaudit.pyz --list-rules
-
-  # Once, because what differs on a Mac is the file system. GitHub is often short of its newer Macs, and these are slow.
-  # Not for a tag: its commit has been tested on main, and one frozen Mac must not hold up a release.
-  mac:
-    name: macOS / Python 3.13
-    if: github.ref_type != 'tag'
-    runs-on: macos-26-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - run: python -m unittest discover -s tests -v
+      - run: bash scripts/check.sh
+        shell: bash
+        env:
+          PYTHON: python
 
   package:
     name: Install with pip
@@ -81,3 +63,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: python tests/perf_redos.py 20
+
+  # main is locked until a job with this name passes, so do not rename it.
+  check:
+    if: always()
+    needs: [test, package, redos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Everything above passed
+        run: test "$RESULTS" = "success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
