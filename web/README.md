@@ -108,6 +108,8 @@ npm test           # types, unit tests, and the comparison with the command line
 npm run test:e2e   # the built site in Chrome
 ```
 
+`node tools/measure.mjs`, after `npm run build`, times a first scan with nothing cached, on a laptop and on a slowed-down stand-in for a phone.
+
 The site runs a released skillaudit. [How to give it a new version](vendor/skillaudit/README.md).
 
 ## Documentation
