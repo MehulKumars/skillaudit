@@ -15,11 +15,13 @@ const RULES: [path: string, headers: Record<string, string>][] = [
       "Cross-Origin-Opener-Policy": "same-origin",
     },
   ],
+  // It has a policy of its own, for GitHub. "!" takes back a header that "/*" set (Cloudflare Pages).
+  ["/github.html", { "! Content-Security-Policy": "" }],
   ["/assets/*", { "Cache-Control": FOR_EVER }],
   ["/engine/*", { "Cache-Control": FOR_EVER }],
 ];
 
 export const hostHeaders = (): string =>
   RULES.map(([path, headers]) =>
-    [path, ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`)].join("\n"),
+    [path, ...Object.entries(headers).map(([name, value]) => (value === "" ? `  ${name}` : `  ${name}: ${value}`))].join("\n"),
   ).join("\n\n") + "\n";
