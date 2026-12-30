@@ -1,14 +1,97 @@
 # Roadmap
 
-Ideas, not promises. What each release brought is in the [changelog](../CHANGELOG.md).
+Ten milestones, in the order in which they help most. Written on 31 December 2026, from measurements of this version and from
+what was published about attacks and other scanners. What each release brought is in the [changelog](../CHANGELOG.md).
 
-1. **Pre-install gate.** A Claude Code `PreToolUse` hook or a `skillaudit watch` mode that scans any new folder
-   appearing under `~/.claude/skills` or a plugin cache, and blocks or warns on HIGH and above.
-2. **IOC feed updates.** Keep `iocs.py` lists in a separate JSON file that can be refreshed (manually or by a
-   separate, opt-in online script) without touching code.
-3. **Optional dynamic stage (separate tool).** A sandboxed run (container with `--network none`, read-only mount,
-   filesystem diff and syscall trace) for skills that pass static review. It stays separate so the core remains
-   offline and execution-free.
-4. **Python AST dataflow.** Taint tracking from secret sources to network sinks across functions, beyond the
-   same-file co-occurrence used today.
-5. **YARA export.** Emit the regex catalog as YARA rules for teams that already run YARA.
+**Current milestone: 1.**
+
+## Where the project stands
+
+| Question | Answer, 31 December 2026 |
+|---|---|
+| How much does it catch? | 60% of 1,000 malicious skills are rated HIGH or CRITICAL, with 6.5% false alarms on 647 ordinary ones. On the hardest public test, the [Source-Disjoint set](https://github.com/protectskills/MaliciousSkillBench) of 839 malicious skills, it is **30%**. The published results of three other scanners there are 25%, 2.5% and 0% |
+| What gets past it? | Attacks written as ordinary words (20% caught in SkillHarm, the largest part of that set), data that passes through several files, text inside pictures, and most sentences that are not English |
+| How do people reach it? | A download, a GitHub Action and a website. There is no install command, and a skill has to be downloaded first: a link cannot be checked |
+| What is the website like? | It works and nothing leaves the page. On a phone the report is wider than the screen, and a first scan takes about 17 seconds on a simulated mid-range phone |
+| Who else does this? | About ten GitHub projects have the same or nearly the same name. Large vendors (Cisco, Snyk, NVIDIA) have scanners too. [All eight open scanners in one test](https://adversa.ai/blog/agent-skill-scanners-bypass-eight-tested/) could be bypassed |
+
+What is rare: it works offline without an AI model, it runs in a browser without an upload, and it publishes its own misses.
+
+## The milestones
+
+### 1. Catch what attackers do today
+
+Rules and known indicators for the campaigns of late 2026, tests that rebuild those campaigns, and the two usual injection
+phrases in the most common languages.
+**Done when** every rebuilt campaign is rated HIGH or CRITICAL, false alarms on the 647 ordinary skills have not risen, and
+1.2.0 is released and used by the website.
+
+### 2. A website that explains itself in five seconds
+
+A new design for phone and large screens: the danger is visible on the first screen, there is one clear button, and the report
+tells the attack as steps beside the marked lines.
+**Done when** nothing is wider than a 360-pixel screen, the course, dark mode and a clean result have the new look too, and a
+first scan on the simulated phone takes less than 10 seconds.
+
+### 3. Check a skill by its link
+
+Most people have a link, not a folder. Paste a GitHub or skills.sh link on the site, or give it to the command.
+**Decision:** the browser would fetch the files from GitHub. The files stay on the computer, but GitHub sees which skill was
+asked for. The promise "no network calls during a scan" has to stay true: fetch first, on request, and then scan.
+**Done when** a public skill can be checked from its address in one step, and a failed download never looks like a clean result.
+
+### 4. One command to install
+
+`pipx install` and `uvx` instead of a download. The name `skillaudit` was free on PyPI on 31 December and is taken on npm.
+**Decision:** keep the name, which many similar projects share, or take one of its own before anyone depends on it.
+**Done when** one command runs it on Windows, macOS and Linux, and the package is published by GitHub with proof of its origin.
+
+### 5. A guard before the skill runs
+
+A Claude Code plugin with a hook that checks a skill before it is used and stops HIGH and CRITICAL ones, and a command that
+checks every skill already on the computer.
+**Done when** a harmful demo skill is stopped in a real session, an ordinary one is not delayed noticeably, and a broken
+scanner never passes silently.
+
+### 6. A public scoreboard
+
+The same samples, the same rules of counting, several open scanners, each with its best offline settings.
+**Done when** anyone can repeat it with one command, the table shows our misses beside the others', and a change that catches
+less or raises more false alarms is reported automatically.
+
+### 7. Follow the data
+
+Today a secret that is read in one file and sent from another is not connected. Follow values through functions and files in
+Python and JavaScript. Also make the slowest skills faster (42 seconds in the benchmark).
+**Done when** the split examples in the tests are caught, and no ordinary skill in the benchmark takes more than 10 seconds.
+
+### 8. A second opinion on meaning
+
+Rules cannot understand language, and that is the largest group of misses. An optional step hands the text to an AI model of the
+user's choice, on their own computer or with their own key. It may add a warning. It can never lower a rating, because the
+skill it reads can try to talk it round. The normal scan stays offline and without a model.
+**Decision:** which models to support first.
+**Done when** it finds clearly more of the misses in the benchmark, with the cost and the new false alarms published.
+
+### 9. Trust that lasts
+
+A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule,
+keep the list of known indicators in a file that can be updated between releases, and read text in pictures.
+**Done when** a harmful update of a demo skill is noticed without anyone asking.
+
+### 10. Bring it to people
+
+Listing on the GitHub Marketplace and in plugin directories, forms for false alarms and missed attacks, an article about the
+measurements, and a new film.
+**Done when** ten people outside the project have used it and their problems are fixed or listed.
+
+## Rules for every milestone
+
+1. A number is measured, never estimated, and the samples of the public test are not read to write rules.
+2. It ends with a release, tests, and documents that describe what exists.
+3. The core stays free of dependencies, never runs what it scans, and never uses the network during a scan.
+
+## Later, perhaps
+
+- A separate tool that runs a skill in a sealed container and watches what it does.
+- The rules as YARA rules, for teams that already use YARA.
