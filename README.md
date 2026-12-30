@@ -164,6 +164,7 @@ on top of it. [The full record](benchmark/results/public-1.1.0.md) has every num
 | [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.1.0.md) | [Rule catalog](docs/RULES.md) |
 | [Changelog](CHANGELOG.md) | [Security policy](SECURITY.md) | [Threat catalog](docs/THREAT-CATALOG.md) |
 | [Contributing](CONTRIBUTING.md) | [Roadmap](docs/ROADMAP.md) | [Course: how it all works](docs/COURSE.md) |
+| [Guard for Claude Code](docs/GUARD.md) | | |
 
 ## Credits
 

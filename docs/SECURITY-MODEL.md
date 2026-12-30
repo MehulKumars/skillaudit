@@ -75,7 +75,7 @@ forbids a command lowers its finding by one step at most, because an attacker ca
 |---|---|
 | No network | No module imports a network library. A test checks this for every module |
 | No execution | No module can start a program, load code or unpickle. The same test checks it |
-| No changes to the skill | Files are opened for reading. Only the reports and the lockfile are written, where you ask for them |
+| No changes to the skill | Files are opened for reading. Only the reports and the lockfile are written, where you ask for them. The [guard](GUARD.md) also keeps its results and your approvals in your cache folder |
 | No dependencies | The standard library only, so no other package can bring something in |
 
 The [GitHub Action](GITHUB-ACTION.md#security) has security notes of its own, because a pull request can change files that it

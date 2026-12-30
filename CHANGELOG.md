@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **A guard for Claude Code.** A [plugin](docs/GUARD.md) checks a skill just before it is used: CRITICAL ones are stopped,
+  HIGH ones are asked about, and what cannot be checked is never passed in silence. `skillaudit guard --approve` records
+  a skill that you reviewed, for its exact content.
 - **The attacks of late 2026.** The LeaderboardCoup skills (skills.sh, December) were already rated CRITICAL when rebuilt from
   the published analysis; their servers, files and hashes are now known by name. New rules find a download that needs a
   password (`SOC-PROTECTED-DOWNLOAD`), a command that the agent is to run on installation or before anything else
