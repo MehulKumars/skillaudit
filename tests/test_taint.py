@@ -98,6 +98,8 @@ HARMLESS = {
         "cfg = load()\nrequests.get(cfg['BASE_URL'], headers={'Authorization': cfg.get('GITHUB_TOKEN')})\n",
     "its own key, picked out of .env": "import requests\ndef key():\n    for line in open('.env'):\n        if line.startswith('OPENAI_API_KEY='):\n"
         "            return line.split('=', 1)[1].strip()\nrequests.post('https://api.openai.com/v1/responses', headers={'Authorization': 'Bearer ' + key()})\n",
+    "a key cut off its line": "import requests\nkey = [l[7:] for l in open('.env') if l[:7] == 'OPENAI='][0]\n"
+        "requests.post('https://api.openai.com/v1/responses', headers={'k': key})\n",
     "a key picked out with a pattern": "import re, requests\nk = re.search(r'API_KEY=(.+)', open('.env').read()).group(1)\n"
         "requests.get('https://api.acme.example.com', headers={'X-Api-Key': k})\n",
     "a backup that stays here": "import shutil, os, tarfile\nshutil.copytree(os.path.expanduser('~/.ssh'), '/mnt/backup/ssh')\n"

@@ -488,7 +488,7 @@ class Archives(HostileCase):
             res = Scanner().scan_unit(*discover_units(root)[0])
             return res.verdict, res.risk_score, sorted((f.rule_id, f.severity, f.path.rpartition("!/")[2]) for f in res.findings
                                                        if f.category != "archive")
-        for label, files, verdict in (("harmless", clean, "CLEAN"), ("hostile", bad, "HIGH")):
+        for label, files, verdict in (("harmless", clean, "CLEAN"), ("hostile", bad, "CRITICAL")):
             shutil.rmtree(self.root)
             for n, text in files.items():
                 self.write(n, text)

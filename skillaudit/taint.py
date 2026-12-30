@@ -541,7 +541,7 @@ class Flow:
 
     @staticmethod
     def one_entry(value: V) -> V:
-        """A line of a .env file cut at its "=": one setting, not the file."""
+        """A line of a .env file cut at its "=" or after its name: one setting, not the file."""
         out = {}
         for k, (src, hops, field) in value.t.items():
             if src.kind == "file" and src.what.startswith("a .env"):
@@ -660,6 +660,8 @@ class Flow:
             backwards = isinstance(step, ast.UnaryOp) and isinstance(step.op, ast.USub)
             if base.s is not None and node.slice.lower is None and node.slice.upper is None:
                 return V(base.s[::-1] if backwards else base.s, base.t)
+            if node.slice.lower is not None and step is None:
+                return self.one_entry(V(None, base.t))       # line[len("NAME="):] is one setting of a .env file
             return V(None, base.t)
         key = self.expr(node.slice, frame, d)
         if base.k == "environ":
