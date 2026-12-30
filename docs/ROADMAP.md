@@ -42,7 +42,9 @@ asked for. The promise "no network calls during a scan" has to stay true: fetch 
 
 ### 4. One command to install
 
-`pipx install` and `uvx` instead of a download. The name `skillaudit` was free on PyPI on 31 December and is taken on npm.
+`pipx install` and `uvx` instead of a download. That works now, straight from this repository. On PyPI the address would be a
+name instead of a link. The name `skillaudit` was free there on 31 December and is taken on npm. The release workflow can publish
+the package; the step is switched off.
 **Decision:** keep the name, which many similar projects share, or take one of its own before anyone depends on it.
 **Done when** one command runs it on Windows, macOS and Linux, and the package is published by GitHub with proof of its origin.
 
