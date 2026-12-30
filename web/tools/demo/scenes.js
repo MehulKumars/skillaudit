@@ -55,7 +55,7 @@ export async function build() {
 
   // 2 ---- one command, and what it really prints
   {
-    const { root, draws } = S.command, one = say(root, "So check it first.", 6.1, 8.95), two = say(root, "It only reads. It runs nothing.", 9.05, 12.45), w = el(root, "win term"), move = moves(w, 6.05);
+    const { root, draws } = S.command, one = say(root, "So check it first.", 6.1, 8.95), two = say(root, "It reads the files but never runs them.", 9.05, 12.45), w = el(root, "win term"), move = moves(w, 6.05);
     el(w, "bar", "", "Terminal"); const at = (i) => TOP + 6 + i * ROW, line = (i, css = "") => el(w, "mono", `position:absolute;left:44px;top:${at(i)}px;font-size:44px;line-height:70px;${css}`);
     const prompt = line(0), cmd = "skillaudit code-reviewer", caret = el(w, "", `position:absolute;top:${at(0) + 9}px;width:25px;height:52px;background:#ecebe5`), rows = [];
     const head = terminal.find((l) => l.startsWith("code-reviewer")), at2 = terminal.indexOf(head), tone = { CRITICAL: "#ff7a6c", HIGH: "#f59a55", MEDIUM: "#e3b53c" };
@@ -73,7 +73,7 @@ export async function build() {
     const box = (q) => { const r = d.querySelector(q).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }; return { w, f, d, box };
   };
   {
-    const { root, draws } = S.verdict, one = say(root, "You get a clear answer.", 12.55, 99), r = await report(root, 1120), move = moves(r.w, 12.35), rule = r.d.querySelector(".ruler span"); r.f.style.transform = "scale(1.5)"; r.d.querySelectorAll(".note, section").forEach((e) => { e.style.visibility = "hidden"; }); rule.style.transformOrigin = "0 50%";
+    const { root, draws } = S.verdict, one = say(root, "The report shows what it found.", 12.55, 99), r = await report(root, 1120), move = moves(r.w, 12.35), rule = r.d.querySelector(".ruler span"); r.f.style.transform = "scale(1.5)"; r.d.querySelectorAll(".note, section").forEach((e) => { e.style.visibility = "hidden"; }); rule.style.transformOrigin = "0 50%";
     draws.push((t) => { one(t); root.firstChild.style.color = mix(INK, PALE, soft((t - 13.5) / 0.35)); move(t); rule.style.transform = `scaleX(${smooth((t - 13.5) / 0.8)})`; });
   }
 
