@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent, type SyntheticEvent } from "react";
 import { LIMITS } from "../../input/types";
 import type { Example } from "../ports";
 import type { Problem, Source } from "../run";
@@ -79,8 +79,17 @@ export function Intake({ examples, scannerBytes, draft, onDraft, onFiles, onPast
   };
   const nearLimit = draft.length > LIMITS.pastedChars * 0.9;
 
+  // A mouse moving onto a control, or the keyboard reaching one, is the first sign of a scan. Once is
+  // enough. Not for touch: a finger that starts to scroll also lands on controls.
+  const hinted = useRef(false);
+  const hint = (event: SyntheticEvent) => {
+    if (hinted.current || !(event.target as Element).closest("button, textarea")) return;
+    hinted.current = true;
+    onIntent();
+  };
+
   return (
-    <div className="sheet intake">
+    <div className="sheet intake" onPointerMove={(event) => event.pointerType === "mouse" && hint(event)} onFocus={hint}>
       <section className="intake-part intake-drop" aria-labelledby="intake-title">
         <h2 id="intake-title" className="intake-title" tabIndex={-1}>
           <span className="for-pointer">Drop a skill anywhere</span>
