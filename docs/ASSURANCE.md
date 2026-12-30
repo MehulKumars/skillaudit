@@ -22,14 +22,15 @@ check, and it tells you where to look.
 
 | Test | Result |
 |---|---|
-| 1,000 malicious skills, drawn at random from [MaliciousSkillBench](https://github.com/protectskills/MaliciousSkillBench) | **60% rated HIGH or CRITICAL**, another 20% MEDIUM. 10% were CLEAN. |
+| 1,000 malicious skills, drawn at random from [MaliciousSkillBench](https://github.com/protectskills/MaliciousSkillBench) | **61% rated HIGH or CRITICAL**, another 20% MEDIUM. 10% were CLEAN. |
 | 647 ordinary skills from eleven public collections (Microsoft, OpenAI, Stripe, Sentry, Cloudflare, ...) | **6.5% rated HIGH or CRITICAL.** With 1.0.0 it was 13.0%. |
 | 46 well-known npm and Python packages, rated as if they were skills | 3 CRITICAL (10 with 1.0.0), 28 HIGH. Big programs do what the rules look for, so HIGH says little there. |
 | 10 defanged attack scenarios modelled on real incidents, plus 1 clean control | 9 CRITICAL, 1 HIGH; the control is CLEAN |
-| Speed, on one core of a small cloud machine | Half of 430 ordinary skills took under 0.15 s each, the slowest 42 s |
+| Speed, on one core of a small cloud machine | 430 ordinary skills took 69 s together, the slowest 9 to 13 s |
 
-None of the first two sets was read to write a rule. [The full record](../benchmark/results/public-1.1.0.md) has every verdict,
-the comparison with 1.0.0, and what weakens these numbers. The ten scenarios have the same author as the rules, so they
+None of the first two sets was read to write a rule. The full record has every verdict
+([1.2.0](../benchmark/results/public-1.2.0.md)) and what weakens these numbers ([1.1.0](../benchmark/results/public-1.1.0.md)). [Other
+scanners on the same samples](../benchmark/results/scoreboard-2026-12.md). The ten scenarios have the same author as the rules, so they
 only show that known techniques are covered. An older [baseline of 1.0.0](../benchmark/results/baseline-1.0.0.md) covers
 what one developer had installed.
 

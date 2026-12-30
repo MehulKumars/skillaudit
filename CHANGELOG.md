@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
+It checks a skill at the moment Claude Code uses it, installs with one command, follows a secret from file to file, and takes less
+than half the time. Of 1,000 malicious skills it rates 613 HIGH or CRITICAL (604 without the new secret check); of 647 ordinary
+ones 42, as before.
+
 ### Added
 
 - **A guard for Claude Code.** A [plugin](docs/GUARD.md) checks a skill just before it is used: CRITICAL ones are stopped,
@@ -19,6 +25,10 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **A secret followed through files.** When one Python file reads a key, a second sends data and a third hands the one to
   the other, the send is now reported with every step (`FLOW-SECRET-TO-NETWORK`), also when the path is put together from
   pieces. A program that sends its own key to its own service is not. JavaScript is not followed yet.
+- **A scoreboard:** [four scanners on the same samples](benchmark/results/scoreboard-2026-12.md), with our misses beside the
+  others', and one command to repeat it.
+- **A guide for people who write skills:** [what makes a skill work well, and what gets an honest one
+  flagged](docs/WRITING-SKILLS.md).
 - **One command to install:** `pipx install` or `uv tool install` with the address of the newest release. See
   [Usage](docs/USAGE.md#install).
 - **The known malicious servers, files and packages are a file,** [`indicators.json`](skillaudit/indicators.json).
@@ -125,6 +135,7 @@ standard library only.
 - A single-file build, `skillaudit.pyz`.
 - Threat catalog and rule catalog with sources.
 
+[1.2.0]: https://github.com/MehulKumars/skillaudit/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/MehulKumars/skillaudit/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/MehulKumars/skillaudit/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/MehulKumars/skillaudit/releases/tag/v1.0.0

@@ -111,7 +111,7 @@ def layers():
     rows = [("Files", "What is really in the folder?", "Programs posing as images, hidden streams, stray links"),
             ("Hidden text", "What does the agent see that you do not?", "Invisible Unicode, comments, text behind 100,000 blank lines"),
             ("Decoding", "What is packed inside?", "Base64, hex, ROT13 and compressed code, opened up"),
-            ("Patterns", "Does it look like a known attack?", "225 rules, and published malware addresses and hashes"),
+            ("Patterns", "Does it look like a known attack?", "Over 200 rules, and published malware addresses and hashes"),
             ("Data flow", "Does anything run what was downloaded?", "Shell, PowerShell, Python and JavaScript, read word by word"),
             ("Manifest", "What does it ask for, and does that fit?", "Blanket permissions, hooks, fake prerequisites"),
             ("Correlation", "Which findings belong together?", "Reads a key and sends data: one attack, not two remarks")]

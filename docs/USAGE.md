@@ -18,7 +18,7 @@
 | uv, without installing | `uvx --from https://github.com/MehulKumars/skillaudit/archive/refs/tags/v1.zip skillaudit path/to/skill` |
 | One file | Download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest) |
 
-`v1` is always the newest release that begins with 1. To stay on one version, write its tag, such as `v1.1.1`. To update, run the
+`v1` is always the newest release that begins with 1. To stay on one version, write its tag, such as `v1.2.0`. To update, run the
 pipx command again with `--force`, or the uv command with `--reinstall`.
 
 The single file comes with proof of its origin: `gh attestation verify skillaudit.pyz --repo MehulKumars/skillaudit` tells you

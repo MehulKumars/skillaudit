@@ -25,7 +25,7 @@
 <text x="36" y="257" font-size="14" fill="#0d1117" text-anchor="middle" font-weight="600">4</text>
 <text x="74" y="258" font-size="16" fill="#f0f6fc" text-anchor="start" font-weight="600">Patterns</text>
 <text x="224" y="258" font-size="15" fill="#f0f6fc" text-anchor="start">Does it look like a known attack?</text>
-<text x="552" y="258" font-size="14" fill="#a2acb6" text-anchor="start">225 rules, and published malware addresses and hashes</text>
+<text x="552" y="258" font-size="14" fill="#a2acb6" text-anchor="start">Over 200 rules, and published malware addresses and hashes</text>
 <rect x="4" y="288" width="992" height="52" rx="4" fill="#151b23" stroke="#3d444d" stroke-width="1.25"/>
 <circle cx="36" cy="314" r="12" fill="#f0f6fc"/>
 <text x="36" y="319" font-size="14" fill="#0d1117" text-anchor="middle" font-weight="600">5</text>
