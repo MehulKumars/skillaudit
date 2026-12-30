@@ -8,7 +8,7 @@ test("the host sends the policy of the page, and forbids framing, which a <meta>
 
 test("the file keeps to the format and the 2,000 characters a line that Cloudflare Pages reads", () => {
   for (const line of hostHeaders().split("\n")) {
-    expect(line).toMatch(/^$|^\/\S*$|^ {2}[A-Za-z-]+: \S.*$/);
+    expect(line).toMatch(/^$|^\/\S*$|^ {2}(?:! [A-Za-z-]+|[A-Za-z-]+: \S.*)$/);
     expect(line.length).toBeLessThan(2000);
   }
 });

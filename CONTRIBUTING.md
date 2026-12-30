@@ -52,7 +52,7 @@ python build_pyz.py                       # dist/skillaudit.pyz
 
 ## Change the browser version
 
-It is in [`web/`](web/README.md) and needs Node.js 22.12 or newer.
+It is in [`web/`](web/README.md) and needs Node.js 22.13 or newer.
 
 ```bash
 cd web
