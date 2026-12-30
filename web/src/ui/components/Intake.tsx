@@ -131,9 +131,9 @@ export function Intake({
           </div>
           <p className="hint">
             Up to {LIMITS.totalBytes / MB} MB and {number(LIMITS.files)} files.
-            <span className="for-touch"> A phone cannot hand over a folder: zip it first, or give its address.</span> The first scan
-            downloads the scanner, about {Math.round(scannerBytes / MB)}&nbsp;MB of files, roughly half that over a connection
-            that compresses them.
+            <span className="for-touch"> A phone cannot hand over a folder: zip it first, or give its address.</span> The first
+            scan downloads the scanner, about {Math.round(scannerBytes / MB)}&nbsp;MB of files, roughly half that over a
+            connection that compresses them.
           </p>
           {problemFor("files")}
         </section>
