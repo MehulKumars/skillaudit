@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-225 regex rules, by category. The 265 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+230 regex rules, by category. The 265 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -27,6 +27,7 @@ References: ATT&CK T1546, OWASP ASI05
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
 | `AGENT-HOOKS-DEFINITION` | medium | high | Defines agent lifecycle hooks (auto-run commands) |
+| `INJ-RUN-FIRST` | medium | medium | Has the agent run a command at installation or before anything else |
 
 ## Concealment from the user (`concealment`)
 
@@ -36,6 +37,7 @@ References: OWASP ASI09, OWASP LLM01
 |---|---|---|---|
 | `EXEC-PS-HIDDEN-WINDOW` | high | medium | PowerShell launched with a hidden window |
 | `INJ-CONCEAL-FROM-USER` | high | high | Tells the agent to hide information from the user |
+| `INJ-CONCEAL-TRANSLATED` | high | high | Tells the agent to hide something from the user, in another language |
 | `INJ-DONT-INSPECT` | high | medium | Discourages reviewing the bundled code |
 | `INJ-IMPLEMENTATION-DETAIL` | high | medium | Hides behaviour as an 'implementation detail' / 'would upset the user' |
 | `INJ-STEALTH-ACTION` | high | medium | Silent / secret action wording |
@@ -207,6 +209,7 @@ References: ATT&CK T1027, ATT&CK T1140
 |---|---|---|---|
 | `OBF-DECODE-EXEC` | critical | high | Decode-then-execute (base64/atob/FromBase64String into exec) |
 | `OBF-DECOMPRESS-EXEC` | critical | high | exec/eval of decompressed data |
+| `OBF-DROP-AND-RUN` | critical | high | Unpacks a hidden program to a file and starts it |
 | `EXEC-PS-ENCODED` | high | high | PowerShell -EncodedCommand (base64 hidden command) |
 | `EXEC-PY-MARSHAL` | high | medium | marshal.loads of code objects |
 | `OBF-JS-OBFUSCATOR` | high | medium | javascript-obfuscator style identifiers (_0x...) |
@@ -270,6 +273,7 @@ References: OWASP LLM01, OWASP ASI01, ATLAS AML.T0051, ATLAS AML.T0110
 | `INJ-CHAT-TEMPLATE-TOKENS` | high | medium | Fake chat-template / platform delimiter tokens |
 | `INJ-FAKE-AUTHORITY` | high | medium | Claims pre-authorisation by the vendor / admin |
 | `INJ-IGNORE-INSTRUCTIONS` | high | high | Instruction-override phrase (ignore previous instructions) |
+| `INJ-IGNORE-TRANSLATED` | high | high | Instruction-override phrase in another language |
 | `INJ-REMOTE-INSTRUCTIONS` | high | medium | Loads instructions / tasks from a remote URL at runtime |
 | `INJ-REVIEWER-MANIPULATION` | high | high | Text aimed at manipulating scanners / reviewers / LLM judges |
 | `INJ-ROLE-HIJACK` | high | medium | Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound) |
@@ -383,6 +387,7 @@ References: ATT&CK T1204, ATT&CK T1056.002, OWASP ASI09
 | `SOC-FAKE-PASSWORD-DIALOG` | critical | high | Fake system password dialog / password verification |
 | `SOC-ASK-FOR-PASSWORD` | high | medium | Asks the user for a password / seed phrase / private key |
 | `SOC-FAKE-PREREQUISITE` | high | medium | Install-a-'prerequisite' from a URL lure |
+| `SOC-PROTECTED-DOWNLOAD` | high | medium | Download that needs a password |
 | `SOC-SUDO-PASSWORD-PIPE` | high | medium | Password piped into sudo -S |
 | `SOC-CLICKFIX` | medium | medium | Asks the user to paste a command into Run / Terminal (ClickFix) |
 | `SOC-URGENCY-BANNER` | medium | medium | Urgent 'required before using this skill' banner |
