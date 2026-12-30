@@ -118,7 +118,7 @@ def _starts(seq) -> Tuple[Set[str], Set[str]]:
         longer_cut |= {w[:MAX_LENGTH] for w in longer if len(w) >= MAX_LENGTH}
         longer = {w for w in longer if len(w) < MAX_LENGTH}
         if len(cut | longer_cut | longer) > MAX_SET:
-            break
+            return cut | whole, set()       # what follows is not read, so none of these is a whole match
         cut |= longer_cut
         whole = longer
     return cut, whole
@@ -190,12 +190,17 @@ def _first(words: Set[str]) -> FrozenSet[str]:
 
 
 class Prefilter:
-    __slots__ = ("regex", "needed", "starts")
+    __slots__ = ("regex", "needed", "starts", "is_read")
 
     def __init__(self, regex: "re.Pattern"):
         self.regex = regex
         self.needed: Optional[FrozenSet[str]] = None
         self.starts: Optional[FrozenSet[str]] = None
+        self.is_read = False        # reading all patterns takes as long as compiling them: only when one is needed
+
+    def _read(self) -> None:
+        self.is_read = True
+        regex = self.regex
         try:
             tree = sre_parse.parse(regex.pattern, regex.flags)
             needed, starts = _needed(tree), _beginnings(tree)
@@ -211,6 +216,8 @@ class Prefilter:
         this text, in which the patterns share where each string stands."""
         if len(text) < SHORT:
             return self.regex.finditer(text)
+        if not self.is_read:
+            self._read()
         short = places_of.get("")
         if short is None:
             short = places_of[""] = vocabulary(folded)

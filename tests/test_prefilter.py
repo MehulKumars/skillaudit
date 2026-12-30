@@ -75,6 +75,15 @@ class PrefilterTest(unittest.TestCase):
             word = "".join(rng.choice("abc de\n") for _ in range(rng.randint(1, 6)))
             self.assertEqual(word in text, prefilter.stands(word, text, short), repr(word))
 
+    def test_more_beginnings_than_are_kept(self):
+        """Reading stops in the middle of a group. What was read by then is not all that the group matches."""
+        words = [a + b for a in "abcdefghijklmnop" for b in "qrstuvwxyz"]
+        one, two = "|".join(words[:120]), "|".join(words[20:140])
+        for pattern in ("((%s)(%s))Z!", "((%s)(%s))?Z!", "(?:((%s)(%s))|xx)Z!", "((%s)(%s)){1,3}Z!"):
+            regex = re.compile(pattern % (one, two), re.I)
+            self.assertTrue(regex.search(words[3] + words[30] + "Z!"))
+            self.same(regex, [". " * 4000 + words[3] + words[30] + "Z! ", words[119] + words[139] + "z!" + ", " * 300])
+
     def test_patterns_of_many_shapes(self):
         rng = random.Random(3)
         atoms = ["ab", "c", "[de]", "f?", "(?:gh|i)", "(?:jk){0,2}", "l+", r"\s*", r"\b", "(?=m)", "(?<!n)", "(?:o|)", "^", "p{2}", "."]
