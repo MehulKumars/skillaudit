@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
+It checks a skill at the moment Claude Code uses it, installs with one command, follows a secret from file to file, and takes less
+than half the time. Of 1,000 malicious skills it rates 613 HIGH or CRITICAL (604 without the new secret check); of 647 ordinary
+ones 42, as before.
+
 ### Added
 
 - **A guard for Claude Code.** A [plugin](docs/GUARD.md) checks a skill just before it is used: CRITICAL ones are stopped,
