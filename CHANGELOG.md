@@ -7,6 +7,9 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **A guard for Claude Code.** A [plugin](docs/GUARD.md) checks a skill just before it is used: CRITICAL ones are stopped,
+  HIGH ones are asked about, and what cannot be checked is never passed in silence. `skillaudit guard --approve` records
+  a skill that you reviewed, for its exact content.
 - **The attacks of late 2026.** The LeaderboardCoup skills (skills.sh, December) were already rated CRITICAL when rebuilt from
   the published analysis; their servers, files and hashes are now known by name. New rules find a download that needs a
   password (`SOC-PROTECTED-DOWNLOAD`), a command that the agent is to run on installation or before anything else
@@ -16,6 +19,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **A secret followed through files.** When one Python file reads a key, a second sends data and a third hands the one to
   the other, the send is now reported with every step (`FLOW-SECRET-TO-NETWORK`), also when the path is put together from
   pieces. A program that sends its own key to its own service is not. JavaScript is not followed yet.
+- **One command to install:** `pipx install` or `uv tool install` with the address of the newest release. See
+  [Usage](docs/USAGE.md#install).
+- **The known malicious servers, files and packages are a file,** [`indicators.json`](skillaudit/indicators.json).
+  `--indicators` uses a newer copy with an older scanner.
+- How to [check installed skills again on a schedule](docs/USAGE.md#check-again-on-a-schedule).
 - The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
   inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 

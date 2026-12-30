@@ -629,15 +629,17 @@ export const CHAPTERS: Chapter[] = [
     part: 2,
     title: "Getting the files in",
     lead: "Folder, archive or pasted text. And what the browser hides.",
-    body: `<p>You can drop a folder, pick an archive or paste a <code>SKILL.md</code>. Before a byte is read, the limits are checked: <b>10 MB</b>, <b>5,000 files</b>, one million characters of pasted text.</p>
+    body: `<p>You can drop a folder, pick an archive, give an address on GitHub or paste a <code>SKILL.md</code>. Before a byte is read, the limits are checked: <b>10 MB</b>, <b>5,000 files</b>, one million characters of pasted text.</p>
 <p><b>An archive is not unpacked by the page.</b> It goes to the scanner as it is. If the page opened it first, the scanner could not see the tricks of the archive itself: paths that jump out, two files with one name, encrypted parts.</p>
 <p><b>The browser hides things.</b> When you drop a folder, symbolic links are left out without a word. A link can point to your SSH key. The page cannot see them, so it cannot name them. What it can do is <em>tell you that this happens</em>, and that a <code>.tar.gz</code> keeps links while a <code>.zip</code> does not.</p>
+<p><b>An address needs GitHub, and the page may not talk to GitHub.</b> So a second, tiny page does it, in a sealed frame. It may reach GitHub and nothing else, it knows the address and nothing else, and it is removed before the scan starts. Each file is compared with the checksum in Git’s own list, so half a download is never scanned as if it were whole.</p>
 <p>After the scan, the page ticks off every file against the report. A file that nobody accounted for is shown as not checked. One rule stands over all of it: <b>a clean result must never hide a file that was not looked at.</b></p>`,
     price:
       "Real file permissions and links of a dropped folder are not checked in the browser. The page says so. The command line sees them.",
     files: [
       ["src/input/files.ts", "reading and limits"],
       ["docs/decisions/0003…", "why archives stay closed"],
+      ["src/github/frame.ts", "the sealed frame that fetches a skill"],
       ["src/ui/coverage.ts", "ticking off the files"],
     ],
     quiz: [
