@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 import build_pyz  # noqa: E402
 import fixtures  # noqa: E402
 from skillaudit import cli, report_data, report_md, sanitize, walker  # noqa: E402
+from skillaudit import pdf as pdf_reader  # noqa: E402
 from skillaudit.engine import ContentEngine  # noqa: E402
 from skillaudit.model import Finding  # noqa: E402
 from skillaudit.scanner import LIMIT_IDS, Scanner, discover_units  # noqa: E402
@@ -273,8 +274,11 @@ class Incomplete(CliCase):
         return doc
 
     def test_a_limit_that_hid_content(self):
-        page = zlib.compress(b"BT (x) Tj ET " * 150_000)
+        page = zlib.compress(b"BT (x) Tj ET " * 1_500)
         pdf = b"%PDF-1.7\n" + b"".join(b"1 0 obj <<>>\nstream\n" + page + b"\nendstream\n" for _ in range(17))
+        smaller = mock.patch.object(pdf_reader, "DECODED_CAP", 300_000)     # the real limit takes 20 seconds to reach
+        smaller.start()
+        self.addCleanup(smaller.stop)
         for name, args, files in (
                 ("a file above --max-file-size", ("--max-file-size", 0.01), {"a.txt": "some words\n" * 2000}),
                 ("a binary above --max-file-size", ("--max-file-size", 0.01), {"a.bin": bytes(range(256)) * 80}),
