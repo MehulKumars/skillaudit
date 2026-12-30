@@ -68,6 +68,11 @@ summary { cursor: pointer; }
 [tabindex="-1"]:focus { outline: none; }
 ::selection { background: var(--ink); color: var(--paper); }
 
+/* Everything is sized in rem, so on a very wide screen the page grows as one, text and frame alike.
+   The steps are percentages, so a reader's own text size still counts. */
+@media (width >= 110rem) { html { font-size: 112.5%; } }
+@media (width >= 150rem) { html { font-size: 131.25%; } }
+
 .frame { max-width: 74rem; margin: 0 auto; padding: 0 1.25rem; }
 @media (width >= 48rem) { .frame { padding: 0 2rem; } }
 
