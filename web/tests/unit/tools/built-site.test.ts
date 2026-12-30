@@ -35,3 +35,12 @@ test("the page carries the policy, before anything that the policy is meant to s
   expect(html).toContain(`<head>\n  <meta http-equiv="Content-Security-Policy" content="${policy}">`);
   expect(html).not.toMatch(/<script(?![^>]*\ssrc=)|<style|\son\w+=|\sstyle=/i);
 });
+
+test("the licences of everything the site hands out come with it", () => {
+  const text = read("licences.txt");
+  for (const part of ["Copyright (c) 2026 Mehul Kumar", "Copyright (c) Meta Platforms", "Mozilla Public License Version 2.0", "PYTHON SOFTWARE FOUNDATION LICENSE"]) {
+    expect(text).toContain(part);
+  }
+  const { pyodide } = JSON.parse(readFileSync("package.json", "utf8")).dependencies as { pyodide: string };
+  expect(text).toContain(`https://github.com/pyodide/pyodide/tree/${pyodide}`);
+});

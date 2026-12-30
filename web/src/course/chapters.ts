@@ -164,17 +164,17 @@ export const CHAPTERS: Chapter[] = [
     part: 1,
     title: "What a rule is",
     lead: "A pattern, a severity, a confidence, and what it proves.",
-    body: `<p>There are <b>225 pattern rules</b> and <b>265 built-in checks</b>. A rule is a <b>regular expression</b>: a small language for describing text. This one finds a download that goes straight into a shell, simplified:</p>
+    body: `<p>There are <b>230 pattern rules</b> and <b>266 built-in checks</b>. A rule is a <b>regular expression</b>: a small language for describing text. This one finds a download that goes straight into a shell, simplified:</p>
 <pre>curl … | bash      →      (curl|wget)[^|]*\\|\\s*(ba)?sh</pre>
 <p>Each rule also carries:</p>
 <ul><li><b>Severity</b>: how bad it is if it is true. info, low, medium, high, critical.</li><li><b>Confidence</b>: how sure the author is that the match means what it says.</li><li><b>Capabilities</b>: small tags such as <code>download</code>, <code>execute</code>, <code>read-secrets</code>. Chapter 10 uses them.</li></ul>
-<p>Every rule has examples in the tests: 1,831 texts it must find and 1,467 look-alikes it must leave alone. 305 known gaps and 72 known false alarms are written down too, in the open.</p>
+<p>Every rule has examples in the tests: 1,882 texts it must find and 1,499 look-alikes it must leave alone. 310 known gaps and 72 known false alarms are written down too, in the open.</p>
 <p>Below is a small copy of the engine with 10 rules. Change the text and watch.</p>`,
     demo: "playground",
     price:
       "A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.",
     files: [
-      ["skillaudit/rules.py", "all 225 rules"],
+      ["skillaudit/rules.py", "all 230 rules"],
       ["tests/rule_examples.py", "hits, look-alikes, known gaps, known false alarms"],
     ],
     quiz: [
@@ -809,14 +809,14 @@ export const CHAPTERS: Chapter[] = [
     title: "How good is it, really?",
     lead: "Two numbers. One alone is a lie.",
     body: `<p>A scanner that shouts at everything catches every attack. So you always need <b>two</b> numbers:</p>
-<table class="mini wide"><tr><th>Rated HIGH or CRITICAL</th><th>1.0.0</th><th>1.1.0</th></tr><tr><td>1,000 malicious skills (caught)</td><td>57.5%</td><td><b>60.2%</b></td></tr><tr><td>647 ordinary skills (false alarms)</td><td>13.0%</td><td><b>6.5%</b></td></tr></table>
-<p>The false alarms were halved, and it still finds a bit more. And 40 of 100 malicious skills get no HIGH. No scanner like this finds everything.</p>
+<table class="mini wide"><tr><th>Rated HIGH or CRITICAL</th><th>1.0.0</th><th>1.1.0</th><th>1.2.0</th></tr><tr><td>1,000 malicious skills (caught)</td><td>57.5%</td><td>60.2%</td><td><b>61.3%</b></td></tr><tr><td>647 ordinary skills (false alarms)</td><td>13.0%</td><td>6.5%</td><td><b>6.5%</b></td></tr></table>
+<p>The false alarms were halved, and it still finds a bit more. And 39 of 100 malicious skills get no HIGH. No scanner like this finds everything.</p>
 <p><b>Do not test on what you practised with.</b> We improved rules on one set of skills and measured on another that nobody had read. The second is called a <b>held-back set</b>. Without it you measure memory, not skill.</p>
 <p>One weak spot, told openly: one check was improved after reading 500 <em>other</em> skills of the same malware collection. The same families are in the 1,000. Before that change the number was 52.6%.</p>
 <p>Now the surprise. Set how many skills in the world are bad and see what an alarm is worth. This is the <b>base rate</b>.</p>`,
     demo: "base",
     files: [
-      ["benchmark/results/public-1.1.0.md", "the full record"],
+      ["benchmark/results/public-1.2.0.md", "the full record"],
       ["benchmark/evidence.py", "the tool that measures"],
     ],
     quiz: [
@@ -824,11 +824,11 @@ export const CHAPTERS: Chapter[] = [
         question: "Only 1 in 100 skills is bad. Most alarms are then…",
         answers: [
           "false alarms, because ordinary skills are so many",
-          "correct, because 60% is more than 6.5%",
+          "correct, because 61% is more than 6.5%",
           "about half right and half wrong every time",
         ],
         right: 0,
-        why: "Of 10,000 skills: 60 of 100 bad ones flagged, and 640 of 9,900 good ones.",
+        why: "Of 10,000 skills: 61 of 100 bad ones flagged, and 640 of 9,900 good ones.",
       },
       {
         question: "Why measure on skills nobody has read?",
@@ -841,7 +841,7 @@ export const CHAPTERS: Chapter[] = [
         why: "Rules fitted to known samples look great on exactly those samples.",
       },
     ],
-    points: ["Two numbers, and why", "The numbers of 1.1.0", "Held-back set", "Base rate"],
+    points: ["Two numbers, and why", "The numbers of 1.2.0", "Held-back set", "Base rate"],
   },
   {
     part: 3,
@@ -921,7 +921,7 @@ export const PIPELINE: [step: string, what: string, example: string][] = [
   ["Unpack", "Open archives in memory. What is inside goes back to step 2.", "tools.zip → setup.sh, notes.md"],
   [
     "Analyse",
-    "Every piece of text: invisible letters, hidden parts, 225 rules, encoded blocks, followed downloads.",
+    "Every piece of text: invisible letters, hidden parts, 230 rules, encoded blocks, followed downloads.",
     "notes.md, line 8: a hidden order. Decoded, and scanned again.",
   ],
   [
@@ -930,7 +930,7 @@ export const PIPELINE: [step: string, what: string, example: string][] = [
     "It asks for Bash(*). That is every command there is.",
   ],
   ["Join", "Look for findings that belong together.", "Reads a key + sends data = attack chain"],
-  ["Judge", "Score, verdict, and a report with everything quoted safely.", "CRITICAL, 97 of 100. Exit code 1."],
+  ["Judge", "Score, verdict, and a report with everything quoted safely.", "CRITICAL, 99 of 100. Exit code 1."],
 ];
 
 /** Real mistakes of this project, and the rule that each one left behind. */

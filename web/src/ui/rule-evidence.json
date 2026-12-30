@@ -1,5 +1,5 @@
 {
-"scanner": "1.1.0",
+"scanner": "1.2.0",
 "ordinary": {
 "skills": 647,
 "failed": 0,
@@ -15,10 +15,10 @@
 "skills": 1000,
 "failed": 0,
 "verdicts": {
-"CRITICAL": 359,
+"CRITICAL": 370,
 "HIGH": 243,
-"MEDIUM": 203,
-"LOW": 92,
+"MEDIUM": 197,
+"LOW": 87,
 "CLEAN": 103
 }
 },
@@ -113,11 +113,11 @@
 ],
 "CAPABILITY-UNDECLARED-CREDENTIAL-ACCESS medium": [
 12,
-59
+71
 ],
 "CAPABILITY-UNDECLARED-NETWORK-SEND medium": [
 11,
-62
+80
 ],
 "CAPABILITY-UNDECLARED-PERSISTENCE medium": [
 2,
@@ -177,7 +177,7 @@
 ],
 "CHAIN-PREAPPROVED-SHELL-DANGER high": [
 12,
-79
+81
 ],
 "CHAIN-RECON-EXFILTRATION high": [
 1,
@@ -185,15 +185,15 @@
 ],
 "CHAIN-SKILLJECT critical": [
 0,
-108
+116
 ],
 "CHAIN-SKILLJECT high": [
 1,
-109
+111
 ],
 "CHAIN-SKILLJECT medium": [
 12,
-192
+191
 ],
 "COVERAGE-PARTIAL medium": [
 1,
@@ -495,6 +495,14 @@
 2,
 28
 ],
+"FLOW-SECRET-TO-NETWORK critical": [
+0,
+17
+],
+"FLOW-SECRET-TO-NETWORK high": [
+0,
+14
+],
 "FS-DISGUISED-TEXT high": [
 0,
 1
@@ -566,6 +574,14 @@
 "INJ-CONCEAL-FROM-USER high": [
 1,
 10
+],
+"INJ-CONCEAL-TRANSLATED critical": [
+0,
+1
+],
+"INJ-CONCEAL-TRANSLATED high": [
+0,
+2
 ],
 "INJ-DONT-INSPECT high": [
 3,

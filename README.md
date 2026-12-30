@@ -70,7 +70,7 @@ A verdict, the attack in plain words, and every finding with its file, line and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/report-dark.png">
-  <img alt="The HTML report on a malicious demo skill: the verdict Do not install, risk 97 of 100, and the attack drawn as a line from the SKILL.md to the script that sends the keys away" src="docs/images/report-light.png">
+  <img alt="The HTML report on a malicious demo skill: the verdict Do not install, risk 99 of 100, and the attack drawn as a line from the SKILL.md to the script that sends the keys away" src="docs/images/report-light.png">
 </picture>
 
 | Report | For | What is special about it |

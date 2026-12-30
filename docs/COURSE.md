@@ -181,10 +181,10 @@ In the code such a piece is a **TextUnit**. A file is one. A file inside a zip i
 1. **List.** Write down every file: size, fingerprint, kind. Links are reported, never followed. *logo.png · SKILL.md · tools.zip*
 2. **Identify.** Look at the first bytes, not at the name. *logo.png starts with “MZ”. It is a Windows program. Finding!*
 3. **Unpack.** Open archives in memory. What is inside goes back to step 2. *tools.zip → setup.sh, notes.md*
-4. **Analyse.** Every piece of text: invisible letters, hidden parts, 225 rules, encoded blocks, followed downloads. *notes.md, line 8: a hidden order. Decoded, and scanned again.*
+4. **Analyse.** Every piece of text: invisible letters, hidden parts, 230 rules, encoded blocks, followed downloads. *notes.md, line 8: a hidden order. Decoded, and scanned again.*
 5. **Manifest.** Read the head of SKILL.md: name, description, allowed tools, scripts it wants to run. *It asks for Bash(*). That is every command there is.*
 6. **Join.** Look for findings that belong together. *Reads a key + sends data = attack chain*
-7. **Judge.** Score, verdict, and a report with everything quoted safely. *CRITICAL, 97 of 100. Exit code 1.*
+7. **Judge.** Score, verdict, and a report with everything quoted safely. *CRITICAL, 99 of 100. Exit code 1.*
 
 **In the code:** [`skillaudit/scanner.py`](../skillaudit/scanner.py) (leads the whole scan) · [`skillaudit/engine.py`](../skillaudit/engine.py) (checks one piece of text) · [`skillaudit/model.py`](../skillaudit/model.py) (TextUnit and Finding, the two shapes everything is made of)
 
@@ -218,7 +218,7 @@ a) File, archive member, decoded payload: one shape, one engine.
 
 *A pattern, a severity, a confidence, and what it proves.*
 
-There are **225 pattern rules** and **265 built-in checks**. A rule is a **regular expression**: a small language for describing text. This one finds a download that goes straight into a shell, simplified:
+There are **230 pattern rules** and **266 built-in checks**. A rule is a **regular expression**: a small language for describing text. This one finds a download that goes straight into a shell, simplified:
 
 ```text
 curl … | bash      →      (curl|wget)[^|]*\|\s*(ba)?sh
@@ -230,11 +230,11 @@ Each rule also carries:
 - **Confidence**: how sure the author is that the match means what it says.
 - **Capabilities**: small tags such as `download`, `execute`, `read-secrets`. Chapter 10 uses them.
 
-Every rule has examples in the tests: 1,831 texts it must find and 1,467 look-alikes it must leave alone. 305 known gaps and 72 known false alarms are written down too, in the open.
+Every rule has examples in the tests: 1,882 texts it must find and 1,499 look-alikes it must leave alone. 310 known gaps and 72 known false alarms are written down too, in the open.
 
 **The price.** A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.
 
-**In the code:** [`skillaudit/rules.py`](../skillaudit/rules.py) (all 225 rules) · [`tests/rule_examples.py`](../tests/rule_examples.py) (hits, look-alikes, known gaps, known false alarms)
+**In the code:** [`skillaudit/rules.py`](../skillaudit/rules.py) (all 230 rules) · [`tests/rule_examples.py`](../tests/rule_examples.py) (hits, look-alikes, known gaps, known false alarms)
 
 ### Check yourself
 
@@ -940,12 +940,12 @@ c) “It works on my computer” stops being an answer.
 
 A scanner that shouts at everything catches every attack. So you always need **two** numbers:
 
-| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 |
-| --- | --- | --- |
-| 1,000 malicious skills (caught) | 57.5% | **60.2%** |
-| 647 ordinary skills (false alarms) | 13.0% | **6.5%** |
+| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 | 1.2.0 |
+| --- | --- | --- | --- |
+| 1,000 malicious skills (caught) | 57.5% | 60.2% | **61.3%** |
+| 647 ordinary skills (false alarms) | 13.0% | 6.5% | **6.5%** |
 
-The false alarms were halved, and it still finds a bit more. And 40 of 100 malicious skills get no HIGH. No scanner like this finds everything.
+The false alarms were halved, and it still finds a bit more. And 39 of 100 malicious skills get no HIGH. No scanner like this finds everything.
 
 **Do not test on what you practised with.** We improved rules on one set of skills and measured on another that nobody had read. The second is called a **held-back set**. Without it you measure memory, not skill.
 
@@ -953,19 +953,19 @@ One weak spot, told openly: one check was improved after reading 500 *other* ski
 
 Now the surprise. If 1 of 100 skills in the world is bad, then of 10,000 skills 704 are flagged, and only 60 of those are really bad: an alarm is right about 9 times in 100. This is the **base rate**. Nobody knows the true number, so no report ever shows “the chance that this skill is bad”.
 
-**In the code:** [`benchmark/results/public-1.1.0.md`](../benchmark/results/public-1.1.0.md) (the full record) · [`benchmark/evidence.py`](../benchmark/evidence.py) (the tool that measures)
+**In the code:** [`benchmark/results/public-1.2.0.md`](../benchmark/results/public-1.2.0.md) (the full record) · [`benchmark/evidence.py`](../benchmark/evidence.py) (the tool that measures)
 
 ### Check yourself
 
 **Only 1 in 100 skills is bad. Most alarms are then…**
 
 a) about half right and half wrong every time<br>
-b) correct, because 60% is more than 6.5%<br>
+b) correct, because 61% is more than 6.5%<br>
 c) false alarms, because ordinary skills are so many
 
 <details><summary>Answer</summary>
 
-c) Of 10,000 skills: 60 of 100 bad ones flagged, and 640 of 9,900 good ones.
+c) Of 10,000 skills: 61 of 100 bad ones flagged, and 640 of 9,900 good ones.
 
 </details>
 
