@@ -39,7 +39,17 @@
   .for-touch { display: inline; }
   .pick-files .button { color: var(--paper); background: var(--ink); border-color: var(--ink); }
   .button-small, .text-button { padding-block: 0.65rem; }
+  /* A finger needs 44 pixels. */
+  .masthead-links a { display: inline-flex; align-items: center; }
+  .masthead-links a, .text-button, .button, .path-choice button, .contents button, .more summary,
+  .ledger-open, .specimen-choice button { min-height: 2.75rem; }
+  .contents button { align-content: center; }
+  .wordmark { min-height: 2.5rem; } /* room above the links when they need a line of their own */
+  .more summary { padding-block: 0.65rem; }
 }
+
+/* Where no folder can be picked, the other button is the one that works, so it is the dark one. */
+.actions > .pick-files:first-child .button { color: var(--paper); background: var(--ink); border-color: var(--ink); }
 
 textarea, input[type="search"], input[type="text"], select {
   width: 100%; background: var(--paper); border: 1px solid var(--edge); border-radius: 2px;

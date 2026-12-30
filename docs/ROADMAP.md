@@ -3,7 +3,7 @@
 Ten milestones, in the order in which they help most. Written on 31 December 2026, from measurements of this version and from
 what was published about attacks and other scanners. What each release brought is in the [changelog](../CHANGELOG.md).
 
-**Current milestone: 1.**
+Milestones 3, 4, 5 and most of 9 are built. **Next: release 1.2.0,** which completes milestone 1.
 
 ## Where the project stands
 
@@ -26,12 +26,13 @@ phrases in the most common languages.
 **Done when** every rebuilt campaign is rated HIGH or CRITICAL, false alarms on the 647 ordinary skills have not risen, and
 1.2.0 is released and used by the website.
 
-### 2. A website that explains itself in five seconds
+### 2. A website that works on every screen
 
-A new design for phone and large screens: the danger is visible on the first screen, there is one clear button, and the report
-tells the attack as steps beside the marked lines.
-**Done when** nothing is wider than a 360-pixel screen, the course, dark mode and a clean result have the new look too, and a
-first scan on the simulated phone takes less than 10 seconds.
+**Decided:** the design stays. Repaired: nothing is wider than a phone's screen any more, controls are large enough for a finger,
+and the page grows on very large screens.
+**Still open:** a first scan on a simulated mid-range phone takes 17 to 26 seconds, depending on what else the test machine does.
+Most of it is Python starting, not the download, so faster loading alone does not solve it.
+**Done when** a first scan there takes less than 10 seconds.
 
 ### 3. Check a skill by its link
 
