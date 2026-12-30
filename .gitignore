@@ -10,3 +10,4 @@ demo-skills/
 # benchmark: local sample list (paths) and private detailed results
 benchmark/samples.local.json
 benchmark/local/
+.ruff_cache/

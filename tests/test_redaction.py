@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
-from skillaudit import cli, iocs, redaction  # noqa: E402
+from skillaudit import iocs, redaction  # noqa: E402
 from skillaudit.redaction import Redactor, clean  # noqa: E402
 from skillaudit.rules import RULES  # noqa: E402
 from skillaudit.scanner import ScanOptions, Scanner  # noqa: E402

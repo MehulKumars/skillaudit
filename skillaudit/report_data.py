@@ -8,7 +8,7 @@ from typing import Dict, List, Tuple
 from urllib.parse import quote
 
 from .model import FileRecord, Finding, ScanResult, sev_rank
-from .rules import CATEGORY_INFO, all_rules
+from .rules import all_rules
 from .sanitize import visible
 
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
