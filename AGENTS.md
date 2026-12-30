@@ -5,7 +5,8 @@ How the code is laid out and how to add a rule is in [CONTRIBUTING.md](CONTRIBUT
 ## Before every push
 
 1. Once per copy of the project: `git config core.hooksPath .githooks`. It switches on the push guard.
-2. Run `bash scripts/check.sh`. It is the same command GitHub runs. If it fails here, it fails there.
+2. Run `bash scripts/check.sh`. It tests what your change can break, with the
+   command that GitHub runs. If it fails here, it fails there. While you work, `python scripts/test.py cli` runs one file.
 3. Push a branch and open a pull request. `main` is locked and takes nothing else.
 
 Never use `git push --no-verify`.

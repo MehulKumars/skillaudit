@@ -19,13 +19,22 @@ python -m skillaudit path/to/skill
 ## Test
 
 ```bash
-bash scripts/check.sh                     # what GitHub runs for a pull request. Everything in the next line, and the build
-python -m unittest discover -s tests      # rules, built-in checks, hostile files, reports, lockfile, action, docs
+git config core.hooksPath .githooks       # once: from now on the check runs before every push
+bash scripts/check.sh                     # the check. It tests what your change can break, "check.sh all" tests everything
+python scripts/test.py cli lock           # only tests/test_cli.py and tests/test_lock.py. Without a name: all, on every core
 python tests/perf_redos.py 20             # every rule against text built to slow it down
 ```
 
-`git config core.hooksPath .githooks` makes the first one run before every push. The same tests run on a Mac every night
-when something changed.
+A change to words takes seconds, one to the scanner one or two minutes.
+
+## What happens to a pull request
+
+1. GitHub runs the same check, with the oldest and the newest Python on Linux and the oldest on Windows. A change to the
+   documentation skips the tests of the scanner. A newer commit stops the older run.
+2. `check` has to be green. Nothing else blocks a merge.
+3. After the merge, and before every release, the tests run with all supported versions. A Mac tries the day's changes at night.
+
+Keep a pull request to one subject. It is easier to review, and easier to take back.
 
 ## Change a rule
 
