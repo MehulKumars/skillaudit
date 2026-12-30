@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Tuple
 
-from .shellflow import (AS_COMMAND, HOSTED, INVOKED, MAX_NESTING, MAX_VALUE, NOTHING, PIPED, SAVED, _OPENED, Field, Flow, Out, Source, TooDeep, Word, join)
+from .shellflow import (HOSTED, INVOKED, MAX_NESTING, MAX_VALUE, NOTHING, SAVED, _OPENED, Field, Flow, Out, Source, TooDeep, join)
 
 # statement: ("pipe", at, [element]) | ("assign", at, [target], operator, statement) | ("foreach", at, name, statements, statements)
 #            | ("function", at, name, [parameter], statements) | ("body", at, statements) | ("loop", at, statements) | ("param", at, [name])
@@ -346,7 +346,7 @@ class PSParser:
 
     def string(self, close: str, depth: int, here: bool = False) -> tuple:
         """The inside of "...": characters, $x and $(...); a dot after $x is a character."""
-        t, parts, start = self.t, [], self.i
+        t, parts = self.t, []
         while self.i < self.n:
             m = _IN_STRING.match(t, self.i)
             if m:

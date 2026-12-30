@@ -3,46 +3,107 @@ name: tests
 on:
   push:
     branches: [main]
-    paths-ignore: ["web/**", ".github/workflows/web.yml"]   # web.yml tests the browser version
-  pull_request:   # always, because main waits for the check below
-  workflow_call:   # release.yml runs these tests before it publishes
+  pull_request:    # always, because main waits for the check below
+  workflow_call:   # release.yml and nightly.yml: everything, whatever changed
 
 permissions:
   contents: read
 
+# A newer commit on a pull request makes the older run pointless. Runs on main and of a release are never stopped.
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # What the change can break. A pull request is tried with the oldest and the newest Python; everything else runs after
+  # the merge, at night and before a release.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scanner: ${{ steps.look.outputs.scanner }}
+      machines: ${{ steps.look.outputs.machines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: look
+        env:
+          EVENT: ${{ github.event_name }}
+          CALLED: ${{ github.workflow != 'tests' }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          areas="docs web scanner"
+          if [[ "$CALLED" == false ]]; then areas=$(bash scripts/changed.sh "$BEFORE") || areas="docs web scanner"; fi
+          echo "$areas"
+          few='[{"os": "ubuntu-24.04", "python": "3.9"}, {"os": "ubuntu-latest", "python": "3.14"}, {"os": "windows-latest", "python": "3.9"}]'
+          more='[{"os": "ubuntu-latest", "python": "3.13"}, {"os": "windows-latest", "python": "3.13"}, {"os": "windows-latest", "python": "3.14"}]'
+          machines=$few
+          [[ "$EVENT" == pull_request ]] || machines=$(jq -cn "$few + $more")
+          { echo "scanner=$([[ " $areas " == *" scanner "* ]] && echo true || echo false)"; echo "machines=$machines"; } >> "$GITHUB_OUTPUT"
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test.py docs package release_notes rule_catalog writing_guide
+
+  # Cheap checks first: mistakes in the code and in the workflows that need no test to be found.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet --requirement scripts/lint.txt
+          export PATH="$RUNNER_TEMP/lint/bin:$PATH"
+          ruff check .
+          actionlint
+          shellcheck scripts/*.sh .githooks/pre-push
+
   test:
-    name: ${{ matrix.os }} / Python ${{ matrix.python }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.machine.os }} / Python ${{ matrix.machine.python }}
+    needs: changes
+    if: needs.changes.outputs.scanner == 'true'
+    runs-on: ${{ matrix.machine.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.9", "3.13", "3.14"]
-        exclude:
-          - os: ubuntu-latest   # Ubuntu 26.04 images no longer provide Python 3.9
-            python: "3.9"
-        include:
-          - os: ubuntu-24.04
-            python: "3.9"
+        machine: ${{ fromJSON(needs.changes.outputs.machines) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: ${{ matrix.python }}
-      - run: bash scripts/check.sh
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.machine.python }}
+      - run: bash scripts/check.sh all
         shell: bash
         env:
           PYTHON: python
 
   package:
     name: Install with pip
+    needs: changes
+    if: needs.changes.outputs.scanner == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - run: python -m pip install .
@@ -55,11 +116,15 @@ jobs:
 
   redos:
     name: ReDoS / performance probe
+    needs: changes
+    if: needs.changes.outputs.scanner == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - run: python tests/perf_redos.py 20
@@ -67,11 +132,16 @@ jobs:
   # main is locked until a job with this name passes, so do not rename it.
   check:
     if: always()
-    needs: [test, package, redos]
+    needs: [changes, docs, lint, test, package, redos]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Everything above passed
-        run: test "$RESULTS" = "success success success"
+      - name: Everything above passed, and only the scanner's jobs were left out, if it did not change
+        run: |
+          echo "changes, docs, lint: $ALWAYS   test, package, redos: $SCANNER"
+          test "$ALWAYS" = "success success success"
+          test "$SCANNER" = "success success success" || { test "$CHANGED" = false && test "$SCANNER" = "skipped skipped skipped"; }
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGED: ${{ needs.changes.outputs.scanner }}
+          ALWAYS: ${{ needs.changes.result }} ${{ needs.docs.result }} ${{ needs.lint.result }}
+          SCANNER: ${{ needs.test.result }} ${{ needs.package.result }} ${{ needs.redos.result }}

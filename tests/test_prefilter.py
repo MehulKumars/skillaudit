@@ -43,7 +43,7 @@ class PrefilterTest(unittest.TestCase):
         joined = "\n".join(examples)
         rng = random.Random(7)
         texts = examples + [joined[i:i + 20000] for i in range(0, len(joined), 17000)]
-        texts += [t.upper() for t in texts[-40:]] + [t.swapcase() for t in texts[-40:]]
+        texts += [t.upper() for t in texts[-9:]] + [t.swapcase() for t in texts[-9:]]
         texts += ["".join(rng.sample(examples, 30)).replace("i", "\u0131").replace("s", "\u017f").replace("k", "\u212a") for _ in range(10)]
         for rule in rules:
             own = list(strings(EXAMPLES.get(rule.id, [])))

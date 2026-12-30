@@ -6,7 +6,6 @@ import html
 import io
 import itertools
 import lzma
-import os
 import pickletools
 import re
 import stat
