@@ -10,7 +10,7 @@ export const LIMITS = {
   pastedChars: 1_000_000,
 } as const;
 
-export type InputErrorCode = "empty" | "too-large" | "too-many-files" | "unsupported-archive" | "unreadable";
+export type InputErrorCode = "empty" | "too-large" | "too-many-files" | "unsupported-archive" | "unreadable" | "bad-link" | "not-fetched";
 
 export class InputError extends Error {
   readonly code: InputErrorCode;
@@ -29,4 +29,6 @@ export interface InputReaders {
   fromFileList(files: Iterable<File>): Promise<ScanInput>;
   /** From the paste box. Named after the frontmatter's name when there is one. */
   fromPastedText(text: string): ScanInput;
+  /** From the address of a public skill on GitHub. The only reader that uses the network, and only then. */
+  fromLink(text: string): Promise<ScanInput>;
 }

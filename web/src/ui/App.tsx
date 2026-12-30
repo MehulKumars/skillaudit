@@ -58,6 +58,7 @@ export function App({ engine, inputs, scannerBytes }: Ports) {
   const { state } = scan;
   const [view, setView] = useView();
   const [draft, setDraft] = useState("");
+  const [link, setLink] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const problem = useRef<HTMLDivElement>(null);
 
@@ -210,6 +211,9 @@ export function App({ engine, inputs, scannerBytes }: Ports) {
                 draft={draft}
                 onDraft={setDraft}
                 onFiles={(files) => start("files", () => inputs.fromFileList(files))}
+                link={link}
+                onLinkText={setLink}
+                onLink={() => start("link", () => inputs.fromLink(link))}
                 onPaste={() => start("paste", () => inputs.fromPastedText(draft))}
                 onExample={(id) => start("example", () => inputs.loadExample(id))}
                 onIntent={engine.preload}

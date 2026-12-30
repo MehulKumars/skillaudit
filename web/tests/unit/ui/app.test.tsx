@@ -34,6 +34,7 @@ function setUp(options: { inputs?: Partial<Inputs> } = {}) {
     fromDrop: vi.fn().mockResolvedValue(input("dropped")),
     fromFileList: vi.fn().mockResolvedValue(input("picked")),
     fromPastedText: vi.fn().mockReturnValue(input("pasted")),
+    fromLink: vi.fn().mockResolvedValue(input("linked")),
     listExamples: () => [{ id: "one", title: "An example", description: "For the tests" }],
     loadExample: vi.fn().mockResolvedValue(input("example")),
     ...options.inputs,
