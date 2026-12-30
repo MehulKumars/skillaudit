@@ -1,0 +1,22 @@
+# One pull request a month for each group, not one for each package. Security fixes come at once.
+# The scanner itself has no dependencies.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7       # a hijacked release is usually noticed within days
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      website:
+        patterns: ["*"]

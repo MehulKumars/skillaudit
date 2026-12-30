@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# A newer commit on a pull request makes the older run pointless.
+concurrency:
+  group: web-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 defaults:
   run:
     working-directory: web
