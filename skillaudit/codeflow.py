@@ -14,7 +14,7 @@ import bisect
 import re
 from typing import Dict, FrozenSet, List, NamedTuple, Optional, Set, Tuple
 
-from .shellflow import AS_COMMAND, MAX_VALUE, NOTHING, PIPED, SAVED, SCRIPTING, SHELLS, Flow, Out, Source, TooDeep, join, quote
+from .shellflow import MAX_VALUE, NOTHING, PIPED, SAVED, SCRIPTING, SHELLS, Flow, Out, Source, TooDeep, join, quote
 
 PY_REMOTE = "EXEC-PY-REMOTE-EXEC"
 JS_REMOTE = "EXEC-JS-REMOTE-EXEC"

@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# A newer commit on a pull request makes the older run pointless.
+concurrency:
+  group: web-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 defaults:
   run:
     working-directory: web
@@ -69,7 +74,7 @@ jobs:
         # It sometimes hangs for good. Then stop what it left running, which would hold the lock of the package system,
         # repair that system, and start again.
         run: |
-          for i in 1 2 3; do
+          for _ in 1 2 3; do
             timeout 300 npx playwright install --with-deps ${{ matrix.browser }} && exit 0
             sudo pkill -KILL -x 'apt-get|dpkg' || true
             sleep 2
@@ -158,4 +163,4 @@ jobs:
         env:
           SITE: ${{ needs.publish.outputs.site }}
         # A page that was published a moment ago can still mix old and new files for a visitor.
-        run: for i in 1 2 3; do node tools/check-live.mjs "$SITE" && exit 0; sleep 30; done; exit 1
+        run: for _ in 1 2 3; do node tools/check-live.mjs "$SITE" && exit 0; sleep 30; done; exit 1

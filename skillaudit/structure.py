@@ -7,7 +7,7 @@ import re
 import stat
 import unicodedata
 from collections import defaultdict
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from .charclass import classify, is_emoji_like
 from .filetypes import JsonTooDeep, load_json
