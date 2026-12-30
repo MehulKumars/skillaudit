@@ -389,7 +389,7 @@ describe("text written by an attacker", () => {
 
     // Every link goes to an address this site chose.
     for (const link of page.container.querySelectorAll("a")) {
-      expect(link.getAttribute("href")).toMatch(/^(#main|\.\/course\.html|https:\/\/(github\.com\/(MehulKumars\/skillaudit|protectskills\/MaliciousSkillBench)|pyodide\.org|attack\.mitre\.org\/.+))$/);
+      expect(link.getAttribute("href")).toMatch(/^(#main|licences\.txt$|\.\/course\.html|https:\/\/(github\.com\/(MehulKumars\/skillaudit|protectskills\/MaliciousSkillBench)|pyodide\.org|attack\.mitre\.org\/.+))$/);
     }
   });
 

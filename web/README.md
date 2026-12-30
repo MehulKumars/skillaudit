@@ -125,4 +125,5 @@ The site runs a released skillaudit. [How to give it a new version](vendor/skill
 
 ## Licence
 
-[MIT](../LICENSE)
+[MIT](../LICENSE). The site also hands out Python, Pyodide and React. Their licences are in `licences.txt` beside the page, which the
+build writes.

@@ -258,7 +258,7 @@ export function App({ engine, inputs, scannerBytes }: Ports) {
           </p>
           <p>
             Built on <OutsideLink href={SOURCE_URL}>skillaudit</OutsideLink> and{" "}
-            <OutsideLink href="https://pyodide.org">Pyodide</OutsideLink>. MIT licence.
+            <OutsideLink href="https://pyodide.org">Pyodide</OutsideLink>. <a href="licences.txt">Licences</a>.
           </p>
         </div>
       </footer>
