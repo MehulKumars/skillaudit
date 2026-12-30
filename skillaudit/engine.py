@@ -10,7 +10,7 @@ from .decoders import find_encoded, looks_like_code
 from .filetypes import str_entropy
 from .hidden import reading_view, scan_hidden
 from .model import CONF_RANK, Finding, TextUnit, bump, lower_conf, max_sev, sev_rank
-from .prefilter import Prefilter, fold
+from .prefilter import Prefilter, fold, stands, vocabulary
 from .rules import B64_DECODE, B64_DECODE_SH, CATEGORY_INFO, CODE, INTERP, JS_EXEC, PY_EXEC, SHELL_CALL, Rule
 from .shellflow import _DL_WORD, Flow, Hit, follow
 from .sanitize import clip_around, redact, visible
@@ -512,7 +512,8 @@ class ContentEngine:
         low = text.lower()
         folded = low if text.isascii() else fold(text)
         places: Dict[str, Optional[List[int]]] = {}
-        stands: Dict[str, bool] = {}       # which hints are in the text; many rules share them
+        hinted: Dict[str, bool] = {}       # which hints are in the text; many rules share them
+        short = vocabulary(low)
         normalized = view is not None and only is None
         view = view or unit
         out: List[Finding] = []
@@ -524,7 +525,7 @@ class ContentEngine:
                 continue
             if rule.hints:
                 for h in rule.hints:
-                    if stands[h] if h in stands else stands.setdefault(h, h in low):
+                    if hinted[h] if h in hinted else hinted.setdefault(h, stands(h, low, short)):
                         break
                 else:
                     continue

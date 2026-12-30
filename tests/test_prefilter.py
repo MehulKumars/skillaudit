@@ -5,6 +5,7 @@ import sys
 import unittest
 
 from rule_examples import EXAMPLES
+from skillaudit import prefilter
 from skillaudit.prefilter import Prefilter, fold
 from skillaudit.redaction import FORMATS
 from skillaudit.rules import all_rules
@@ -29,6 +30,8 @@ class PrefilterTest(unittest.TestCase):
     def same(self, regex, texts):
         search = Prefilter(regex)
         for text in texts:
+            if len(text) < prefilter.SHORT:
+                text += "\n" + " " * prefilter.SHORT      # a short text goes to finditer alone
             found = spans(search.finditer(text, fold(text), {}))
             self.assertEqual(found, spans(regex.finditer(text)), "%r in %r" % (regex.pattern[:200], text[:300]))
 
@@ -64,6 +67,14 @@ class PrefilterTest(unittest.TestCase):
         text = "".join(map(chr, range(0x3000))) + "\u212a\u0130\ufb06 \u039f\u03a3"
         self.assertEqual(len(fold(text)), len(text))
 
+    def test_words_of_a_long_text(self):
+        rng = random.Random(5)
+        text = "".join(rng.choice("abc de\n\t\u00a0") for _ in range(9000))
+        short = prefilter.vocabulary(text)
+        for _ in range(3000):
+            word = "".join(rng.choice("abc de\n") for _ in range(rng.randint(1, 6)))
+            self.assertEqual(word in text, prefilter.stands(word, text, short), repr(word))
+
     def test_patterns_of_many_shapes(self):
         rng = random.Random(3)
         atoms = ["ab", "c", "[de]", "f?", "(?:gh|i)", "(?:jk){0,2}", "l+", r"\s*", r"\b", "(?=m)", "(?<!n)", "(?:o|)", "^", "p{2}", "."]
@@ -72,7 +83,7 @@ class PrefilterTest(unittest.TestCase):
             if rng.random() < 0.3:
                 pattern += "|" + "".join(rng.choice(atoms) for _ in range(rng.randint(1, 4)))
             regex = re.compile(pattern, rng.choice([0, re.I, re.M]))
-            text = "".join(rng.choice("abcdefghijklmnopABD \n") for _ in range(rng.choice([20, 300])))
+            text = "".join(rng.choice(rng.choice(["abcdefghijklmnopABD \n", "abjk\n "])) for _ in range(rng.choice([220, 600])))
             found = [s for s in spans(regex.finditer(text)) if s[0] != s[1]]
             got = [s for s in spans(Prefilter(regex).finditer(text, fold(text), {})) if s[0] != s[1]]
             self.assertEqual(got, found, "%r in %r" % (pattern, text))

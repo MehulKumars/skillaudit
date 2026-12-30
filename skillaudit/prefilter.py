@@ -9,6 +9,7 @@ Whatever is not plainly understood gives no fact, and the pattern then runs over
 from __future__ import annotations
 
 import re
+from itertools import accumulate
 from typing import Dict, FrozenSet, Iterator, List, Optional, Set, Tuple
 
 # The parser of the re module, which only reads a pattern: re._parser from Python 3.11, re.sre_parse before.
@@ -17,6 +18,7 @@ sre_parse = getattr(re, "_parser", None) or getattr(re, "sre_parse", None)
 MAX_SET = 320        # strings kept for the beginnings of a match
 MAX_NEEDED = 600     # strings kept of which a match needs one; looking for one is cheap
 MAX_LENGTH = 6       # characters kept of each string: enough to be rare
+SHORT = 200          # characters: a text shorter than this is searched sooner than it is looked over
 DENSE = 12           # one place to try per this many characters: beyond that, finditer is as fast
 
 # Letters that count as the same when case is ignored, though lower() keeps them apart (the dotless i, the long s, the
@@ -37,6 +39,17 @@ def fold(text: str) -> str:
         text = text.translate(_DOTTED_I)
     text = text.lower()
     return text.translate(_SAME) if _ODD.search(text) else text
+
+
+def vocabulary(text: str) -> str:
+    """Every run of the text between spaces and line breaks, once. Whatever has no space in it stands in the text exactly
+    if it stands in this, which is many times shorter than a long text and so quicker to look through."""
+    return " ".join(set(text.split())) if len(text) > 4000 else text
+
+
+def stands(word: str, text: str, short: str) -> bool:
+    """word in text, where `short` is vocabulary(text)."""
+    return word in (short if word.split() == [word] else text)
 
 
 def _letter(code: int) -> Optional[str]:
@@ -196,10 +209,15 @@ class Prefilter:
     def finditer(self, text: str, folded: str, places_of: Dict[str, Optional[List[int]]]) -> "Iterator[re.Match]":
         """The matches of `regex.finditer(text)`. `folded` is fold(text), and `places_of` is a dictionary of its own for
         this text, in which the patterns share where each string stands."""
+        if len(text) < SHORT:
+            return self.regex.finditer(text)
+        short = places_of.get("")
+        if short is None:
+            short = places_of[""] = vocabulary(folded)
         if self.needed is not None:
             for word in self.needed:
                 there = places_of.get(word, 0)          # 0: not looked for yet; [] stands for "nowhere"
-                if there == 0 and word not in folded:
+                if there == 0 and not stands(word, folded, short):
                     there = places_of[word] = []
                 if there != []:
                     break
@@ -210,7 +228,10 @@ class Prefilter:
         places: Set[int] = set()
         room = len(text) // DENSE + 16
         for word in self.starts:
-            found = places_of[word] if word in places_of else places_of.setdefault(word, _find(folded, word, len(text) // DENSE + 16))
+            if word in places_of:
+                found = places_of[word]
+            else:
+                found = places_of[word] = _find(folded, word, len(text) // DENSE + 16) if stands(word, folded, short) else []
             if found is None or len(found) > room:
                 return self.regex.finditer(text)
             room -= len(found)
@@ -229,10 +250,17 @@ class Prefilter:
 
 def _find(folded: str, word: str, most: int) -> Optional[List[int]]:
     """Every place where the word stands, or None if there are more than `most`."""
-    out: List[int] = []
     at = folded.find(word)
-    if at >= 0 and folded.count(word, at) > most:
+    if at < 0:
+        return []
+    count = folded.count(word, at)
+    if count > most:
         return None
+    if count > 8 and not any(word.startswith(word[i:]) for i in range(1, len(word))):
+        # it cannot overlap itself, so the pieces between it give every place, without a search for each
+        size = len(word)
+        return list(accumulate(map(size.__add__, map(len, folded.split(word)[1:-1])), initial=at))
+    out: List[int] = []
     while at >= 0:
         if len(out) >= most:
             return None
