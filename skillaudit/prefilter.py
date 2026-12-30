@@ -11,10 +11,8 @@ from __future__ import annotations
 import re
 from typing import Dict, FrozenSet, Iterator, List, Optional, Set, Tuple
 
-try:
-    from re import _parser as sre_parse     # Python 3.11 and later
-except ImportError:
-    import sre_parse
+# The parser of the re module, which only reads a pattern: re._parser from Python 3.11, re.sre_parse before.
+sre_parse = getattr(re, "_parser", None) or getattr(re, "sre_parse", None)
 
 MAX_SET = 320        # strings kept for the beginnings of a match
 MAX_NEEDED = 600     # strings kept of which a match needs one; looking for one is cheap
