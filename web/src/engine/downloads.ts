@@ -8,6 +8,8 @@
 export interface Downloads {
   /** Stands in for the browser's fetch while the scanner loads. Refuses any other address. */
   fetch: (address: string | URL | Request) => Promise<Response>;
+  /** Ask for a file before Pyodide does. `fetch` then hands out that response, once. */
+  prefetch: (address: string) => void;
   /** Count a file the browser loads by itself (an import) once it is there. */
   arrived: (address: string) => void;
   /** Report a failure that is not a download, to reject `failed` with it. */
@@ -73,5 +75,23 @@ export function createDownloads(
     }
   }
 
-  return { fetch: countedFetch, arrived: (address) => count(allowed.get(address) ?? 0), fail, failed, close: () => allowed.clear() };
+  // Pyodide asks for its files only once its own code has arrived. Asking at once saves that wait.
+  const early = new Map<string, Promise<Response>>();
+  const prefetch = (address: string) => {
+    const response = countedFetch(address);
+    response.catch(() => {}); // `failed` has it
+    early.set(address, response);
+  };
+  const handOut: Downloads["fetch"] = (request) => {
+    const address = request instanceof Request ? request.url : String(request);
+    const started = early.get(address);
+    early.delete(address);
+    return started ?? countedFetch(address);
+  };
+
+  const close = () => {
+    early.clear();
+    allowed.clear();
+  };
+  return { fetch: handOut, prefetch, arrived: (address) => count(allowed.get(address) ?? 0), fail, failed, close };
 }

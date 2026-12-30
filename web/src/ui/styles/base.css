@@ -68,6 +68,11 @@ summary { cursor: pointer; }
 [tabindex="-1"]:focus { outline: none; }
 ::selection { background: var(--ink); color: var(--paper); }
 
+/* Everything is sized in rem, so on a very wide screen the page grows as one, text and frame alike.
+   The steps are percentages, so a reader's own text size still counts. */
+@media (width >= 110rem) { html { font-size: 112.5%; } }
+@media (width >= 150rem) { html { font-size: 131.25%; } }
+
 .frame { max-width: 74rem; margin: 0 auto; padding: 0 1.25rem; }
 @media (width >= 48rem) { .frame { padding: 0 2rem; } }
 
@@ -86,15 +91,15 @@ summary { cursor: pointer; }
 /* ---------------------------------------------------------------- masthead and foot */
 
 .masthead { border-bottom: 1px solid var(--ink); }
-.masthead-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; }
+.masthead-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; min-height: 3.5rem; }
 .wordmark { display: inline-flex; align-items: center; gap: 0.5rem; font: 600 0.95rem var(--mono); letter-spacing: -0.01em; }
 .wordmark-web { color: var(--ink-3); font-weight: 400; }
 .shield { width: 1.2rem; height: 1.2rem; flex: none; }
 .shield-body { fill: var(--ink); }
 .shield-glass { fill: none; stroke: var(--paper); stroke-width: 7; stroke-linecap: round; }
-.masthead-links { display: flex; align-items: center; gap: 0 1.5rem; font-size: 0.9rem; white-space: nowrap; }
+.masthead-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; font-size: 0.9rem; white-space: nowrap; }
 @media (width < 27rem) { .wordmark-web { display: none; } .masthead-links { gap: 0 0.9rem; font-size: 0.86rem; } }
-@media (width < 22rem) { .masthead-inner { flex-wrap: wrap; gap: 0 1rem; padding-block: 0.5rem; } }
+@media (width < 22rem) { .masthead-links { gap: 0 0.65rem; } }
 
 .colophon {
   margin-top: 1rem; border-top: 1px solid var(--ink); padding: 1.25rem 0 3rem;
