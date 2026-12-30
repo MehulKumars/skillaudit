@@ -25,7 +25,7 @@ export interface Problem {
 }
 
 /** How the files were handed over. */
-export type Source = "files" | "paste" | "example";
+export type Source = "files" | "link" | "paste" | "example";
 
 export interface Done {
   phase: "done";
@@ -178,6 +178,8 @@ const INPUT_TITLES: Record<InputError["code"], string> = {
   "too-many-files": "That is too many files for this page.",
   "unsupported-archive": "That kind of archive cannot be opened here.",
   unreadable: "Some of that could not be read.",
+  "bad-link": "That address does not lead to a skill.",
+  "not-fetched": "That skill was not fetched.",
 };
 
 const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));

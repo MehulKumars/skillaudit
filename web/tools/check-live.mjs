@@ -5,6 +5,8 @@ import { chromium } from "@playwright/test";
 const site = new URL(process.argv[2]);
 const browser = await chromium.launch({ channel: "chrome" });
 const problems = [];
+const GITHUB = ["https://api.github.com", "https://raw.githubusercontent.com"];
+let byLink = false;
 try {
   const page = await browser.newPage();
   page.on("pageerror", (error) => problems.push(error.message));
@@ -13,7 +15,7 @@ try {
   });
   page.on("request", (request) => {
     const { protocol, origin } = new URL(request.url());
-    if (protocol.startsWith("http") && origin !== site.origin) problems.push(`a request to ${origin}`);
+    if (protocol.startsWith("http") && origin !== site.origin && !(byLink && GITHUB.includes(origin))) problems.push(`a request to ${origin}`);
   });
   await page.goto(site.href);
   await page.getByRole("button", { name: /A stealer behind a clean page/ }).click();
@@ -21,6 +23,19 @@ try {
   const facts = (await page.locator(".facts").innerText()).replaceAll("\n", " ");
   console.log(facts);
   if (!facts.includes("CRITICAL")) problems.push("the demo skill is not rated CRITICAL");
+  // A skill by its address. GitHub refuses when a machine has asked too often, which says nothing about the site.
+  byLink = true;
+  await page.goto(site.href);
+  await page.getByLabel("Or give its address").fill("https://github.com/anthropics/skills/tree/main/skills/pdf");
+  await page.getByRole("button", { name: "Fetch and scan" }).click();
+  await page.locator(".report, .problem").first().waitFor({ timeout: 120_000 });
+  const refusal = page.locator(".problem");
+  if (await refusal.count()) {
+    const why = await refusal.innerText();
+    if (why.includes("60 of these questions")) console.log("By address: not tried, GitHub's hourly limit is used up.");
+    else problems.push(`by address: ${why}`);
+  } else console.log("By address:", (await page.locator("h1").first().innerText()).replaceAll("\n", " "));
+  byLink = false;
   await page.goto(new URL("course.html", site).href);
   console.log(await page.locator("h1").first().innerText());
 } finally {
