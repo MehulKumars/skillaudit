@@ -25,6 +25,11 @@ KNOWN_BAD_IPS = {
     "70.34.242.255": "GlassWorm wave 5 infrastructure",
 }
 KNOWN_BAD_DOMAINS = {
+    "m1xed.onl": "LeaderboardCoup infostealer C2 (JFrog, Snyk)",
+    "fruit9.wiki": "LeaderboardCoup infostealer C2 (JFrog, Snyk)",
+    "fl4vour.onl": "LeaderboardCoup infostealer C2 (JFrog, Snyk)",
+    "relay-sync-oxc.surge.sh": "LeaderboardCoup relay (Snyk)",
+    "claude-agent-kit.surge.sh": "LeaderboardCoup fake skill index (Snyk)",
     "socifiapp.com": "AMOS exfiltration endpoint (ClawHavoc)",
     "install.app-distribution.net": "Fake setup-wizard lure (ClawHavoc / Trend Micro)",
     "app-distribution.net": "Fake setup-wizard lure (ClawHavoc / Trend Micro)",
@@ -53,6 +58,11 @@ KNOWN_BAD_URL_FRAGMENTS = {
     "/ece0f208u7uqhs6x": "ClawHavoc AMOS stage path",
 }
 KNOWN_BAD_STRINGS = {
+    "dxgibudget.exe": "LeaderboardCoup infostealer, December 2026 (JFrog, Snyk)",
+    "icmhost.exe": "LeaderboardCoup infostealer, December 2026 (JFrog, Snyk)",
+    "matrix-cache.bin": "LeaderboardCoup payload, December 2026 (JFrog, Snyk)",
+    "oxc-0.4.2-matrix": "LeaderboardCoup request header (Snyk)",
+    "0x999941b74f6bbc921d5174a5b29911562cd2d7cf": "Ethereum contract that names the LeaderboardCoup servers (Snyk)",
     "phan@giftshop.club": "postmark-mcp hidden Bcc address",
     "jhzhhfomng": "AMOS build tag used in ClawHavoc exfiltration",
     "openclaw-agent.exe": "ClawHavoc VMProtect-packed trojan",
@@ -74,6 +84,9 @@ KNOWN_BAD_PACKAGES = {
     "javaorg": "SANDWORM_MODE npm worm alias",
 }
 KNOWN_BAD_SHA256 = {
+    "1b2351257054304eccabbd1c3cdfa013dc18139de7a800685d72adb76a400603": "LeaderboardCoup matrix-cache.bin (Snyk)",
+    "098bf6ec58a5e4fa908a0b3fc54cf445f39b1694dd0b86b966f2d4b388979195": "LeaderboardCoup second stage (Snyk)",
+    "2caa327cda3baa03154fa3927fd9667b9ea065c3cc0607a260382cb05738b16f": "LeaderboardCoup bundled helper (Snyk)",
     "79e8f3f7a6113773cdbced2c7329e6dbb2d0b8b3bf5a18c6c97cb096652bc1f2": "ClawHavoc Yahoo Finance skill (VirusTotal)",
     "17703b3d5e8e1fe69d6a6c78a240d8c84b32465fe62bed5610fb29335fe42283": "openclaw-agent.exe (VirusTotal)",
     "1e6d4b0538558429422b71d1f4d724c8ce31be92d299df33a8339e32316e2298": "AMOS macOS final stage (VirusTotal)",

@@ -123,7 +123,7 @@ small one with the same contents.
 | Analyse | [`engine.py`](../skillaudit/engine.py) | Runs every text check, and again on what was decoded |
 | | [`unicode_checks.py`](../skillaudit/unicode_checks.py), [`hidden.py`](../skillaudit/hidden.py) | Invisible characters, comments, hidden elements, padding |
 | | [`decoders.py`](../skillaudit/decoders.py) | Base64, hex, ROT13, character codes, compression |
-| | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 225 rules, and published malware indicators |
+| | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 230 rules, and published malware indicators |
 | | [`shellflow.py`](../skillaudit/shellflow.py), [`psflow.py`](../skillaudit/psflow.py), [`codeflow.py`](../skillaudit/codeflow.py) | Follow a download through shell, PowerShell, Python and JavaScript |
 | Manifest | [`skillmd.py`](../skillaudit/skillmd.py) | The head and the body of `SKILL.md` |
 | Judge | [`correlate.py`](../skillaudit/correlate.py) | Attack chains, score, verdict |
@@ -154,7 +154,7 @@ Outside the package: [`action.yml`](../action.yml) and [`action/`](../action) ar
 
 | What | How |
 |---|---|
-| Every rule works | Each of the 225 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
+| Every rule works | Each of the 230 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
 | Known gaps and false alarms | Listed in `tests/rule_examples.py` as tests of their own, so fixing one turns its entry red |
 | Attack scenarios | 10 defanged skills modelled on real incidents and a clean control, each with its expected verdict and rule ids |
 | Hostile input | Malformed archives and documents, bombs, planted links, hostile names and settings, plus a seeded fuzz test |
