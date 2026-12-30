@@ -40,6 +40,7 @@ export async function loadRuntime(
 
   const start = async () => {
     const pyzBytes = downloads.fetch(pyz).then((response) => response.arrayBuffer());
+    for (const name of ["pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]) downloads.prefetch(pyodideDir + name);
     const [pyodideModule] = await Promise.all([
       importCounted<{ loadPyodide: typeof loadPyodide }>(`${pyodideDir}pyodide.mjs`),
       importCounted(`${pyodideDir}pyodide.asm.mjs`), // Pyodide imports it too, and gets this copy

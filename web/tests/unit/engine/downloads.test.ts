@@ -73,3 +73,22 @@ test("refuses any address that is not one of the scanner's files", async () => {
   await expect(downloads.fetch("https://cdn.example/x.whl")).rejects.toThrow("x.whl is not one of the scanner's files");
   expect(respond).not.toHaveBeenCalled();
 });
+
+test("a file asked for early is handed to Pyodide without asking for it twice", async () => {
+  const respond = vi.fn(async () => inPieces(10));
+  const { downloads } = set(respond);
+  downloads.prefetch(URL_A);
+  const response = await downloads.fetch(URL_A);
+  expect((await response.arrayBuffer()).byteLength).toBe(10);
+  expect(respond).toHaveBeenCalledTimes(1);
+  // Only the first call gets it: a body can be read once.
+  await downloads.fetch(URL_A);
+  expect(respond).toHaveBeenCalledTimes(2);
+});
+
+test("closing also forgets what was asked for early", async () => {
+  const { downloads } = set(async () => inPieces(10));
+  downloads.prefetch(URL_A);
+  downloads.close();
+  await expect(downloads.fetch(URL_A)).rejects.toThrow("is not one of the scanner's files");
+});
