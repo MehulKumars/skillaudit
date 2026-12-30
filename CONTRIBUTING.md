@@ -20,6 +20,7 @@ python -m skillaudit path/to/skill
 
 ```bash
 git config core.hooksPath .githooks       # once: from now on the check runs before every push
+pip install -r scripts/lint.txt           # once, if you like: finds small mistakes before GitHub does
 bash scripts/check.sh                     # the check. It tests what your change can break, "check.sh all" tests everything
 python scripts/test.py cli lock           # only tests/test_cli.py and tests/test_lock.py. Without a name: all, on every core
 python tests/perf_redos.py 20             # every rule against text built to slow it down

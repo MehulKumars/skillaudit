@@ -63,8 +63,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: pipx run ruff==0.16.9 check .
-      - run: pipx run --spec actionlint-py==1.7.12.25 actionlint
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet --requirement scripts/lint.txt
+          export PATH="$RUNNER_TEMP/lint/bin:$PATH"
+          ruff check .
+          actionlint
+          shellcheck scripts/*.sh .githooks/pre-push
 
   test:
     name: ${{ matrix.machine.os }} / Python ${{ matrix.machine.python }}

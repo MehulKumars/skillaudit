@@ -10,9 +10,16 @@ areas="docs web scanner"
 [[ "${1:-}" == all ]] || areas=$(bash scripts/changed.sh origin/main 2>/dev/null) || areas="docs web scanner"
 echo "Checking: $areas"
 
+# Mistakes that need no test to be found. GitHub always looks for them; here it needs: pip install -r scripts/lint.txt
+if command -v ruff >/dev/null && command -v actionlint >/dev/null && command -v shellcheck >/dev/null; then
+  ruff check .
+  actionlint
+  shellcheck scripts/*.sh .githooks/pre-push
+elif [[ -z "${CI:-}" ]]; then
+  echo "Not checked here, but on GitHub: small mistakes in code and workflows. To do it here: pip install -r scripts/lint.txt" >&2
+fi
+
 if [[ " $areas " == *" scanner "* ]]; then
-  # Mistakes that need no test to be found. GitHub always does this; here only if ruff is installed: pip install ruff
-  command -v ruff >/dev/null && ruff check .
   "$python" scripts/test.py
   "$python" build_pyz.py
   "$python" dist/skillaudit.pyz --version

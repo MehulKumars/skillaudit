@@ -11,6 +11,15 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /scripts
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      lint:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /web
     schedule:
