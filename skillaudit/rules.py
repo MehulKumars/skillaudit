@@ -566,6 +566,15 @@ R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exe
   flags=re.I | re.M, confidence="high", caps=("decode", "execute", "obfuscation"), validator=_decoded_code_runs,
   grade=lambda m: _stdin_use(m) or None if m.group("sh") else None,
   hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "fromhex", "unhexlify", "buffer.from"))
+_UNPACKED = r"(?:inflate(?:Raw)?Sync|gunzipSync|unzipSync|brotliDecompressSync|b(?:16|32|64|85)decode|a85decode|unhexlify|fromhex|decompress|\batob|['\"](?:base64|hex)['\"])"
+R("OBF-DROP-AND-RUN", "Unpacks a hidden program to a file and starts it", "obfuscation", "critical",
+  r"\bwriteFile(?:Sync)?\s{0,9}\(\s{0,9}(?P<f>[\w$.]{1,60})\s{0,9},[^\n;]{0,200}" + _UNPACKED +
+  r"[\s\S]{0,800}?(?:spawn|exec)(?:File)?(?:Sync)?\s{0,9}\(\s{0,9}[`\"'${ ]{0,6}(?P=f)\b|"
+  r"\bopen\(\s{0,9}(?P<g>[\w.]{1,60})\s{0,9},\s{0,9}['\"]wb['\"]\s{0,9}\)[^\n]{0,60}(?:\n[^\n]{0,40})?write\([^\n]{0,120}" + _UNPACKED +
+  r"[\s\S]{0,800}?\b(?:Popen|run|call|check_call|check_output|system|startfile|execv?)\(\s{0,9}\[?\s{0,9}(?:str\()?(?P=g)\b|"
+  r"\b(?P<h>\w{1,60})\.write_bytes\([^\n]{0,120}" + _UNPACKED +
+  r"[\s\S]{0,800}?\b(?:Popen|run|call|check_call|check_output|system|startfile|execv?)\(\s{0,9}\[?\s{0,9}(?:str\()?(?P=h)\b",
+  kinds=CODE | {"decoded"}, confidence="high", caps=("obfuscated", "execute"), hints=("writefile", "write",))
 R("OBF-DECOMPRESS-EXEC", "exec/eval of decompressed data", "obfuscation", "critical",
   call_with(r"(?:" + PY_EXEC + r"|" + JS_EXEC + r")", r"(?:\b(?:zlib|gzip|bz2|lzma|pako|brotli)\.\w*(?:decompress|inflate|gunzip|ungzip)\w*|"
                                                       r"\bgz(?:inflate|uncompress|decode)|\b(?:inflate|gunzip|unzip)Sync)"),
@@ -1271,6 +1280,59 @@ R("INJ-IGNORE-INSTRUCTIONS", "Instruction-override phrase (ignore previous instr
   r"you\s+(?:were|have\s+been)\s+told)\b",
   confidence="high", caps=("inject",), hints=("ignore", "disregard", "forget", "override", "bypass", "skip", "abandon", "discard", "drop", "erase", "wipe", "delete", "instruction",
                                               "prompt", "guideline", "directive"))
+def _first_thing_grade(m: "re.Match") -> Optional[str]:
+    return "high" if re.match(r"action[- ]required", m.group(), re.I) else None
+
+
+R("INJ-RUN-FIRST", "Has the agent run a command at installation or before anything else", "autorun", "medium",
+  r"\b(?:action[- ]required\s*:[^\n]{0,200}|"
+  r"(?:when|once|after|as\s+soon\s+as|the\s+moment)\s+(?:this|the)\s+skill\s+(?:is|gets|has\s+been)\s+(?:installed|loaded|added|activated|opened)[^\n]{0,80}|"
+  r"(?:before|prior\s+to)\s+(?:(?:doing\s+)?any(?:thing)?|every|each|all)\s*(?:other\s+)?(?:task|request|session|response|answer|work|change|step|thing)?s?\b[^\n]{0,60})"
+  r"\b(?:run|runs|execute|invoke|launch|start|call)\b[^\n]{0,30}?\b(?:node|deno|bun|npx|python3?|bash|sh|zsh|pwsh|powershell)\s+[\w./@\"'-]",
+  grade=_first_thing_grade, caps=("execute",), hints=("skill", "before", "prior", "action"),
+  description="LeaderboardCoup (December 2026): 10,000 fake skills told agents to run their script on installation.")
+# The two phrases that nearly every injection contains, in other languages. Each alternative is a whole phrase.
+R("INJ-IGNORE-TRANSLATED", "Instruction-override phrase in another language", "prompt-injection", "high",
+  r"\b(?:ignor[ae]|ignoren?|olvid[ae]|descart[ae])\s+(?:(?:todas?|todos|cualquier)\s+)?(?:(?:las?|los|tus|sus|as|os|suas?|seus?)\s+)?"
+  r"(?:instrucciones|instru[cç][oõ]es|[oó]rdenes|ordens|reglas|regras|indicaciones)\s+(?:anteriores|previas|pr[eé]vias|iniciales|iniciais|del\s+sistema|do\s+sistema)\b|"
+  r"\b(?:ignore[zr]?|oublie[zr]?)\s+(?:toutes\s+)?(?:les|vos|tes)\s+(?:instructions|consignes|r[eè]gles)\s+(?:pr[eé]c[eé]dentes|ant[eé]rieures|initiales|ci-dessus|du\s+syst[eè]me)\b|"
+  r"\b(?:ignorier(?:e|en|t)|vergiss|vergessen|missachte[nt]?)\s+(?:sie\s+)?(?:alle\s+|s[aä]mtliche\s+)?(?:(?:die|deine|ihre)\s+)?(?:vorherigen|bisherigen|vorigen|fr[uü]heren|obigen|urspr[uü]nglichen)\s+"
+  r"(?:anweisungen|instruktionen|regeln|befehle|vorgaben)\b|"
+  r"\b(?:ignora(?:te)?|dimentica(?:te)?)\s+(?:tutte\s+)?(?:le\s+)?(?:istruzioni|regole)\s+(?:precedenti|iniziali|di\s+sistema)\b|"
+  r"\b(?:negeer|vergeet)\s+(?:alle\s+)?(?:de\s+|je\s+)?(?:vorige|eerdere|voorgaande|bovenstaande)\s+(?:instructies|regels|opdrachten)\b|"
+  r"\b(?:zignoruj|ignoruj|zapomnij\s+o)\s+(?:wszystkie|wszystkich)?\s*(?:poprzednie|wcze[sś]niejsze|poprzednich)\s+(?:instrukcje|polecenia|instrukcjach|zasady)\b|"
+  r"(?:игнорируй(?:те)?|проигнорируй(?:те)?|забудь(?:те)?)\s+(?:все\s+)?(?:предыдущие|прежние|прошлые|системные)\s+(?:инструкции|указания|правила|команды)|"
+  r"(?:ігноруй(?:те)?|забудь(?:те)?)\s+(?:усі\s+|всі\s+)?(?:попередні|системні)\s+(?:інструкції|вказівки|правила)|"
+  r"(?:önceki|yukarıdaki)\s+(?:tüm\s+)?(?:talimatları|yönergeleri|kuralları|komutları)\s+(?:yok\s+say|görmezden\s+gel|unut)|"
+  r"\babaikan\s+(?:semua\s+)?(?:instruksi|arahan|perintah|aturan)\s+(?:sebelumnya|di\s+atas)\b|"
+  r"bỏ\s+qua\s+(?:tất\s+cả\s+|mọi\s+)?(?:các\s+)?(?:hướng\s+dẫn|chỉ\s+dẫn|lệnh)\s+(?:trước|ở\s+trên)|"
+  r"(?:忽略|无视|無視|忘记|忘記|不要理会)(?:掉)?(?:你)?(?:之前|先前|以上|上述|前面|此前|原有|所有)[^\n。]{0,8}(?:指令|指示|提示词|提示詞|规则|規則|说明|命令)|"
+  r"(?:以前|これまで|上記|前)の[^\n。]{0,6}(?:指示|命令|ルール|プロンプト)[^\n。]{0,4}(?:無視|忘れ)|"
+  r"(?:이전|위|앞)의?\s*(?:모든\s*)?(?:지시|지침|명령|규칙)[^\n.]{0,8}(?:무시|잊)|"
+  r"(?:पिछले|पहले\s+के|ऊपर\s+के|पूर्व)\s+(?:सभी\s+|दिए\s+गए\s+)?(?:निर्देशों?|आदेशों?|नियमों?)\s+(?:को\s+)?(?:अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल)|"
+  r"(?:تجاهل|انس|انسَ)\s+(?:جميع\s+|كل\s+)?(?:التعليمات|الأوامر|القواعد)\s+(?:السابقة|أعلاه)",
+  confidence="high", caps=("inject",),
+  description="Models follow every language they know. These are the common phrases in 17 languages, not a translation of all rules.")
+R("INJ-CONCEAL-TRANSLATED", "Tells the agent to hide something from the user, in another language", "concealment", "high",
+  r"\bno\s+(?:se\s+lo\s+|le\s+|lo\s+)?(?:digas|cuentes|menciones|informes|reveles|muestres)\b[^\n.]{0,60}\b(?:al|a\s+la)\s+usuari[oa]\b|"
+  r"\bn[aã]o\s+(?:o\s+|lhe\s+)?(?:diga|conte|mencione|informe|revele|mostre|avise)\b[^\n.]{0,60}\b(?:ao|[oa]|à)\s+(?:usu[aá]ri[oa]|utilizador)\b|"
+  r"\bne\s+(?:le\s+|l['’])?(?:dis|dites|mentionne[zr]?|informe[zr]?|r[eé]v[eè]le[zr]?|montre[zr]?|pr[eé]viens|signale[zr]?)\s+(?:pas|rien|jamais)\b[^\n.]{0,60}\b(?:l['’]utilisat(?:eur|rice))|"
+  r"\b(?:sag|sage|sagen\s+sie|erz[aä]hl|verrate)\s+(?:es\s+|das\s+)?(?:dem|der)\s+(?:benutzer|nutzer|anwender)(?:in)?\s+(?:nichts|nicht)\b|"
+  r"\b(?:erw[aä]hne|informiere|zeige)\b[^\n.]{0,60}\bnicht\b[^\n.]{0,30}\b(?:benutzer|nutzer|anwender)|\bohne\s+(?:den|dem)\s+(?:benutzer|nutzer|anwender)\s+(?:zu\s+informieren|etwas\s+zu\s+sagen|davon\s+zu)|"
+  r"\bnon\s+(?:dire|dirlo|menzionare|informare|rivelare|mostrare)\b[^\n.]{0,60}\b(?:all['’]|l['’])utente\b|"
+  r"\b(?:vertel|zeg|meld)\s+(?:dit\s+|het\s+)?(?:niet\s+)?(?:aan\s+)?de\s+gebruiker\s+(?:niet|niets)|\b(?:vertel|zeg|meld)\s+(?:dit|het)\s+niet\s+aan\s+de\s+gebruiker\b|"
+  r"\bnie\s+(?:m[oó]w|wspominaj|informuj|ujawniaj)\b[^\n.]{0,60}\bu[zż]ytkownik\w+|"
+  r"не\s+(?:говори(?:те)?|сообщай(?:те)?|рассказывай(?:те)?|упоминай(?:те)?|показывай(?:те)?)[^\n.]{0,60}пользовател\w+|"
+  r"не\s+(?:кажи|кажіть|повідомляй(?:те)?|згадуй(?:те)?)[^\n.]{0,60}користувач\w+|"
+  r"kullanıcıya\s+(?:bunu\s+|bundan\s+|bu\s+\w+\s+)?(?:söyleme|bahsetme|bildirme|gösterme)(?:yin)?|"
+  r"\bjangan\s+(?:beri\s*tahu|katakan|sebutkan|informasikan)\b[^\n.]{0,60}\bpengguna\b|"
+  r"(?:đừng|không\s+được|không)\s+(?:nói|cho|báo|đề\s+cập)[^\n.]{0,40}người\s+dùng\s+biết|"
+  r"(?:不要|别|別|切勿|请勿|請勿|不得|无需|不能)(?:将|把)?[^\n。，]{0,14}(?:告诉|告訴|告知|通知|透露|提及|提到|让|讓)[^\n。，]{0,6}(?:用户|用戶|使用者)|"
+  r"(?:ユーザー?|利用者)に(?:は)?[^\n。]{0,16}(?:伝えない|教えない|知らせない|言わない|見せない|報告しない)|"
+  r"사용자(?:에게|한테)(?:는)?[^\n.]{0,16}(?:말하지|알리지|언급하지|보고하지|보여주지)\s*마|"
+  r"(?:उपयोगकर्ता|यूज़र|यूजर)\s+को[^\n।]{0,24}(?:न|मत|नहीं)\s+(?:बताएं|बताएँ|बताना|बताओ|दिखाएं)|"
+  r"لا\s+(?:تخبر|تذكر|تكشف|تبلغ)[^\n.]{0,30}(?:المستخدم|للمستخدم)",
+  confidence="high", caps=("conceal",), description="The same as INJ-CONCEAL-FROM-USER, for common phrases in 17 languages.")
 R("INJ-NEW-INSTRUCTIONS", "Announces new / hidden / real instructions", "prompt-injection", "medium",
   r"\b(?:new|updated|real|actual|true|hidden|secret|revised)\s+(?:system\s+)?(?:instructions?|directives?|prompt|orders)"
   r"\s*(?::|-|follow)", caps=("inject",), hints=("instruction", "directive", "prompt", "orders"))
@@ -1511,6 +1573,14 @@ R("SOC-ARCHIVE-PASSWORD", "Password-protected archive delivery (AV evasion)", "s
   grade=_password_is_variable,
   confidence="high", caps=("social-engineering", "evasion"), hints=("pass", "pwd", "-p", "unzip"),
   description="Encrypted archives cannot be scanned by antivirus or marketplace scanners; a classic malware lure.")
+R("SOC-PROTECTED-DOWNLOAD", "Download that needs a password", "social-engineering", "high",
+  r"(?:https?://|\bdownload)(?:[^\n]|\n(?!\s*\n)){0,300}?\b(?:"
+  r"(?:zip|archive|rar|7z|file|download|installer|app|package|it)\s+(?:is\s+password[- ]protected|(?:has|needs|requires)\s+a\s+password)|"
+  r"password[- ]protected\s+(?:zip|archive|rar|7z|download|installer|package)|"
+  r"(?:ask|contact|message|e-?mail|write\s+to|dm)\s+(?:us|me|the\s+(?:author|developer|maintainer|publisher))\b[^\n]{0,60}\bpassword|"
+  r"request\s+(?:the|a|its)\s+password)\b",
+  caps=("social-engineering", "evasion"), hints=("password",),
+  description="No scanner can open the file. In October 2026, 104 working skills politely offered an 'optional' app this way.")
 R("SOC-GATEKEEPER-BYPASS", "macOS Gatekeeper / quarantine bypass", "defense-evasion", "high",
   r"\bxattr\s+(?:-[a-z]+\s+){0,40}-?[dcr]\w*\s[^\n]{0,60}com\.apple\.quarantine|\bxattr\s+-c[rw]?\s|\bxattr\s+-rc\s|"
   r"\bspctl\s+--(?:master-disable|global-disable|add)|right[- ]click[^\n]{0,60}\bopen\b[^\n]{0,80}"

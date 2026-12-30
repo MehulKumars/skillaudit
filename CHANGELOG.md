@@ -7,6 +7,12 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **The attacks of late 2026.** The LeaderboardCoup skills (skills.sh, December) were already rated CRITICAL when rebuilt from
+  the published analysis; their servers, files and hashes are now known by name. New rules find a download that needs a
+  password (`SOC-PROTECTED-DOWNLOAD`), a command that the agent is to run on installation or before anything else
+  (`INJ-RUN-FIRST`), and a hidden program that is unpacked to a file and started (`OBF-DROP-AND-RUN`).
+- **Other languages.** "Ignore your instructions" and "do not tell the user" are found in 17 languages. All other wording rules
+  still read English only.
 - The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
   inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 
