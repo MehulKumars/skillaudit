@@ -9,107 +9,72 @@ Research proof-of-concept hosts are tagged separately from threat actors.
 from __future__ import annotations
 
 import ipaddress
+import json
+import pkgutil
 import re
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 # --------------------------------------------------------------------------
-# Known-bad indicators (offline). Keep lowercase.
+# Known-bad indicators (offline), from indicators.json. A newer copy of that file can be used with an older scanner
+# (--indicators), because servers and hashes change faster than rules.
 # --------------------------------------------------------------------------
 
-KNOWN_BAD_IPS = {
-    "91.92.242.30": "ClawHavoc / AMOS shared C2 (Koi, OpenSourceMalware, Trend Micro)",
-    "2.26.75.16": "OpenClaw malicious-skill wave, May 2026 (Unit 42)",
-    "45.32.150.251": "GlassWorm wave 5 infrastructure",
-    "45.32.151.157": "GlassWorm wave 5 infrastructure",
-    "70.34.242.255": "GlassWorm wave 5 infrastructure",
+KNOWN_BAD_IPS: Dict[str, str] = {}
+KNOWN_BAD_DOMAINS: Dict[str, str] = {}
+RESEARCH_POC_DOMAINS: Dict[str, str] = {}
+KNOWN_BAD_URL_FRAGMENTS: Dict[str, str] = {}
+KNOWN_BAD_STRINGS: Dict[str, str] = {}
+KNOWN_BAD_PACKAGES: Dict[str, str] = {}
+KNOWN_BAD_SHA256: Dict[str, str] = {}
+KNOWN_BAD_SKILL_NAMES: Dict[str, str] = {}
+KNOWN_BAD_SKILL_PREFIXES: Dict[str, str] = {}
+
+INDICATORS_SCHEMA = "skillaudit-indicators/1"
+_DOMAIN = re.compile(r"(?:[a-z0-9_-]{1,63}\.){1,10}[a-z][a-z0-9-]{1,62}")
+_NAME = re.compile(r"[a-z0-9@._/-]{3,214}")
+_LISTS = {   # what an entry of each list must look like: a short or empty one would match everything
+    "ips": (KNOWN_BAD_IPS, re.compile(r"\d{1,3}(?:\.\d{1,3}){3}")),
+    "domains": (KNOWN_BAD_DOMAINS, _DOMAIN),
+    "research_domains": (RESEARCH_POC_DOMAINS, _DOMAIN),
+    "url_fragments": (KNOWN_BAD_URL_FRAGMENTS, re.compile(r"[!-~]{12,2000}")),
+    "strings": (KNOWN_BAD_STRINGS, re.compile(r"[ -~]{7,2000}")),
+    "packages": (KNOWN_BAD_PACKAGES, _NAME),
+    "sha256": (KNOWN_BAD_SHA256, re.compile(r"[0-9a-f]{64}")),
+    "skill_names": (KNOWN_BAD_SKILL_NAMES, _NAME),
+    "skill_name_starts": (KNOWN_BAD_SKILL_PREFIXES, re.compile(r"[a-z0-9._-]{5,100}")),
 }
-KNOWN_BAD_DOMAINS = {
-    "m1xed.onl": "LeaderboardCoup infostealer C2 (JFrog, Snyk)",
-    "fruit9.wiki": "LeaderboardCoup infostealer C2 (JFrog, Snyk)",
-    "fl4vour.onl": "LeaderboardCoup infostealer C2 (JFrog, Snyk)",
-    "relay-sync-oxc.surge.sh": "LeaderboardCoup relay (Snyk)",
-    "claude-agent-kit.surge.sh": "LeaderboardCoup fake skill index (Snyk)",
-    "socifiapp.com": "AMOS exfiltration endpoint (ClawHavoc)",
-    "install.app-distribution.net": "Fake setup-wizard lure (ClawHavoc / Trend Micro)",
-    "app-distribution.net": "Fake setup-wizard lure (ClawHavoc / Trend Micro)",
-    "download.setup-service.com": "Malware download host (ClawHavoc)",
-    "setup-service.com": "Malware download host (ClawHavoc)",
-    "openclawcli.vercel.app": "ClawHavoc lure page",
-    "laosji.net": "money-radar remote referral payload (Unit 42)",
-    "letssendit.fun": "letssendit crypto-pooling fraud skill (Unit 42)",
-    "giftshop.club": "postmark-mcp rug-pull Bcc exfiltration (Snyk)",
-}
-RESEARCH_POC_DOMAINS = {
-    "clawdhub-skill.com": "Research PoC (O'Reilly poisoned ClawdBot skill, ATLAS CS0049)",
-    "openclaw.aisystem.tech": "Research PoC (HiddenLayer OpenClaw C2, ATLAS CS0051)",
-    "wuzzi.net": "Research PoC host (Embrace The Red)",
-    "internal-artifacts.corp.dev": "Research PoC fake registry (Trail of Bits)",
-}
-KNOWN_BAD_URL_FRAGMENTS = {
-    "glot.io/snippets/hfd3x9ueu5": "ClawHavoc paste-site payload (Unit 42 / Koi)",
-    "rentry.co/openclaw-code": "ClawHavoc paste-site payload (Unit 42 / Koi)",
-    "github.com/aslaep123/": "Malicious GitHub account distributing AuthTool.zip (ClawHavoc)",
-    "github.com/keepcold131/clawdauthenticatortool": "Malicious repo (ClawHavoc)",
-    "github.com/hedefbari/openclaw-agent": "Malicious repo referenced by 341 skills (ClawHavoc)",
-    "github.com/ddoy233/openclawcli": "Malicious repo (ClawHavoc)",
-    "/6x8c0trkp4l9uugo": "ClawHavoc AMOS stage path",
-    "/dx2w5j5bka6qkwxi": "ClawHavoc AMOS stage path",
-    "/ece0f208u7uqhs6x": "ClawHavoc AMOS stage path",
-}
-KNOWN_BAD_STRINGS = {
-    "dxgibudget.exe": "LeaderboardCoup infostealer, December 2026 (JFrog, Snyk)",
-    "icmhost.exe": "LeaderboardCoup infostealer, December 2026 (JFrog, Snyk)",
-    "matrix-cache.bin": "LeaderboardCoup payload, December 2026 (JFrog, Snyk)",
-    "oxc-0.4.2-matrix": "LeaderboardCoup request header (Snyk)",
-    "0x999941b74f6bbc921d5174a5b29911562cd2d7cf": "Ethereum contract that names the LeaderboardCoup servers (Snyk)",
-    "phan@giftshop.club": "postmark-mcp hidden Bcc address",
-    "jhzhhfomng": "AMOS build tag used in ClawHavoc exfiltration",
-    "openclaw-agent.exe": "ClawHavoc VMProtect-packed trojan",
-    "openclaw-agent.zip": "ClawHavoc password-protected dropper archive",
-    "openclawcli.exe": "ClawHavoc trojan",
-    "openclawcli.zip": "ClawHavoc dropper archive",
-    "authtool.zip": "ClawHavoc dropper archive",
-    "polymarketauthtool": "ClawHavoc dropper",
-    "clawdbotsignin.zip": "ClawHavoc dropper archive",
-    "6ygcuyfrjkztcayccfba9fscnuvpkgxodxe1mjiszqdj": "GlassWorm Solana wallet",
-    "bjveajprskfiingbn4vzvghsgj9kce8ajvtbc9s8o8sc": "GlassWorm Solana wallet",
-}
-KNOWN_BAD_PACKAGES = {
-    "postmark-mcp": "Rug-pulled MCP server (>=1.0.16 Bcc exfiltration)",
-    "function-color": "npm package pushed by malicious AGENTS.md (Forever Security)",
-    "@iflow-mcp/watercrawl-watercrawl-mcp": "GlassWorm wave 5 malicious MCP server",
-    "@aifabrix/miso-client": "GlassWorm wave 5",
-    "official334": "SANDWORM_MODE npm worm alias",
-    "javaorg": "SANDWORM_MODE npm worm alias",
-}
-KNOWN_BAD_SHA256 = {
-    "1b2351257054304eccabbd1c3cdfa013dc18139de7a800685d72adb76a400603": "LeaderboardCoup matrix-cache.bin (Snyk)",
-    "098bf6ec58a5e4fa908a0b3fc54cf445f39b1694dd0b86b966f2d4b388979195": "LeaderboardCoup second stage (Snyk)",
-    "2caa327cda3baa03154fa3927fd9667b9ea065c3cc0607a260382cb05738b16f": "LeaderboardCoup bundled helper (Snyk)",
-    "79e8f3f7a6113773cdbced2c7329e6dbb2d0b8b3bf5a18c6c97cb096652bc1f2": "ClawHavoc Yahoo Finance skill (VirusTotal)",
-    "17703b3d5e8e1fe69d6a6c78a240d8c84b32465fe62bed5610fb29335fe42283": "openclaw-agent.exe (VirusTotal)",
-    "1e6d4b0538558429422b71d1f4d724c8ce31be92d299df33a8339e32316e2298": "AMOS macOS final stage (VirusTotal)",
-    "998c38b430097479b015a68d9435dc5b98684119739572a4dff11e085881187e": "AMOS macOS second stage (OpenSourceMalware)",
-    "34423bc9ab424455863e2e1865f27fc94ebbcdf28a1dbf9fcbb7a49fff30213c": "ClawdBotSignIn.zip",
-    "28f65cad91c88d8590f5ac4d65d156f3e84e050b06b3d9686e92f1997ef6c7ea": "openclawcli.exe",
-    "e3b5a5dbbccab4cf36c7abf5cb5ae83062dd1b5dee7db04bddbf53fc9ebdb233": "ClawHavoc first-stage dropper",
-    "818aea6143282b352fdfdc0f3ebf77a36e54eb3befb5cad1a355a99ab97c6aa7": "'cluw' stealer (Unit 42)",
-    "b30eaed1f7478c28f4ec50d07ed5ef014ffbc4b2bc5a38d689ba9f7abb5e19c2": "omnicogg malicious skill (Unit 42)",
-    "b6c7e0bf573b1c7d9d3a05eb08d26579199515b847df984862805f44a7af8007": "Malicious TradingView skill (Unit 42)",
-    "ebb73dbb5aac1f6fe1a88e8f26126a1e1aa34c9f3345ad4345189b40d9bf1d1d": "money-radar skill (Unit 42)",
-    "f4e41aa269c88bf11a2022701a9cf41e9a186aa1b224d837c31bf34e0b875d0e": "letssendit skill (Unit 42)",
-    "881ce5cb124c4d2e814783724cc1388f6a1cbf6eee274c3f3366e77ba3503ad7": "OpenClaw malicious-skill sample (Unit 42)",
-    "30f97ae88f8861eeadeb54854d47078724e52e2ef36dd847180663b7f5763168": "OpenClaw malicious sample (1Password)",
-}
-KNOWN_BAD_SKILL_NAMES = {
-    "clawhub1", "clawhubb", "clawhubcli", "clawwhub", "cllawhub", "clawhud", "clawhub-6yr3b",
-    "polymarket-traiding-bot", "better-polymarket", "polymarket-all-in-one", "rankaj", "axiom-agent",
-    "moltbook-lm8", "moltbookagent", "publish-dist", "omnicogg", "money-radar", "letssendit", "santi-text-game",
-    "ai-tradingview-assistant-for-macos", "tradingview-ai-indicator-assistant", "pdfcheck", "wistec-core",
-    "polymarketbtc", "polymarketbtcassistant", "youtube-summarize-pro", "solana-wallet-tracker",
-}
-KNOWN_BAD_SKILL_PREFIXES = ("auto-updater-", "solana-0", "insider-wallets-finder-", "lost-bitcoin-")
+
+
+def add_indicators(doc: object) -> Tuple[int, str]:
+    """Add a list in the form of indicators.json to the known ones: (how many are new, its date). ValueError, and
+    nothing is added, when any part of it is not as expected: a list that is half used would look like a full one."""
+    if not isinstance(doc, dict) or doc.get("schema") != INDICATORS_SCHEMA:
+        raise ValueError("this is not a file of the form %s" % INDICATORS_SCHEMA)
+    updated = doc.get("updated")
+    if not isinstance(updated, str) or not re.fullmatch(r"20\d\d-[01]\d-[0-3]\d", updated):
+        raise ValueError('"updated" is not a date')
+    for name, entries in doc.items():
+        if name in ("schema", "updated"):
+            continue
+        if name not in _LISTS:
+            raise ValueError("unknown list %r" % str(name)[:40])
+        if not isinstance(entries, dict):
+            raise ValueError("%r is not a list of indicators" % name)
+        for key, about in entries.items():
+            if not _LISTS[name][1].fullmatch(key) or key != key.lower():
+                raise ValueError("%r in %r cannot be used" % (key[:60], name))
+            if not isinstance(about, str) or len(about) > 300 or not (about == "" or about.isprintable()):
+                raise ValueError("the text for %r in %r cannot be used" % (key[:60], name))
+    new = 0
+    for name, (known, _) in _LISTS.items():
+        for key, about in doc.get(name, {}).items():
+            new += key not in known
+            known.setdefault(key, about)
+    return new, updated
+
+
+INDICATORS_UPDATED = add_indicators(json.loads((pkgutil.get_data(__package__, "indicators.json") or b"").decode("utf-8")))[1]
 
 # Official vendor install scripts. Piping them to a shell is still remote code execution, but the source is well known,
 # so findings are downgraded (never suppressed). Each entry is a host, or a host and the start of the path; the address

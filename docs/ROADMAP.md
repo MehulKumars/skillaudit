@@ -75,8 +75,9 @@ skill it reads can try to talk it round. The normal scan stays offline and witho
 
 ### 9. Trust that lasts
 
-A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule,
-keep the list of known indicators in a file that can be updated between releases, and read text in pictures.
+A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule
+([how](USAGE.md#check-again-on-a-schedule)), and keep the list of known indicators in a file that can be newer than the scanner
+(done). Still open: text in pictures. Reading it needs a recognition library, and the scanner has no dependencies.
 **Done when** a harmful update of a demo skill is noticed without anyone asking.
 
 ### 10. Bring it to people

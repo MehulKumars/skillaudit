@@ -5,6 +5,7 @@
 - [Exit codes](#exit-codes)
 - [Limits](#limits)
 - [Pin what you reviewed](#pin-what-you-reviewed)
+- [Check again on a schedule](#check-again-on-a-schedule)
 - [Hand a report to an LLM](#hand-a-report-to-an-llm)
 
 ## Scan
@@ -31,6 +32,7 @@ From a clone, write `python -m skillaudit` instead of `python skillaudit.pyz`. R
 | `--check-lock FILE` | Exit 1 when anything differs from the lockfile. Only compares hashes; add `-o` to scan as well |
 | `--allowlist FILE` | Auditor-controlled suppressions, optionally pinned to SHA-256 ([example](../examples/allowlist.example.json)) |
 | `--rules FILE` | Add your own regex rules ([example](../examples/custom-rules.example.json)) |
+| `--indicators FILE` | Also use a newer [list of known malicious servers, files and packages](../skillaudit/indicators.json) |
 | `--no-split` | Treat a folder of many skills as one unit (cross-skill correlation) |
 | `--max-file-size MB` | Per-file read cap (default 64). A larger file makes the scan incomplete |
 | `--max-text-size MB` | Text analysed per skill (default 50). Leaving something out is a HIGH finding and makes the scan incomplete |
@@ -94,6 +96,36 @@ skills.lock: 3 difference(s) in 2 unit(s)
   count as changes.
 - Check with the same paths you locked, and write reports outside the locked folder. After an update of skillaudit, scan
   again: a check does not apply new rules.
+
+## Check again on a schedule
+
+A skill can be clean today and harmful after an update. Lock the skills you have reviewed, then let the computer compare them:
+
+```bash
+skillaudit --discover --write-lock ~/skills.lock                              # once, and after every update you accept
+skillaudit --discover --check-lock ~/skills.lock -o ~/skillaudit-reports      # every time: exit code 1 when anything changed
+```
+
+With `-o`, the second command also scans, so the report shows what the change means. To run it every Monday at 9:
+
+- **macOS and Linux:** run `crontab -e` and add the line below. cron sends the output by mail or keeps it, depending on the system,
+  so look at the report folder too. cron needs the full path of the program: `command -v skillaudit` prints it.
+
+  ```text
+  0 9 * * 1  /full/path/to/skillaudit --discover --check-lock ~/skills.lock -o ~/skillaudit-reports
+  ```
+- **Windows:** save the second command as `check-skills.cmd`, then
+  `schtasks /Create /SC WEEKLY /D MON /ST 09:00 /TN skillaudit /TR "C:\full\path\check-skills.cmd"`.
+- **A repository:** the [GitHub Action](GITHUB-ACTION.md) with the `lock` input and a `schedule` trigger.
+
+New campaigns use new servers. The list of the known ones is a file of its own, so it can be newer than the scanner:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/MehulKumars/skillaudit/main/skillaudit/indicators.json
+skillaudit --discover --indicators indicators.json
+```
+
+The scanner itself never downloads it. A list that is not understood completely is an error (exit code 2), not a warning.
 
 ## Hand a report to an LLM
 
