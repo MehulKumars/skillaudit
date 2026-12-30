@@ -18,6 +18,9 @@ interface FilePickerProps {
 /** A button that opens the browser's file dialog. */
 function FilePicker({ label, className, folder = false, onFiles, onIntent }: FilePickerProps) {
   const input = useRef<HTMLInputElement>(null);
+  // A browser that cannot pick a folder gets no button for it. Most phones claim they can and then
+  // cannot, so for touch-only devices form.css hides it as well.
+  if (folder && !("webkitdirectory" in document.createElement("input"))) return null;
   return (
     <span className={folder ? "pick-folder" : "pick-files"}>
       <button
