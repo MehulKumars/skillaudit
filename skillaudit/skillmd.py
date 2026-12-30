@@ -264,7 +264,7 @@ def analyze_skill_md(unit: TextUnit, skill_dir: str, dir_name: str, all_paths: S
             out.append(_F("META-NAME-IMPERSONATION", "Name uses vendor / trust words", "low", "manifest", path, nline,
                           "'%s' - the spec reserves 'anthropic'/'claude'; trust words are used to impersonate official "
                           "skills." % visible(name)))
-        if low in iocs.KNOWN_BAD_SKILL_NAMES or low.startswith(iocs.KNOWN_BAD_SKILL_PREFIXES):
+        if low in iocs.KNOWN_BAD_SKILL_NAMES or low.startswith(tuple(iocs.KNOWN_BAD_SKILL_PREFIXES)):
             out.append(_F("IOC-KNOWN-BAD-SKILL-NAME", "Skill name matches a known malicious skill", "critical", "known-ioc",
                           path, nline, "'%s' appears in published malicious-skill lists (ClawHavoc / Unit 42)."
                           % visible(name)))
