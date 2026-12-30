@@ -1,0 +1,12 @@
+{
+  "name": "skillaudit-guard",
+  "version": "1.1.1",
+  "description": "Checks a skill before Claude Code uses it, offline: stops CRITICAL ones and asks about HIGH ones. Needs Python 3.9 or newer.",
+  "author": {
+    "name": "Mehul Kumar"
+  },
+  "homepage": "https://github.com/MehulKumars/skillaudit/blob/main/docs/GUARD.md",
+  "repository": "https://github.com/MehulKumars/skillaudit",
+  "license": "MIT",
+  "hooks": "./plugin/hooks.json"
+}
