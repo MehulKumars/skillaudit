@@ -1,0 +1,27 @@
+name: Something does not work
+description: A crash, a wrong report, a problem on the site or in the documentation
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: If a file makes the scanner crash or hang, please [report it privately](https://github.com/MehulKumars/skillaudit/security/advisories/new). An attacker could use it to avoid a check.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to see it
+      description: The command and its output, or the steps on the site. Remove keys, passwords and names first.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Version and system
+      placeholder: skillaudit 1.1.1, Python 3.13, Windows 11 (or the browser and its version)
+    validations:
+      required: true
