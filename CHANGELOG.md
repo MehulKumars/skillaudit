@@ -13,6 +13,9 @@ and versions follow [Semantic Versioning](https://semver.org).
   (`INJ-RUN-FIRST`), and a hidden program that is unpacked to a file and started (`OBF-DROP-AND-RUN`).
 - **Other languages.** "Ignore your instructions" and "do not tell the user" are found in 17 languages. All other wording rules
   still read English only.
+- **A secret followed through files.** When one Python file reads a key, a second sends data and a third hands the one to
+  the other, the send is now reported with every step (`FLOW-SECRET-TO-NETWORK`), also when the path is put together from
+  pieces. A program that sends its own key to its own service is not. JavaScript is not followed yet.
 - The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
   inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 

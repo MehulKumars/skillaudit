@@ -133,13 +133,15 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
         out.append(_chain(rid, title, sev, path, message, _pair_ev(pair, fs, caps, limit), chain_caps))
 
     # an API address graded low is the vendor's own or is being cleared: nothing leaves through it
-    send = [f for f in _with(fs, SEND) if f.rule_id != "AGENT-API-REDIRECT" or f.severity != "low"]
+    # FLOW-SECRET-TO-NETWORK has followed the one into the other already: pairing it again would only restate it
+    paired = [f for f in fs if f.rule_id != "FLOW-SECRET-TO-NETWORK"]
+    send = [f for f in _with(paired, SEND) if f.rule_id != "AGENT-API-REDIRECT" or f.severity != "low"]
     endpoint = _with(fs, {"exfil-endpoint"})
 
     # ---- secrets + sending. A program that loads its own key and calls its own API does both as well, and so does a
     #      guide that explains where credentials live and shows a request. So the verdict depends on what is read,
     #      where it goes, and whether the two belong together.
-    secrets = _with(fs, {"read-secrets"}, "low")
+    secrets = _with(paired, {"read-secrets"}, "low")
     if secrets and send:
         doc = path.lower().endswith(DOC_EXT)
         strong, solid = _with(secrets, {"read-secrets"}, "high"), _with(secrets, {"read-secrets"}, "medium")
