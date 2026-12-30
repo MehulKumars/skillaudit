@@ -34,6 +34,7 @@ MAX_STEPS = 500_000         # nodes evaluated, over all files and calls
 MAX_CALLS = 8               # one inside the other
 MAX_PLAIN_WALKS = 3         # of one function with values that hold no secret
 MAX_SECRET_WALKS = 24       # of one function with values that do
+MAX_CHAIN = 1000            # operators in one chain, before Python's parser may see it
 MAX_EXPR = 60               # operators one inside the other
 MAX_TEXT = 600              # characters of a known text
 MAX_ITEMS = 64
@@ -216,6 +217,38 @@ class Frame:
         self.globals: set = set()
 
 
+_TOKEN = re.compile(r'''(?P<string>\b[A-Za-z]{0,2}(?:"""(?:[^"\\]|\\.|"(?!""))*"""|\'\'\'(?:[^'\\]|\\.|'(?!\'\'))*\'\'\')|'''
+                    r'''(?:\b[A-Za-z]{1,2})?(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'))|(?P<skip>#[^\n]*|\\\r?\n)|(?P<open>[(\[{])|'''
+                    r'''(?P<close>[)\]}])|(?P<chain>[-+*/%@.|&^]|<<|>>)|(?P<item>,)|(?P<end>[\n;])''', re.S)
+
+
+def too_long_a_chain(text: str) -> bool:
+    """Whether an expression such as 1+1+1+... or a.b.b.b... has more than MAX_CHAIN links. Python's parser takes them in a
+    loop and then walks the tree by calling itself, without a limit before 3.12: it does not raise an error, the whole
+    program dies. On Windows, which has the smallest stack, some thousand are enough. Other nesting ends in an error."""
+    links = [0]         # of the expression being read, at each open bracket
+    total = 0
+    for m in _TOKEN.finditer(text):
+        kind = m.lastgroup
+        if kind == "chain":
+            links[-1] += 1
+            total += 1
+        elif kind == "open":
+            links.append(0)
+        elif kind == "close":
+            if len(links) > 1:
+                total += 1 - links.pop()    # the bracket itself is a link: a()()()
+                links[-1] += 1
+        elif kind == "item" or kind == "end" and len(links) == 1:
+            total -= links[-1]
+            links[-1] = 0
+        elif kind == "string" and "f" in m.group()[:2].lower() and len(re.findall(r"[-+*/%@.|&^(\[<>]", m.group())) > MAX_CHAIN:
+            return True     # what stands in the braces of an f-string is parsed as well
+        if total > MAX_CHAIN:
+            return True
+    return False
+
+
 class Flow:
     def __init__(self, sources: Dict[str, str]):
         self.steps = 0
@@ -227,6 +260,7 @@ class Flow:
         self.stack: set = set()
         self.found: Dict[Tuple[str, int], Finding] = {}
         nodes = chars = 0
+        self.unread = ""
         self.stopped = ""       # the file that was being walked when the steps ran out
         self.walking = ""
         # the small files first: a large one put there to use up the limits comes after the others
@@ -235,6 +269,9 @@ class Flow:
             if len(text) > MAX_FILE_CHARS or chars + len(text) > MAX_TOTAL_CHARS:
                 continue
             chars += len(text)
+            if too_long_a_chain(text):
+                self.unread = self.unread or path       # nobody writes this by hand, and it must not hide the rest
+                continue
             try:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
@@ -265,6 +302,7 @@ class Flow:
         except (OutOfBudget, RecursionError):
             self.stopped = self.walking     # what was found before the limit stands
         found = sorted(self.found.values(), key=lambda f: (f.path, f.line))[:MAX_FINDINGS]
+        self.stopped = self.stopped or self.unread
         if self.stopped:
             found.append(Finding(
                 rule_id="COVERAGE-PARTIAL", title="File only partially scanned", severity="medium", category="filesystem", path=self.stopped, line=0,
