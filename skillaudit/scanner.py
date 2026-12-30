@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from . import TOOL_NAME, __version__, correlate, iocs, redaction, skillmd, structure
+from . import TOOL_NAME, __version__, correlate, iocs, redaction, skillmd, structure, taint
 from .engine import ContentEngine, IOCSink
 from .filetypes import (ARCHIVE_MAGICS, JsonTooDeep, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
                         OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, load_json,
@@ -192,6 +192,7 @@ class _Unit:
         self.manifest_links: Dict[str, str] = {}   # {file that a SKILL.md link leads to: folder of that link}
         self.failed: List[str] = []      # analyzers that raised
         self.redactor = Redactor()       # remembers the secrets in the texts it is shown
+        self.python: Dict[str, str] = {}   # the Python files, which are also read together: see taint.py
 
 
 class Scanner:
@@ -328,6 +329,9 @@ class Scanner:
             findings.append(Finding(rule_id="META-NO-SKILL-MD", title="No SKILL.md found", severity="info",
                                     category="manifest", path="", confidence="high", origin="manifest",
                                     message="Scanned as a generic folder/file. Skill-manifest checks were skipped."))
+
+        # ---- secrets followed from file to file
+        findings.extend(self._guard(ctx, "", "the data flow check", taint.flows, ctx.python))
 
         # ---- correlation
         findings.extend(self._guard(ctx, "", "the correlation step", correlate.chains, findings, skills))
@@ -628,6 +632,8 @@ class Scanner:
                 return
             unit.text = unit.text[:left]
         ctx.chars += min(cost, left)
+        if unit.kind == "python" and unit.origin == "file":
+            ctx.python[unit.path] = unit.text
         ctx.findings.extend(self._guard(ctx, unit.path, "the content engine", ctx.engine.scan, unit))
 
     def _scan_binary(self, e: Entry, ctx: _Unit, data: bytes, magic: str, partial: bool, whole: bool):

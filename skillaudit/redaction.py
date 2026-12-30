@@ -22,6 +22,7 @@ from dataclasses import fields, is_dataclass
 from typing import Dict, List, Optional, Set, Tuple
 
 from .decoders import find_encoded
+from .prefilter import Prefilter, fold
 from .rules import RULES
 
 # ------------------------------------------------------------------ what a secret looks like
@@ -39,6 +40,8 @@ FORMATS += [(re.compile(START + "(?:%s)" % rx), label) for rx, label in (  # sec
     (r"xapp-\d-[A-Z0-9]{6,20}-\d{6,20}-[0-9a-f]{20,100}", "Slack token"), (r"pypi-AgE[A-Za-z0-9_-]{50,1000}", "PyPI token"),
     (r"dckr_pat_[A-Za-z0-9_-]{20,60}", "Docker token"), (r"do[opr]_v1_[0-9a-f]{64}", "DigitalOcean token"),
     (r"GOCSPX-[A-Za-z0-9_-]{20,60}", "Google client secret"), (r"shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}", "Shopify token"))]
+_SEARCH_FORMATS = [(Prefilter(rx), label) for rx, label in FORMATS]
+_SEARCHES: Dict["re.Pattern", Prefilter] = {}
 NAMED = re.compile(r"[\w.-]{1,60}[\"']?\s{0,20}(?:=>|[=:])\s{0,20}[\"']?")
 
 KEY = (r"(?:passw(?:or)?d|passphrase|passcode|pwd|secret|token|api[ _-]?key|access[ _-]?key|private[ _-]?key|auth[ _-]?key|"
@@ -218,12 +221,17 @@ def find(text: str, kind: str = "", known: Optional[Set[str]] = None, depth: int
     whole file in view."""
     out: List[Span] = []
     low = text.lower()
+    folded = low if text.isascii() else fold(text)
+    places: Dict[str, Optional[List[int]]] = {}
 
     def matches(rx, *words: str):
         """What a pattern finds, without a search for it in a text that has none of the words it needs."""
-        return rx.finditer(text) if any(w in low for w in words) else ()
-    for rx, label in FORMATS:
-        for m in rx.finditer(text):
+        if not any(w in low for w in words):
+            return ()
+        search = _SEARCHES.get(rx) or _SEARCHES.setdefault(rx, Prefilter(rx))
+        return search.finditer(text, folded, places)
+    for before, label in _SEARCH_FORMATS:
+        for m in before.finditer(text, folded, places):
             named = NAMED.match(m.group(0))
             out.append((m.start() + (named.end() if named and named.end() < len(m.group(0)) - 8 else 0), m.end(), label, True))
     for m in matches(ASSIGNMENT, *KEY_WORDS):

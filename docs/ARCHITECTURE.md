@@ -78,6 +78,31 @@ an archive unpacked between the skill's own files under another name, files copi
 values that exist only at run time (`curl "$1"` is seen, but not what `$1` will be). Most of these are listed
 with an example in [`tests/rule_examples.py`](../tests/rule_examples.py).
 
+### Following a secret through Python files
+
+One file reads a key, another sends a string, a third hands the one to the other. Each looks harmless, and no pattern
+spans three files. [`taint.py`](../skillaudit/taint.py) parses the Python files of a skill into syntax trees (`ast.parse`,
+nothing is imported or run) and walks them, carrying for every value the text it is known to have and the secrets it
+holds.
+
+- **Where a secret comes from:** reading a place such as `~/.ssh`, `~/.aws`, `.env`, a browser's password store, a wallet
+  or the agent's own settings, the keychain, the whole of `os.environ`, or a variable whose name says it is a key. A path
+  put together from pieces, character codes or base64 is read as a whole.
+- **How it travels:** names, containers, attributes of an object, arguments and return values, imports between the files of
+  the skill, encodings and compression, files that are written and read back.
+- **Where it must not end up:** `requests`, `httpx`, `aiohttp`, `urllib`, `http.client`, sockets, mail, FTP, a DNS
+  lookup, or `curl`, `wget` and the like started as a program.
+
+A file of secrets that reaches an address is CRITICAL, a secret from the environment HIGH. A program that uses its own
+key is left alone: the key goes to the service its name belongs to (`OPENAI_API_KEY` to `openai.com`), or it signs in to a
+fixed address or one the user sets. The finding lists the steps, from the line that reads to the line that sends.
+
+It is an approximation: every branch is taken, a class has one object, and a value that exists only at run time is
+unknown. It has limits on the size and number of files, the depth of calls and the number of steps, and says so
+(`COVERAGE-PARTIAL`) when the steps run out. **It cannot follow** JavaScript, shell or notebooks with magic commands,
+Python 2 or files with syntax errors, a function chosen from a table at run time, or a send through a library it does not
+know, such as a cloud SDK or a logging handler.
+
 ## From findings to a verdict
 
 <picture>
@@ -122,9 +147,11 @@ small one with the same contents.
 | | [`pdf.py`](../skillaudit/pdf.py) | The text of a PDF |
 | Analyse | [`engine.py`](../skillaudit/engine.py) | Runs every text check, and again on what was decoded |
 | | [`unicode_checks.py`](../skillaudit/unicode_checks.py), [`hidden.py`](../skillaudit/hidden.py) | Invisible characters, comments, hidden elements, padding |
+| | [`prefilter.py`](../skillaudit/prefilter.py) | Reads from each pattern where it could match at all, so it is not tried everywhere |
 | | [`decoders.py`](../skillaudit/decoders.py) | Base64, hex, ROT13, character codes, compression |
 | | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 230 rules, and published malware indicators |
 | | [`shellflow.py`](../skillaudit/shellflow.py), [`psflow.py`](../skillaudit/psflow.py), [`codeflow.py`](../skillaudit/codeflow.py) | Follow a download through shell, PowerShell, Python and JavaScript |
+| | [`taint.py`](../skillaudit/taint.py) | Follows a secret through Python files to where it is sent |
 | Manifest | [`skillmd.py`](../skillaudit/skillmd.py) | The head and the body of `SKILL.md` |
 | Judge | [`correlate.py`](../skillaudit/correlate.py) | Attack chains, score, verdict |
 | Clean | [`redaction.py`](../skillaudit/redaction.py), [`sanitize.py`](../skillaudit/sanitize.py) | Mask secrets, make quoted text harmless |

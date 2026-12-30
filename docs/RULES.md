@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-230 regex rules, by category. The 265 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+230 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -519,6 +519,7 @@ Several severities mean that it depends on what was found.
 | `COVERAGE-SCAN-FAILED` | high | The scan of this unit did not complete |
 | `COVERAGE-TREE-INCOMPLETE` | high / medium | Part of the folder was not looked at |
 | `COVERAGE-UNREADABLE` | medium | File could not be read |
+| `FLOW-SECRET-TO-NETWORK` | critical / high | A secret is read and sent over the network |
 | `FS-ALTERNATE-DATA-STREAM` | high | NTFS alternate data stream (hidden data) |
 | `FS-CASE-COLLISION` | varies | Names differing only by case / normalisation |
 | `FS-DEEP-NESTING` | low | Very deep directory nesting |

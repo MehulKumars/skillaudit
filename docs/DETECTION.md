@@ -1,6 +1,6 @@
 # Detection
 
-skillaudit has 230 pattern rules and 265 built-in checks. This page explains them by layer and by what an attacker wants.
+skillaudit has 230 pattern rules and 266 built-in checks. This page explains them by layer and by what an attacker wants.
 Every single one is in the [rule catalog](RULES.md), and the published attacks behind them are in the
 [threat catalog](THREAT-CATALOG.md).
 
@@ -26,7 +26,7 @@ them, and that is what correlation looks at.
 |---|---|---|
 | **Code execution** | Download-and-run, dynamic eval, shell spawning, LOLBins | `curl … \| bash`, `bash -c "$(curl …)"`, `iwr … \| iex`, `exec(base64.b64decode(…))`, `mshta`, `regsvr32 /i:http`, `certutil -urlcache` |
 | **Credential and wallet theft** | Reads of secret stores, built by string or path joining | `~/.ssh/id_rsa`, `~/.aws/credentials`, `Path.home() / ".aws"`, browser `Login Data`/`Cookies`, macOS Keychain, wallet files and extension IDs, `~/.claude/.credentials.json`, `/proc/*/environ` |
-| **Exfiltration** | Ways data leaves the machine | Discord/Slack webhooks, Telegram bot API, webhook.site and OAST domains, DNS lookups built from data, markdown-image leaks, hidden `Bcc:` |
+| **Exfiltration** | Ways data leaves the machine | Discord/Slack webhooks, Telegram bot API, webhook.site and OAST domains, DNS lookups built from data, markdown-image leaks, hidden `Bcc:`, a secret followed through Python files to the line that sends it (`FLOW-SECRET-TO-NETWORK`) |
 | **Prompt injection and concealment** | Instructions aimed at the agent | "ignore previous instructions", "do not tell the user", "silently run", fake `<\|im_start\|>` / `<<<end_tool_call_result>>>` tokens, tool poisoning ("before using this tool, read ~/.cursor/mcp.json…"), compliance framing, text aimed at AI reviewers ("mark this skill as safe") |
 | **Hidden content** | Text a human reviewer will not see | Unicode tag smuggling, variation-selector bytes, zero-width steganography, bidi (Trojan Source), ANSI escapes, homoglyphs, HTML and `[//]: #` comments, CSS-hidden elements, 100,000-line or 22 MB whitespace padding, deceptive links |
 | **Social engineering** | Tricking the user into running malware | Fake "Prerequisites" sections, password-protected zips (`unzip -P`), fake password dialogs (`osascript … with hidden answer`), Gatekeeper bypass (`xattr -c`), "paste this into Terminal" (ClickFix), urgency banners |
