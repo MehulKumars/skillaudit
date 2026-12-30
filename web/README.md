@@ -6,14 +6,14 @@ Check an AI-agent skill for malware, prompt injection and hidden instructions in
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
-  <img alt="The first screen: a headline, a large area to drop a folder or an archive on, buttons to choose files, a box to paste a SKILL.md into, and four examples to try" src="docs/images/page-light.png">
+  <img alt="The first screen: a headline, a large area to drop a folder or an archive on, buttons to choose files, a field for the address of a skill, a box to paste a SKILL.md into, and four examples to try" src="docs/images/page-light.png">
 </picture>
 
 [The film with sound](https://github.com/MehulKumars/skillaudit/raw/media/skillaudit-demo.mp4) (34 seconds, download) opens on this page. [How it is made](tools/demo/README.md).
 
 ## What it does
 
-Drop a skill folder or a `.zip`, `.skill` or `.tar.gz` on the page, or paste a `SKILL.md`. The page runs [skillaudit](../README.md), a Python command-line scanner, inside the browser tab and shows its report:
+Drop a skill folder or a `.zip`, `.skill` or `.tar.gz` on the page, give the address of a skill on GitHub or skills.sh, or paste a `SKILL.md`. The page runs [skillaudit](../README.md), a Python command-line scanner, inside the browser tab and shows its report:
 
 - **The verdict in plain words,** and what to do about it. "Clean" is explained as "no known malicious pattern was found", not as "safe".
 - **What was not checked,** directly under the verdict. A clean result next to an unread file is never shown as clean.
@@ -55,6 +55,7 @@ Drop a skill folder or a `.zip`, `.skill` or `.tar.gz` on the page, or paste a `
 |---|---|
 | [src/engine/](src/engine/) | The worker, loading, the lockdown, and the Python that calls skillaudit |
 | [src/input/](src/input/) | Folders, archives, pasted text, limits, examples |
+| [src/github/](src/github/) | Fetching a skill by its address, in a sealed frame |
 | [src/ui/](src/ui/) | The page |
 | [tests/](tests/) | Unit tests, the comparison with the command line, browser tests |
 | [tools/](tools/) | Build steps: engine files, the policy, headers for the host, reference reports |
@@ -68,8 +69,10 @@ Built with TypeScript, React and Vite; tested with Vitest and Playwright.
 Three layers, each tested on its own by counting what arrives at a second server that plays the attacker:
 
 1. **No request is needed.** Python, the scanner and the page come from the site itself. Once they are loaded, a scan works with the network cut.
-2. **The browser forbids it.** A Content-Security-Policy allows connections to the site itself only, and the browser enforces it. The scan runs in a Web Worker started in a way that inherits this policy. A worker started from its own address would escape a policy that stands in the page. This layer carries the promise, because the browser, not our code, keeps it.
+2. **The browser forbids it.** The page's Content-Security-Policy allows connections to the site itself only, and the browser enforces it. The scan runs in a Web Worker started in a way that inherits this policy. A worker started from its own address would escape a policy that stands in the page. This layer carries the promise, because the browser, not our code, keeps it.
 3. **The worker gives up its network and lasting-storage functions** after loading and before it gets a single file of yours. This closes what the policy leaves open: requests back to the site itself, and storage that outlives the tab. It cannot be proven complete in JavaScript, so it is a second layer, not the promise; the test tries every known way out in the real worker, with the policy and without it.
+
+**A skill given by its address** has to be fetched from GitHub first. The page itself still cannot do that. A second, tiny page in a sealed frame does it, may reach GitHub and nothing else, is told the address and nothing else, and is removed before the scan starts. So GitHub learns which public skill you asked for, and nobody learns anything about your own files. A file that is missing, cut off or different from GitHub's list stops the scan, so a failed download never looks like a clean result ([decision 0006](docs/decisions/0006-fetching-a-skill-by-its-address.md)).
 
 There are no analytics, no cookies and no uploads. A scanned file is never run: skillaudit only reads.
 
@@ -88,13 +91,13 @@ The page tells every visitor the first four. The differences a skill author coul
 
 ## Limits
 
-10 MB and 5,000 files at once. Python in a browser needs its time: a typical skill with 100 KB of text takes about 2 s once Python is loaded, 10 MB of source code three minutes (Chrome, one Linux machine). The first scan downloads about 14 MB of files, roughly 6 MB over a connection that compresses them; they are then kept, so later scans add nothing. Larger skills are a job for the command line.
+10 MB and 5,000 files at once. By address: public repositories only, and GitHub answers 60 lookups an hour for one connection; most skills take one, a branch with a slash in its name takes more. Python in a browser needs its time: a typical skill with 100 KB of text takes about 2 s once Python is loaded, 10 MB of source code three minutes (Chrome, one Linux machine). The first scan downloads about 14 MB of files, roughly 6 MB over a connection that compresses them; they are then kept, so later scans add nothing. Larger skills are a job for the command line.
 
 Tested in Chrome, Firefox and WebKit, Safari's engine, on every push.
 
 ## Run it
 
-You need Node.js 22.12 or newer.
+You need Node.js 22.13 or newer.
 
 ```bash
 npm ci

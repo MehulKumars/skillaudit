@@ -35,9 +35,10 @@ first scan on the simulated phone takes less than 10 seconds.
 
 ### 3. Check a skill by its link
 
-Most people have a link, not a folder. Paste a GitHub or skills.sh link on the site, or give it to the command.
-**Decision:** the browser would fetch the files from GitHub. The files stay on the computer, but GitHub sees which skill was
-asked for. The promise "no network calls during a scan" has to stay true: fetch first, on request, and then scan.
+Most people have a link, not a folder. Paste a GitHub or skills.sh link on the site.
+**Decided:** a sealed frame fetches the files from GitHub on request and is gone before the scan starts, so the page itself still
+reaches no other server ([record](../web/docs/decisions/0006-fetching-a-skill-by-its-address.md)). GitHub sees which skill was asked
+for. The command stays without any network code: `git clone` first, then scan.
 **Done when** a public skill can be checked from its address in one step, and a failed download never looks like a clean result.
 
 ### 4. One command to install
