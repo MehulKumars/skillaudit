@@ -1,0 +1,37 @@
+name: False alarm
+description: A harmless skill got a bad verdict or a wrong finding
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The id in the report. If the verdict is wrong but no single finding, write "verdict".
+      placeholder: EXEC-PIPE-TO-SHELL
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: The line it is about
+      description: Copied from the skill. Remove keys, passwords and names first.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: skill
+    attributes:
+      label: Where the skill is
+      description: A public address, if there is one. Then the whole skill can be checked, not only the line.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is harmless
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From skillaudit --version, or "browser".
+    validations:
+      required: true

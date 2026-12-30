@@ -78,7 +78,7 @@ export const BROWSER_LIMITS: readonly { title: string; text: string }[] = [
   {
     title: "Files the browser may not read",
     text:
-      "With \"Choose a folder\", a browser can leave out subfolders it may not open, and names it cannot read, without a word. " +
+      "When you choose a folder, a browser can leave out subfolders it may not open, and names it cannot read, without a word. " +
       "Compare the number of files in the report with your folder. When a folder is dropped instead, the page notices and says so.",
   },
   {
