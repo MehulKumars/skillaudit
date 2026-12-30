@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A missed attack, or a hole in the scanner
+    url: https://github.com/MehulKumars/skillaudit/security/advisories/new
+    about: Please report it privately. A public issue would show attackers what gets through.
