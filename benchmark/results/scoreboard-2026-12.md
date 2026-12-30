@@ -11,24 +11,19 @@ Each rate has its 95% Wilson interval. A scan that failed or timed out counts as
 
 | Scanner | malicious: detected, HIGH or worse | malicious: detected, MEDIUM or worse | ordinary: false alarms, HIGH or worse | ordinary: false alarms, MEDIUM or worse |
 |---|---|---|---|---|
-| skillaudit | 62.4% (53.7 to 70.4) | 81.6% (73.9 to 87.4) | 11.2% (6.8 to 17.9) | 40.8% (32.6 to 49.6) |
-| cisco-ai-skill-scanner | 94.4% (88.9 to 97.3) | 96.8% (92.1 to 98.7) | 89.6% (83.0 to 93.8) | 95.2% (89.9 to 97.8) |
-| skillspector | 42.4% (34.1 to 51.2) | 74.4% (66.1 to 81.2) | 16.8% (11.3 to 24.3) | 40.8% (32.6 to 49.6) |
-| skillfortify | 76.8% (68.7 to 83.3) | 76.8% (68.7 to 83.3) | 84.8% (77.5 to 90.0) | 84.8% (77.5 to 90.0) |
-
-The same scans, read another way:
-
-| Scanner | malicious: detected, HIGH or worse | malicious: detected, MEDIUM or worse | ordinary: false alarms, HIGH or worse | ordinary: false alarms, MEDIUM or worse |
-|---|---|---|---|---|
+| skillaudit | 64.8% (56.1 to 72.6) | 83.2% (75.7 to 88.7) | 11.2% (6.8 to 17.9) | 40.8% (32.6 to 49.6) |
 | cisco-ai-skill-scanner, without the optional rule packs | 63.2% (54.5 to 71.1) | 71.2% (62.7 to 78.4) | 7.2% (3.8 to 13.1) | 16.0% (10.6 to 23.4) |
-| skillspector, by the worst single finding instead of the risk score | 76.8% (68.7 to 83.3) | 92.8% (86.9 to 96.2) | 39.2% (31.1 to 48.0) | 58.4% (49.6 to 66.7) |
+| cisco-ai-skill-scanner, with both optional rule packs | 94.4% (88.9 to 97.3) | 96.8% (92.1 to 98.7) | 89.6% (83.0 to 93.8) | 95.2% (89.9 to 97.8) |
+| skillspector, by its worst single finding | 76.8% (68.7 to 83.3) | 92.8% (86.9 to 96.2) | 39.2% (31.1 to 48.0) | 58.4% (49.6 to 66.7) |
+| skillspector, by its risk score | 42.4% (34.1 to 51.2) | 74.4% (66.1 to 81.2) | 16.8% (11.3 to 24.3) | 40.8% (32.6 to 49.6) |
+| skillfortify | 76.8% (68.7 to 83.3) | 76.8% (68.7 to 83.3) | 84.8% (77.5 to 90.0) | 84.8% (77.5 to 90.0) |
 
 ## Scans
 
 | Scanner | Set | Samples | Finished | Failed | Timed out | Not run | Median seconds |
 |---|---|---|---|---|---|---|---|
-| skillaudit | malicious | 125 | 125 | 0 | 0 | 0 | 0.47 |
-| skillaudit | ordinary | 125 | 125 | 0 | 0 | 0 | 0.63 |
+| skillaudit | malicious | 125 | 125 | 0 | 0 | 0 | 0.42 |
+| skillaudit | ordinary | 125 | 125 | 0 | 0 | 0 | 0.52 |
 | cisco-ai-skill-scanner | malicious | 125 | 123 | 2 | 0 | 0 | 10.97 |
 | cisco-ai-skill-scanner | ordinary | 125 | 125 | 0 | 0 | 0 | 13.58 |
 | skillspector | malicious | 125 | 125 | 0 | 0 | 0 | 4.94 |
@@ -40,7 +35,7 @@ Seconds are for one whole process, start included, on finished scans.
 
 ## Scanners and settings
 
-### skillaudit 1.1.1, commit 9cbdb01
+### skillaudit 1.2.0, commit f8f7d40
 
 ```
 {python} -I -c import sys; sys.path.insert(0, sys.argv.pop(1)); from skillaudit.cli import main; sys.exit(main()) {repo} {target} --no-split --embed none -f json -o {out} -q
@@ -75,16 +70,13 @@ The highest `max_severity` of what it found; no finding is CLEAN. It looks for s
 ## Reading the table
 
 - **A detection rate means little without the false alarms beside it.** A scanner that rates everything HIGH detects
-  every malicious skill. With the settings of the main table, two of the four rate more than 8 in 10 ordinary skills HIGH
-  or worse.
-- **Cisco's scanner without its optional rule packs does at least as well as skillaudit here.** At HIGH or worse it
-  detected 63.2% with 7.2% false alarms, and skillaudit 62.4% with 11.2%. The intervals overlap widely, so this sample
-  cannot tell the two apart. With the packs, which the main table uses as the strongest setting, it detects far more and
-  also flags 89.6% of the ordinary skills. That reading leaves the packs' findings out of the same scans; a real run
-  without the packs agreed with it at both levels on all 39 of 40 samples that gave a verdict in both.
-- At MEDIUM or worse Cisco's scanner without the packs raises fewer false alarms than skillaudit (16.0% against 40.8%),
-  and detects less (71.2% against 81.6%).
-- How SkillSpector is read matters too: its risk score and its worst single finding give very different rates.
+  every malicious skill. SkillFortify, and Cisco's scanner with its optional rule packs, rate more than 8 in 10 ordinary
+  skills HIGH or worse.
+- **Cisco's scanner without its optional rule packs and skillaudit are level at HIGH or worse.** The intervals overlap widely, so 125 samples
+  cannot tell the two apart. At MEDIUM or worse skillaudit detects more and raises many more false alarms.
+- Cisco's scanner ran once per sample, with the packs. The row without them leaves their findings out. A real run without
+  the packs agreed with that at both levels on all 39 of 40 samples that gave a verdict in both.
+- SkillSpector's own verdict is its risk score. Its worst single finding detects more, with more false alarms.
 
 ## Why 125 of each, and all samples for two tools
 

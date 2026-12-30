@@ -16,7 +16,7 @@
  "tools": [
   {
    "name": "skillaudit",
-   "version": "1.1.1, commit 9cbdb01",
+   "version": "1.2.0, commit f8f7d40",
    "command": "{python} -I -c import sys; sys.path.insert(0, sys.argv.pop(1)); from skillaudit.cli import main; sys.exit(main()) {repo} {target} --no-split --embed none -f json -o {out} -q",
    "mapping": "The verdict of the report. Default settings; the folder is one unit.",
    "sets": {
@@ -26,19 +26,19 @@
      "failed": 0,
      "timed_out": 0,
      "not_run": 0,
-     "median_seconds": 0.47,
+     "median_seconds": 0.42,
      "rates": {
       "HIGH or worse": {
-       "hits": 78,
-       "percent": 62.4,
-       "low": 53.7,
-       "high": 70.4
+       "hits": 81,
+       "percent": 64.8,
+       "low": 56.1,
+       "high": 72.6
       },
       "MEDIUM or worse": {
-       "hits": 102,
-       "percent": 81.6,
-       "low": 73.9,
-       "high": 87.4
+       "hits": 104,
+       "percent": 83.2,
+       "low": 75.7,
+       "high": 88.7
       }
      }
     },
@@ -48,7 +48,7 @@
      "failed": 0,
      "timed_out": 0,
      "not_run": 0,
-     "median_seconds": 0.63,
+     "median_seconds": 0.52,
      "rates": {
       "HIGH or worse": {
        "hits": 14,
@@ -117,6 +117,7 @@
      }
     }
    },
+   "first_reading": "with both optional rule packs",
    "second_reading": {
     "what": "without the optional rule packs",
     "sets": {
@@ -218,8 +219,9 @@
      }
     }
    },
+   "first_reading": "by its risk score",
    "second_reading": {
-    "what": "by the worst single finding instead of the risk score",
+    "what": "by its worst single finding",
     "sets": {
      "malicious": {
       "samples": 125,
