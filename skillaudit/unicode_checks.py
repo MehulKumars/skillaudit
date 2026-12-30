@@ -404,8 +404,11 @@ def _scan_whitespace(unit: TextUnit, findings: List[Finding]) -> None:
 
 def _scan_homoglyphs(unit: TextUnit, findings: List[Finding]) -> None:
     text = unit.text
-    latin = sum(1 for c in text[:50000] if "a" <= c.lower() <= "z")
-    letters = sum(1 for c in text[:50000] if c.isalpha()) or 1
+    if text.isascii():
+        return      # every check below is about words with letters outside ASCII
+    counts = Counter(text[:50000])      # each character once, however often it stands there
+    latin = sum(n for c, n in counts.items() if "a" <= c.lower() <= "z")
+    letters = sum(n for c, n in counts.items() if c.isalpha()) or 1
     latin_doc = latin / letters > 0.8
     mixed, odd, whole, styled = [], [], [], []
     for m in WORD_RE.finditer(text):
@@ -461,11 +464,16 @@ def _skeleton(w: str) -> str:
     return "".join(_SKEL.get(c, c) for c in w)
 
 
+_SKEL_TABLE = str.maketrans(_SKEL)
+_LOOK_ALIKE = re.compile("[%s]" % re.escape("".join(_SKEL)))
+
+
 def normalized_view(text: str) -> str:
     """Strip invisible characters and fold confusables/styled letters, line by line (keeps line numbers)."""
     stripped = SUSPICIOUS_RE.sub(lambda m: "".join(c for c in m.group(0) if c == "\t"), text)
     folded = unicodedata.normalize("NFKC", stripped)
-    folded = "".join(_SKEL.get(c, c) for c in folded)
+    if _LOOK_ALIKE.search(folded):
+        folded = folded.translate(_SKEL_TABLE)
     if folded.count("\n") != text.count("\n"):
         return ""  # normalisation changed line structure; skip to keep line mapping honest
     return folded

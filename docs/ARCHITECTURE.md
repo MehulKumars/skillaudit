@@ -122,6 +122,7 @@ small one with the same contents.
 | | [`pdf.py`](../skillaudit/pdf.py) | The text of a PDF |
 | Analyse | [`engine.py`](../skillaudit/engine.py) | Runs every text check, and again on what was decoded |
 | | [`unicode_checks.py`](../skillaudit/unicode_checks.py), [`hidden.py`](../skillaudit/hidden.py) | Invisible characters, comments, hidden elements, padding |
+| | [`prefilter.py`](../skillaudit/prefilter.py) | Reads from each pattern where it could match at all, so it is not tried everywhere |
 | | [`decoders.py`](../skillaudit/decoders.py) | Base64, hex, ROT13, character codes, compression |
 | | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 230 rules, and published malware indicators |
 | | [`shellflow.py`](../skillaudit/shellflow.py), [`psflow.py`](../skillaudit/psflow.py), [`codeflow.py`](../skillaudit/codeflow.py) | Follow a download through shell, PowerShell, Python and JavaScript |

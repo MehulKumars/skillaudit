@@ -26,6 +26,9 @@ The HTML report has a new design. What is found, and how it is rated, is the sam
 
 ### Changed
 
+- **Faster.** Each pattern is now tried only where the words it needs stand, with the same findings as before. The slowest
+  of 430 ordinary development skills took under half the time, and all of them together too.
+
 - **A new HTML report.** It opens with what to do ("Do not install."), then draws the attack across the files and quotes the
   lines that make it, in the order in which they work: lure, hide, run, reach, send, stay. Several findings on one line are one
   step. Findings are grouped by severity, with the low ones folded away, and what a skill says about itself stands next to what
