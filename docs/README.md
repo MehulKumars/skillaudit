@@ -23,7 +23,7 @@
 |---|---|
 | [Architecture](ARCHITECTURE.md) | How a scan runs, which module does what, and why it is built this way |
 | [Detection](DETECTION.md) | What is looked for, layer by layer, with real attacks as examples |
-| [Rule catalog](RULES.md) | All 225 rules and 265 built-in checks |
+| [Rule catalog](RULES.md) | Every rule and every built-in check |
 | [Threat catalog](THREAT-CATALOG.md) | The published attacks behind the rules, with sources |
 | [Course](COURSE.md) | All of this from the start, in 24 short chapters. No security knowledge needed |
 | [Roadmap](ROADMAP.md) | What may come next |
