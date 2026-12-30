@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from collections import namedtuple
+from contextlib import contextmanager
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -143,9 +144,19 @@ def fill_in(arg, values):
     return arg
 
 
+@contextmanager
+def scratch():
+    """A temporary folder. A sample can hold files that cannot be deleted, and that must not stop the run."""
+    tmp = tempfile.mkdtemp(prefix="scoreboard-")
+    try:
+        yield tmp
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def scan_one(tool, venv, sample, limit, isolate):
     """One scanner on one sample: {"status": "ok" | "failed" | "timeout", "level", "second", "seconds"}."""
-    with tempfile.TemporaryDirectory(prefix="scoreboard-", ignore_cleanup_errors=True) as tmp:
+    with scratch() as tmp:
         stage, out, home = (os.path.join(tmp, part) for part in ("stage", "out", "home"))
         for folder in (stage, out, home):
             os.mkdir(folder)
