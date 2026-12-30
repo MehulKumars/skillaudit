@@ -1,0 +1,31 @@
+# Says whether a nightly test has anything new to test. A run started by hand always does.
+name: Changed
+
+on:
+  workflow_call:
+    outputs:
+      run:
+        value: ${{ jobs.look.outputs.run }}
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: look
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Words and pictures do not change the program.
+          new=$(git log --since="25 hours ago" --oneline -- . ':!docs' ':!*.md')
+          echo "${new:-Nothing new since yesterday}"
+          if [ "$EVENT" != schedule ] || [ -n "$new" ]; then echo run=true; else echo run=false; fi >> "$GITHUB_OUTPUT"

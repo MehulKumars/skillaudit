@@ -20,4 +20,6 @@ SLOWNESS = min(6.0, max(1.0, min(_work() for _ in range(3)) / 0.06))
 
 
 def allow(seconds):
-    return seconds * SLOWNESS
+    """Twice as long as it should take. What these limits are there to catch takes many times longer, and with less room
+    a machine that was busy for a moment failed them: 20.4 s against 18.9."""
+    return 2 * seconds * SLOWNESS
