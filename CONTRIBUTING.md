@@ -2,7 +2,8 @@
 
 The most useful things you can send are a harmless skill that gets a bad verdict, and an attack that gets a good one.
 
-- **False alarm:** open an [issue](https://github.com/MehulKumars/skillaudit/issues) with the rule id and the line it is about.
+- **False alarm:** fill in [this form](https://github.com/MehulKumars/skillaudit/issues/new?template=false-alarm.yml). It asks for the rule id and the
+  line it is about.
 - **Missed attack, or a hole in the scanner:** report it privately, as described in the [security policy](SECURITY.md).
 
 ## Set up

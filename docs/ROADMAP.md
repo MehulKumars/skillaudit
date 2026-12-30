@@ -43,7 +43,9 @@ for. The command stays without any network code: `git clone` first, then scan.
 
 ### 4. One command to install
 
-`pipx install` and `uvx` instead of a download. The name `skillaudit` was free on PyPI on 31 December and is taken on npm.
+`pipx install` and `uvx` instead of a download. That works now, straight from this repository. On PyPI the address would be a
+name instead of a link. The name `skillaudit` was free there on 31 December and is taken on npm. The release workflow can publish
+the package; the step is switched off.
 **Decision:** keep the name, which many similar projects share, or take one of its own before anyone depends on it.
 **Done when** one command runs it on Windows, macOS and Linux, and the package is published by GitHub with proof of its origin.
 
@@ -76,8 +78,9 @@ skill it reads can try to talk it round. The normal scan stays offline and witho
 
 ### 9. Trust that lasts
 
-A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule,
-keep the list of known indicators in a file that can be updated between releases, and read text in pictures.
+A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule
+([how](USAGE.md#check-again-on-a-schedule)), and keep the list of known indicators in a file that can be newer than the scanner
+(done). Still open: text in pictures. Reading it needs a recognition library, and the scanner has no dependencies.
 **Done when** a harmful update of a demo skill is noticed without anyone asking.
 
 ### 10. Bring it to people

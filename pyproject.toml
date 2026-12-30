@@ -43,6 +43,7 @@ skillaudit = "skillaudit.cli:main"
 
 [tool.setuptools]
 packages = ["skillaudit"]
+package-data = { skillaudit = ["indicators.json"] }
 
 [tool.setuptools.dynamic]
 version = { attr = "skillaudit.__version__" }
