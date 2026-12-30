@@ -74,7 +74,8 @@ def add_indicators(doc: object) -> Tuple[int, str]:
     return new, updated
 
 
-INDICATORS_UPDATED = add_indicators(json.loads((pkgutil.get_data(__package__, "indicators.json") or b"").decode("utf-8")))[1]
+_PACKAGE = __name__.rpartition(".")[0]    # __package__ is empty in the single-file build on Python 3.9
+INDICATORS_UPDATED = add_indicators(json.loads((pkgutil.get_data(_PACKAGE, "indicators.json") or b"").decode("utf-8")))[1]
 
 # Official vendor install scripts. Piping them to a shell is still remote code execution, but the source is well known,
 # so findings are downgraded (never suppressed). Each entry is a host, or a host and the start of the path; the address
