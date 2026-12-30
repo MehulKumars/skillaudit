@@ -12,12 +12,13 @@
 .sheet { margin: 2rem 0 3rem; background: var(--sheet); border: 1px solid var(--ink); min-width: 0; scroll-margin-top: 1rem; }
 .intake { display: grid; }
 .intake-part { padding: 1.4rem; min-width: 0; }
-.intake-part + .intake-part { border-top: 1px solid var(--rule); }
+.intake-part + .intake-part, .intake-files + .intake-part { border-top: 1px solid var(--rule); }
 @media (width >= 40rem) { .intake-part { padding: 1.6rem 1.75rem; } }
 @media (width >= 60rem) {
   .sheet { margin: 2.75rem 0 4rem; }
   .intake { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  form.intake-part { border-top: 0; border-left: 1px solid var(--rule); }
+  .intake-files + .intake-paste { display: flex; flex-direction: column; border-top: 0; border-left: 1px solid var(--rule); }
+  .intake-paste textarea { flex: 1; }
   .intake-examples { grid-column: 1 / -1; }
 }
 
@@ -38,14 +39,28 @@
   .for-touch { display: inline; }
   .pick-files .button { color: var(--paper); background: var(--ink); border-color: var(--ink); }
   .button-small, .text-button { padding-block: 0.65rem; }
+  /* A finger needs 44 pixels. */
+  .masthead-links a { display: inline-flex; align-items: center; }
+  .masthead-links a, .text-button, .button, .path-choice button, .contents button, .more summary,
+  .ledger-open, .specimen-choice button { min-height: 2.75rem; }
+  .contents button { align-content: center; }
+  .wordmark { min-height: 2.5rem; } /* room above the links when they need a line of their own */
+  .more summary { padding-block: 0.65rem; }
 }
 
-textarea, input[type="search"], select {
+/* Where no folder can be picked, the other button is the one that works, so it is the dark one. */
+.actions > .pick-files:first-child .button { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+
+textarea, input[type="search"], input[type="text"], select {
   width: 100%; background: var(--paper); border: 1px solid var(--edge); border-radius: 2px;
   font-size: 1rem; /* below 16px, phones zoom in on focus */
 }
 textarea { display: block; margin-top: 0.7rem; padding: 0.65rem 0.75rem; font: 1rem/1.5 var(--mono); resize: vertical; min-height: 6rem; max-height: 60vh; }
 @media (width >= 60rem) { textarea { font-size: 0.88rem; } }
+
+.link-row { display: flex; flex-wrap: wrap; gap: 0.6rem 0.75rem; margin-top: 0.7rem; }
+.link-row input { flex: 1 1 14rem; width: auto; min-width: 0; min-height: 2.9rem; padding: 0 0.75rem; font-family: var(--mono); }
+@media (width >= 60rem) { .link-row input { font-size: 0.88rem; } }
 
 .examples { margin-top: 0.6rem; border-top: 1px solid var(--rule); }
 .examples li { border-bottom: 1px solid var(--rule); }

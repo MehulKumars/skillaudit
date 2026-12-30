@@ -8,11 +8,13 @@
 .path-choice { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 2rem; }
 .path-choice button { display: inline-flex; align-items: baseline; gap: 0.5rem; padding: 0.5rem 0.8rem; font-size: 0.88rem; line-height: 1.4; text-align: left; background: none; border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; }
 .path-choice button:hover { background: var(--wash); }
+@media (hover: none) and (pointer: coarse) { .path-choice button { padding-block: 0.75rem; } }
 .path-choice button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 .path-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-bottom: 1px solid var(--ink); padding-bottom: 0.6rem; }
 .path-stages li { display: grid; align-content: end; padding: 0 0.35rem; text-align: center; }
 .path-stage { font: 400 1.25rem/1.2 var(--serif); }
+@media (width < 26rem) { .path-stage { font-size: 1.05rem; } } /* six words side by side */
 .path-meaning { display: none; font-size: 0.78rem; line-height: 1.35; color: var(--ink-3); text-wrap: balance; }
 @media (width >= 48rem) { .path-stages li { align-content: start; } .path-stage { font-size: 1.45rem; } .path-meaning { display: block; margin-top: 0.2rem; } }
 

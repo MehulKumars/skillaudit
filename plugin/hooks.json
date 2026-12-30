@@ -1,0 +1,42 @@
+{
+  "description": "Check a skill with skillaudit before it is used",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event PreToolUse || python -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event PreToolUse || py -3 -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event PreToolUse",
+            "timeout": 90,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event UserPromptExpansion || python -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event UserPromptExpansion || py -3 -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event UserPromptExpansion",
+            "timeout": 90,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PreSkillShellCommand": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event PreSkillShellCommand || python -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event PreSkillShellCommand || py -3 -I \"${CLAUDE_PLUGIN_ROOT}/plugin/run.py\" guard --event PreSkillShellCommand",
+            "timeout": 90,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

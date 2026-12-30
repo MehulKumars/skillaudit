@@ -3,7 +3,7 @@
 Ten milestones, in the order in which they help most. Written on 31 December 2026, from measurements of this version and from
 what was published about attacks and other scanners. What each release brought is in the [changelog](../CHANGELOG.md).
 
-**Current milestone: 1.**
+Milestones 3, 4, 5 and most of 7 and 9 are built. **Next: release 1.2.0,** which completes milestone 1.
 
 ## Where the project stands
 
@@ -26,23 +26,27 @@ phrases in the most common languages.
 **Done when** every rebuilt campaign is rated HIGH or CRITICAL, false alarms on the 647 ordinary skills have not risen, and
 1.2.0 is released and used by the website.
 
-### 2. A website that explains itself in five seconds
+### 2. A website that works on every screen
 
-A new design for phone and large screens: the danger is visible on the first screen, there is one clear button, and the report
-tells the attack as steps beside the marked lines.
-**Done when** nothing is wider than a 360-pixel screen, the course, dark mode and a clean result have the new look too, and a
-first scan on the simulated phone takes less than 10 seconds.
+**Decided:** the design stays. Repaired: nothing is wider than a phone's screen any more, controls are large enough for a finger,
+and the page grows on very large screens.
+**Still open:** a first scan on a simulated mid-range phone takes 17 to 26 seconds, depending on what else the test machine does.
+Most of it is Python starting, not the download, so faster loading alone does not solve it.
+**Done when** a first scan there takes less than 10 seconds.
 
 ### 3. Check a skill by its link
 
-Most people have a link, not a folder. Paste a GitHub or skills.sh link on the site, or give it to the command.
-**Decision:** the browser would fetch the files from GitHub. The files stay on the computer, but GitHub sees which skill was
-asked for. The promise "no network calls during a scan" has to stay true: fetch first, on request, and then scan.
+Most people have a link, not a folder. Paste a GitHub or skills.sh link on the site.
+**Decided:** a sealed frame fetches the files from GitHub on request and is gone before the scan starts, so the page itself still
+reaches no other server ([record](../web/docs/decisions/0006-fetching-a-skill-by-its-address.md)). GitHub sees which skill was asked
+for. The command stays without any network code: `git clone` first, then scan.
 **Done when** a public skill can be checked from its address in one step, and a failed download never looks like a clean result.
 
 ### 4. One command to install
 
-`pipx install` and `uvx` instead of a download. The name `skillaudit` was free on PyPI on 31 December and is taken on npm.
+`pipx install` and `uvx` instead of a download. That works now, straight from this repository. On PyPI the address would be a
+name instead of a link. The name `skillaudit` was free there on 31 December and is taken on npm. The release workflow can publish
+the package; the step is switched off.
 **Decision:** keep the name, which many similar projects share, or take one of its own before anyone depends on it.
 **Done when** one command runs it on Windows, macOS and Linux, and the package is published by GitHub with proof of its origin.
 
@@ -61,9 +65,11 @@ less or raises more false alarms is reported automatically.
 
 ### 7. Follow the data
 
-Today a secret that is read in one file and sent from another is not connected. Follow values through functions and files in
-Python and JavaScript. Also make the slowest skills faster (42 seconds in the benchmark).
-**Done when** the split examples in the tests are caught, and no ordinary skill in the benchmark takes more than 10 seconds.
+A secret that is read in one Python file and sent from another is now followed and reported. On 1,000 malicious skills that adds
+9 to the 604 that were rated HIGH or CRITICAL, with no new false alarm on 647 ordinary ones, and scans take less than half the time.
+**Still open:** JavaScript, and the slowest skill (3.5 MB), which takes 9 to 13 seconds.
+**Done when** the split examples in the tests are caught in JavaScript too, and no ordinary skill in the benchmark takes more than
+10 seconds.
 
 ### 8. A second opinion on meaning
 
@@ -75,8 +81,9 @@ skill it reads can try to talk it round. The normal scan stays offline and witho
 
 ### 9. Trust that lasts
 
-A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule,
-keep the list of known indicators in a file that can be updated between releases, and read text in pictures.
+A skill can be clean today and harmful after an update. Compare installed skills with their last checked state on a schedule
+([how](USAGE.md#check-again-on-a-schedule)), and keep the list of known indicators in a file that can be newer than the scanner
+(done). Still open: text in pictures. Reading it needs a recognition library, and the scanner has no dependencies.
 **Done when** a harmful update of a demo skill is noticed without anyone asking.
 
 ### 10. Bring it to people

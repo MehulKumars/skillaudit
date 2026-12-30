@@ -43,13 +43,17 @@ it matters.
 **In your browser.** Open [the site](https://mehulkumars.github.io/skillaudit/) and drop a skill on it. Nothing to install, and the files
 never leave the page. [How that is enforced](web/README.md#nothing-leaves-the-page-and-how-that-is-enforced).
 
-**On your computer.** It checks more, such as links and file permissions, and has no limit of 10 MB. Download
-`skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest), then:
+**On your computer.** It checks more, such as links and file permissions, and has no limit of 10 MB. One command installs it,
+on Windows, macOS and Linux, with [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/):
 
 ```bash
-python skillaudit.pyz path/to/skill    # one skill: a folder, a SKILL.md, a .zip or a .skill
-python skillaudit.pyz --discover       # every skill installed on this computer
+pipx install https://github.com/MehulKumars/skillaudit/archive/refs/tags/v1.zip        # or: uv tool install
+skillaudit path/to/skill               # one skill: a folder, a SKILL.md, a .zip or a .skill
+skillaudit --discover                  # every skill installed on this computer
 ```
+
+Without pipx or uv, download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest)
+and write `python skillaudit.pyz` instead of `skillaudit`.
 
 It works with skills for Claude Code, Codex, Cursor, Gemini, OpenClaw and others. All options are in [Usage](docs/USAGE.md).
 
@@ -164,6 +168,7 @@ on top of it. [The full record](benchmark/results/public-1.1.0.md) has every num
 | [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.1.0.md) | [Rule catalog](docs/RULES.md) |
 | [Changelog](CHANGELOG.md) | [Security policy](SECURITY.md) | [Threat catalog](docs/THREAT-CATALOG.md) |
 | [Contributing](CONTRIBUTING.md) | [Roadmap](docs/ROADMAP.md) | [Course: how it all works](docs/COURSE.md) |
+| [Guard for Claude Code](docs/GUARD.md) | | |
 
 ## Credits
 

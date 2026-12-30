@@ -10,6 +10,7 @@ from .decoders import find_encoded, looks_like_code
 from .filetypes import str_entropy
 from .hidden import reading_view, scan_hidden
 from .model import CONF_RANK, Finding, TextUnit, bump, lower_conf, max_sev, sev_rank
+from .prefilter import Prefilter, fold, stands, vocabulary
 from .rules import B64_DECODE, B64_DECODE_SH, CATEGORY_INFO, CODE, INTERP, JS_EXEC, PY_EXEC, SHELL_CALL, Rule
 from .shellflow import _DL_WORD, Flow, Hit, follow
 from .sanitize import clip_around, redact, visible
@@ -165,6 +166,7 @@ _FLOW_SOURCE = re.compile(
     r"\bresponseText\b)|(?P<sh>(?:\$\(|`)\s*(?:curl|wget)\b)|(?P<ps>\b(?:irm|iwr|invoke-webrequest|invoke-restmethod)\s|\.downloadstring\s*\()|"
     r"(?P<rb>\bfile_get_contents\s*\(\s*(?:[\"']https?://|\$\w{0,20}url\b)|\b(?:URI|OpenURI)\.open\s*\(|\bNet::HTTP\.get\s*\(|\bcurl_exec\s*\()|"
     r"(?P<dec>" + B64_DECODE + r"|(?:\$\(|`)[^\n`]{0,200}?" + B64_DECODE_SH + r")", re.I)
+_FLOW_SEARCH = Prefilter(_FLOW_SOURCE)
 _FLOW_RULE = {"py": "EXEC-PY-REMOTE-EXEC", "js": "EXEC-JS-REMOTE-EXEC", "sh": "EXEC-SUBSHELL-DOWNLOAD",
               "ps": "EXEC-PS-DOWNLOAD-IEX", "rb": "EXEC-SUBSHELL-DOWNLOAD", "dec": "OBF-DECODE-EXEC"}
 _ASSIGN = re.compile(r"(?<![\w.$])\$?([A-Za-z_][\w$]*)[ \t]*(?::[^=\n]{1,30})?=(?![=>~])")
@@ -508,6 +510,10 @@ class ContentEngine:
         """Search `text`, which has the offsets of `view`: the file itself, its normalised form with the same lines, or
         (with `only`, the categories to look for) the text as it is read, without its markup."""
         low = text.lower()
+        folded = low if text.isascii() else fold(text)
+        places: Dict[str, Optional[List[int]]] = {}
+        hinted: Dict[str, bool] = {}       # which hints are in the text; many rules share them
+        short = vocabulary(low)
         normalized = view is not None and only is None
         view = view or unit
         out: List[Finding] = []
@@ -517,11 +523,15 @@ class ContentEngine:
                 continue
             if normalized and rule.category not in NORMALIZED_CATS or only is not None and rule.category not in only:
                 continue
-            if rule.hints and not any(h in low for h in rule.hints):
-                continue
+            if rule.hints:
+                for h in rule.hints:
+                    if hinted[h] if h in hinted else hinted.setdefault(h, stands(h, low, short)):
+                        break
+                else:
+                    continue
             matches = []
             try:
-                for m in rule.regex.finditer(text):
+                for m in rule.search_in.finditer(text, folded, places):
                     if m.end() == m.start():
                         continue
                     if rule.validator is not None:
@@ -725,7 +735,7 @@ class ContentEngine:
         out: List[Finding] = []
         if unit.kind not in _FLOW_KINDS:
             return out
-        for n, src in enumerate(_FLOW_SOURCE.finditer(text)):
+        for n, src in enumerate(_FLOW_SEARCH.finditer(text, fold(text), {})):
             rule = self.by_id.get(_FLOW_RULE[src.lastgroup])
             if n >= 400 or rule is None:
                 break

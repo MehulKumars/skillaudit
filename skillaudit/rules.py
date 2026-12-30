@@ -16,6 +16,7 @@ from functools import lru_cache
 from typing import Callable, List, Optional, Sequence, Set, Tuple
 
 from . import iocs
+from .prefilter import Prefilter
 from .shellflow import OTHER_RUNS, command_at, python_reads_data, redirected_command
 
 # --------------------------------------------------------------------------
@@ -97,11 +98,13 @@ class Rule:
     grade: Optional[Callable[[re.Match], Optional[str]]] = None   # severity of this match; None -> `severity`
     custom: bool = False
     regex: "re.Pattern" = field(init=False, repr=False)
+    search_in: Prefilter = field(init=False, repr=False, compare=False)
 
     def __post_init__(self):
         # In JavaScript, Python and JSON strings a Windows path has doubled backslashes ("AppData\\\\Roaming"), so
         # the separator class [/\\] always takes one or two. (In a look-behind, which needs a fixed width, write [\\/].)
         self.regex = re.compile(_SEPARATOR.sub(lambda m: m.group(0) + "{1,2}", self.pattern), self.flags)
+        self.search_in = Prefilter(self.regex)
 
     @property
     def references(self) -> List[str]:

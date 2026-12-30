@@ -95,7 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = a finding or a verdict at/above it; "
                "2 = error, or an incomplete scan: a limit, a missing permission or a fault kept the scanner from content "
                "that it can read otherwise (all COVERAGE-* findings and archive limits). 1 wins when both apply. Formats "
-               "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity.")
+               "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity. "
+               "'skillaudit guard' checks a skill before Claude Code uses it: see 'skillaudit guard --help'.")
     p.add_argument("paths", nargs="*", help="skill folder, SKILL.md, archive (.zip/.skill/.tar.gz), or a folder of skills")
     p.add_argument("-o", "--output", help="output directory (default: ./skillaudit-reports/<name>-<timestamp>)")
     p.add_argument("-f", "--format", default="md,json,html,sarif",
@@ -113,6 +114,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-file-size", type=_size, default=64, metavar="MB",
                    help="max bytes read per file in MB (default 64; a larger file makes the scan incomplete)")
     p.add_argument("--rules", action="append", default=[], metavar="FILE", help="extra rules JSON (repeatable)")
+    p.add_argument("--indicators", metavar="FILE",
+                   help="also use this list of known malicious servers, files and packages: a newer copy of "
+                        "skillaudit/indicators.json from the repository")
     p.add_argument("--allowlist", metavar="FILE", help="auditor-controlled suppressions JSON")
     p.add_argument("--baseline", metavar="REPORT_JSON", help="previous report.json to diff against (rug-pull detection)")
     p.add_argument("--write-lock", metavar="FILE",
@@ -424,6 +428,10 @@ def _main(argv: Optional[List[str]]) -> int:
         sys.stderr.reconfigure(errors="replace")  # type: ignore[attr-defined]
     except Exception:
         pass
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["guard"]:  # a folder of that name is scanned as ./guard
+        from . import guard
+        return guard.main(argv[1:])
     args = build_parser().parse_args(argv)
     if args.list_rules or args.list_rules_md:
         print(list_rules(args.list_rules_md))
@@ -464,6 +472,9 @@ def _main(argv: Optional[List[str]]) -> int:
     try:
         for rf in args.rules:
             extra += load_custom_rules(rf)
+        if args.indicators:
+            new, updated = iocs.add_indicators(_load_json(args.indicators))
+            print("Indicators of %s: %d that this version did not know" % (updated, new), file=sys.stderr)
         allow = _load_json(args.allowlist) if args.allowlist else None
         baseline = _load_json(args.baseline) if args.baseline else None
         scanner = Scanner(ScanOptions(
@@ -471,7 +482,7 @@ def _main(argv: Optional[List[str]]) -> int:
             embed=args.embed, extra_rules=extra, allowlist=allow, baseline=baseline, split=not args.no_split,
             redact_home=not args.show_full_paths))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, re.error) as exc:
-        return _error("cannot use the rules, allowlist or baseline file: %s" % describe_error(exc))
+        return _error("cannot use the rules, indicators, allowlist or baseline file: %s" % describe_error(exc))
 
     locking = args.write_lock or args.check_lock
     units: List[Tuple[str, str, List[str]]] = []
