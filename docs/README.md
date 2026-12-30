@@ -7,6 +7,7 @@
 | [Usage](USAGE.md) | Every option, the exit codes, the limits, the lockfile, and how to hand a report to an LLM |
 | [Browser version](../web/README.md) | How the same scanner runs inside a web page, and how your files stay on your computer |
 | [Guard](GUARD.md) | How a Claude Code plugin checks a skill just before it is used |
+| [Writing a skill](WRITING-SKILLS.md) | How to write a skill that agents use well and that is not flagged without need |
 | [GitHub Action](GITHUB-ACTION.md) | How to check the skills in a repository on every push |
 
 **Judge it**
