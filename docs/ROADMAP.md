@@ -3,7 +3,7 @@
 Ten milestones, in the order in which they help most. Written on 31 December 2026, from measurements of this version and from
 what was published about attacks and other scanners. What each release brought is in the [changelog](../CHANGELOG.md).
 
-Milestones 3, 4, 5 and most of 9 are built. **Next: release 1.2.0,** which completes milestone 1.
+Milestones 3, 4, 5 and most of 7 and 9 are built. **Next: release 1.2.0,** which completes milestone 1.
 
 ## Where the project stands
 
@@ -65,9 +65,11 @@ less or raises more false alarms is reported automatically.
 
 ### 7. Follow the data
 
-Today a secret that is read in one file and sent from another is not connected. Follow values through functions and files in
-Python and JavaScript. Also make the slowest skills faster (42 seconds in the benchmark).
-**Done when** the split examples in the tests are caught, and no ordinary skill in the benchmark takes more than 10 seconds.
+A secret that is read in one Python file and sent from another is now followed and reported. On 1,000 malicious skills that adds
+9 to the 604 that were rated HIGH or CRITICAL, with no new false alarm on 647 ordinary ones, and scans take less than half the time.
+**Still open:** JavaScript, and the slowest skill (3.5 MB), which takes 9 to 13 seconds.
+**Done when** the split examples in the tests are caught in JavaScript too, and no ordinary skill in the benchmark takes more than
+10 seconds.
 
 ### 8. A second opinion on meaning
 

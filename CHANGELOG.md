@@ -27,6 +27,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 - The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
   inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 
+### Changed
+
+- **Two to three times as fast,** with the same findings. Each pattern is now tried only where the words it needs stand:
+  647 ordinary skills take 2.4 instead of 7.6 minutes.
+
 ### Fixed
 
 - A PDF full of escaped brackets that never close is read about ten times faster: 0.4 instead of 4 seconds for 600 KB.
@@ -36,9 +41,6 @@ and versions follow [Semantic Versioning](https://semver.org).
 The HTML report has a new design. What is found, and how it is rated, is the same as in 1.1.0.
 
 ### Changed
-
-- **Faster.** Each pattern is now tried only where the words it needs stand, with the same findings as before. The slowest
-  of 430 ordinary development skills took under half the time, and all of them together too.
 
 - **A new HTML report.** It opens with what to do ("Do not install."), then draws the attack across the files and quotes the
   lines that make it, in the order in which they work: lure, hide, run, reach, send, stay. Several findings on one line are one
