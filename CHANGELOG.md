@@ -25,6 +25,10 @@ ones 42, as before.
 - **A secret followed through files.** When one Python file reads a key, a second sends data and a third hands the one to
   the other, the send is now reported with every step (`FLOW-SECRET-TO-NETWORK`), also when the path is put together from
   pieces. A program that sends its own key to its own service is not. JavaScript is not followed yet.
+- **A scoreboard:** [four scanners on the same samples](benchmark/results/scoreboard-2026-12.md), with our misses beside the
+  others', and one command to repeat it.
+- **A guide for people who write skills:** [what makes a skill work well, and what gets an honest one
+  flagged](docs/WRITING-SKILLS.md).
 - **One command to install:** `pipx install` or `uv tool install` with the address of the newest release. See
   [Usage](docs/USAGE.md#install).
 - **The known malicious servers, files and packages are a file,** [`indicators.json`](skillaudit/indicators.json).

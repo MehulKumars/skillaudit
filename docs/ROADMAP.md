@@ -3,16 +3,16 @@
 Ten milestones, in the order in which they help most. Written on 31 December 2026, from measurements of this version and from
 what was published about attacks and other scanners. What each release brought is in the [changelog](../CHANGELOG.md).
 
-Milestones 3, 4, 5 and most of 7 and 9 are built. **Next: release 1.2.0,** which completes milestone 1.
+Release 1.2.0 completes milestones 1, 3, 4 and 5, and most of 7 and 9. **Current milestone: 6,** fewer false alarms.
 
 ## Where the project stands
 
 | Question | Answer, 31 December 2026 |
 |---|---|
-| How much does it catch? | 60% of 1,000 malicious skills are rated HIGH or CRITICAL, with 6.5% false alarms on 647 ordinary ones. On the hardest public test, the [Source-Disjoint set](https://github.com/protectskills/MaliciousSkillBench) of 839 malicious skills, it is **30%**. The published results of three other scanners there are 25%, 2.5% and 0% |
+| How much does it catch? | 61% of 1,000 malicious skills are rated HIGH or CRITICAL, with 6.5% false alarms on 647 ordinary ones. That is [level with Cisco's scanner](../benchmark/results/scoreboard-2026-12.md) and ahead of two others. On the hardest public test, the [Source-Disjoint set](https://github.com/protectskills/MaliciousSkillBench) of 839 malicious skills, it was **30%** before 1.2.0. The published results of three other scanners there are 25%, 2.5% and 0% |
 | What gets past it? | Attacks written as ordinary words (20% caught in SkillHarm, the largest part of that set), data that passes through several files, text inside pictures, and most sentences that are not English |
-| How do people reach it? | A download, a GitHub Action and a website. There is no install command, and a skill has to be downloaded first: a link cannot be checked |
-| What is the website like? | It works and nothing leaves the page. On a phone the report is wider than the screen, and a first scan takes about 17 seconds on a simulated mid-range phone |
+| How do people reach it? | A download, a GitHub Action and a website. Since 1.2.0 also one command, a pasted link, and a Claude Code plugin |
+| What is the website like? | It works and nothing leaves the page. It fits a phone, but a first scan takes 17 to 26 seconds on a simulated mid-range phone |
 | Who else does this? | About ten GitHub projects have the same or nearly the same name. Large vendors (Cisco, Snyk, NVIDIA) have scanners too. [All eight open scanners in one test](https://adversa.ai/blog/agent-skill-scanners-bypass-eight-tested/) could be bypassed |
 
 What is rare: it works offline without an AI model, it runs in a browser without an upload, and it publishes its own misses.
@@ -57,11 +57,14 @@ checks every skill already on the computer.
 **Done when** a harmful demo skill is stopped in a real session, an ordinary one is not delayed noticeably, and a broken
 scanner never passes silently.
 
-### 6. A public scoreboard
+### 6. A public scoreboard, and fewer false alarms
 
-The same samples, the same rules of counting, several open scanners, each with its best offline settings.
-**Done when** anyone can repeat it with one command, the table shows our misses beside the others', and a change that catches
-less or raises more false alarms is reported automatically.
+[Four open scanners on the same samples](../benchmark/results/scoreboard-2026-12.md), and one command to repeat it. It shows what
+comes next: at MEDIUM or worse skillaudit flags 4 of 10 ordinary skills, Cisco's scanner fewer than 2 of 10. Several rules fire on
+good and bad skills alike and should count only together with something else. The 712 open rules that Cisco offers as an option
+catch more but flag 9 of 10 ordinary skills, so each of their patterns is being tested alone.
+**Done when** fewer than 2 of 10 ordinary skills get MEDIUM or worse without a loss at HIGH, and a change that catches less or raises
+more false alarms is reported automatically.
 
 ### 7. Follow the data
 

@@ -40,8 +40,8 @@ it matters.
 
 ## Quick start
 
-**In your browser.** Open [the site](https://mehulkumars.github.io/skillaudit/) and drop a skill on it. Nothing to install, and the files
-never leave the page. [How that is enforced](web/README.md#nothing-leaves-the-page-and-how-that-is-enforced).
+**In your browser.** Open [the site](https://mehulkumars.github.io/skillaudit/) and drop a skill on it. You can also paste
+its GitHub address. Nothing to install, and your files never leave the page. [How that is enforced](web/README.md#nothing-leaves-the-page-and-how-that-is-enforced).
 
 **On your computer.** It checks more, such as links and file permissions, and has no limit of 10 MB. One command installs it,
 on Windows, macOS and Linux, with [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/):
@@ -54,6 +54,9 @@ skillaudit --discover                  # every skill installed on this computer
 
 Without pipx or uv, download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest)
 and write `python skillaudit.pyz` instead of `skillaudit`.
+
+**In Claude Code.** The [guard](docs/GUARD.md) checks a skill at the moment Claude is about to use it, and stops the dangerous ones:
+`/plugin marketplace add MehulKumars/skillaudit`, then `/plugin install skillaudit-guard@skillaudit`.
 
 It works with skills for Claude Code, Codex, Cursor, Gemini, OpenClaw and others. All options are in [Usage](docs/USAGE.md).
 
@@ -147,17 +150,31 @@ Attackers, promises and known gaps: [Security model](docs/SECURITY-MODEL.md). Fo
 
 Measured on 1,647 public skills. None of them was read to write a rule.
 
-| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 |
+| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 | 1.2.0 |
+|---|---|---|---|
+| 1,000 malicious skills (caught) | 57.5% | 60.2% | **61.3%** |
+| 647 ordinary skills (false alarms) | 13.0% | 6.5% | **6.5%** |
+
+**Beside others,** on 125 malicious and 125 ordinary skills of these, all offline and without an AI model:
+
+| Rated HIGH or worse | Caught | False alarms |
 |---|---|---|
-| 1,000 malicious skills (caught) | 57.5% | **60.2%** |
-| 647 ordinary skills (false alarms) | 13.0% | **6.5%** |
+| **skillaudit 1.2.0** | 65% | 11% |
+| Cisco skill-scanner, without its optional rule packs | 63% | 7% |
+| Cisco skill-scanner, with both of them | 94% | 90% |
+| NVIDIA SkillSpector, its risk score | 42% | 17% |
+| SkillFortify | 77% | 85% |
+
+With so few samples each number can be off by about 8 points, so the first two are level.
+[All settings, and how to repeat it](benchmark/results/scoreboard-2026-12.md).
 
 **So a pass is not a proof.** About 4 of 10 malicious skills get no HIGH, and 1 of 10 is rated CLEAN. Many of those attack in
 ordinary sentences, which no rule can tell from a normal instruction. Read what a skill tells your agent to do, and give the
 agent no more access than the job needs.
 
 [How far to trust a verdict](docs/ASSURANCE.md) explains what each verdict means, what the scanner cannot see, and what to do
-on top of it. [The full record](benchmark/results/public-1.1.0.md) has every number and what weakens it.
+on top of it. The full record has every number ([1.2.0](benchmark/results/public-1.2.0.md)) and what weakens it
+([1.1.0](benchmark/results/public-1.1.0.md)).
 
 ## Documentation
 
@@ -165,10 +182,10 @@ on top of it. [The full record](benchmark/results/public-1.1.0.md) has every num
 |---|---|---|
 | [Usage](docs/USAGE.md) | [How far to trust a verdict](docs/ASSURANCE.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Browser version](web/README.md) | [Security model](docs/SECURITY-MODEL.md) | [Detection](docs/DETECTION.md) |
-| [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.1.0.md) | [Rule catalog](docs/RULES.md) |
+| [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.2.0.md) | [Rule catalog](docs/RULES.md) |
 | [Changelog](CHANGELOG.md) | [Security policy](SECURITY.md) | [Threat catalog](docs/THREAT-CATALOG.md) |
 | [Contributing](CONTRIBUTING.md) | [Roadmap](docs/ROADMAP.md) | [Course: how it all works](docs/COURSE.md) |
-| [Guard for Claude Code](docs/GUARD.md) | | |
+| [Guard for Claude Code](docs/GUARD.md) | [Scoreboard](benchmark/results/scoreboard-2026-12.md) | [Writing a skill](docs/WRITING-SKILLS.md) |
 
 ## Credits
 

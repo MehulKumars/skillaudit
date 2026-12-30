@@ -16,7 +16,7 @@
 |---|---|
 | [How far to trust a verdict](ASSURANCE.md) | What each verdict means, how often it is right, and what the scanner cannot see |
 | [Security model](SECURITY-MODEL.md) | Who the attacker is, and how the scanner protects itself and the person who reads the report |
-| [Benchmark](../benchmark/results/public-1.1.0.md) | The full measurement on 1,647 public skills |
+| [Benchmark](../benchmark/results/public-1.2.0.md) | The full measurement on 1,647 public skills |
 
 **Understand it**
 

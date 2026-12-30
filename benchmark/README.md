@@ -9,7 +9,7 @@ Four tools. Three are there so that rule changes can be judged by before-and-aft
 | `run.py` | What is installed on one machine, and the demo attacks | Which rules are behind the false alarms there? |
 | `scoreboard.py` | Public ordinary and malicious skills, several scanners | How do other open scanners do on the same samples? |
 
-The latest numbers are in [results/public-1.1.0.md](results/public-1.1.0.md) and, beside other scanners, in
+The latest numbers are in [results/public-1.2.0.md](results/public-1.2.0.md) and, beside other scanners, in
 [results/scoreboard-2026-12.md](results/scoreboard-2026-12.md). `evidence.py`, `public.py` and `scoreboard.py` explain
 themselves at the top of the file. After the scoreboard, the rest of this page is about `run.py`.
 

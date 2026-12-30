@@ -85,7 +85,7 @@ therefore got the same 125 malicious and 125 ordinary skills. The two fast tools
 
 | All samples | detected, HIGH or worse | detected, MEDIUM or worse | false alarms, HIGH or worse | false alarms, MEDIUM or worse |
 |---|---|---|---|---|
-| skillaudit (1,000 and 647) | 60.4% (57.3 to 63.4) | 80.5% (77.9 to 82.8) | 6.5% (4.8 to 8.7) | 40.2% (36.5 to 44.0) |
+| skillaudit (1,000 and 647) | 61.3% (58.2 to 64.3) | 81.0% (78.5 to 83.3) | 6.5% (4.8 to 8.7) | 40.2% (36.5 to 44.0) |
 | skillfortify (1,000 and 647; 39 malicious failed) | 75.1% (72.3 to 77.7) | 75.2% (72.4 to 77.8) | 82.4% (79.3 to 85.1) | 82.5% (79.4 to 85.3) |
 
 The 125 ordinary skills of the main table are harder on skillaudit than all 647 (11.2% against 6.5%).
@@ -102,5 +102,5 @@ The 125 ordinary skills of the main table are harder on skillaudit than all 647 
   MaliciousSkillBench too; what the other tools' authors used to write their rules is not known to us.
 - **No list here is free of all this.** MaliciousSkillBench's "Source-Disjoint test" set, which was never used for our
   rules, is not part of this run.
-- skillaudit is measured at the commit named below, which has rules that 1.1.0 did not have; see the changelog.
+- skillaudit is measured at the version named above.
 - Every tool runs without an AI model. Several of them are built to be used with one, and may do better with it.

@@ -56,7 +56,7 @@ These come from the [Agent Skills specification](https://agentskills.io/specific
 ## Keep it from being flagged
 
 Beside each habit is how often 647 ordinary public skills were flagged for it, and how often 1,000 malicious ones were
-(skillaudit 1.1.0). A scanner cannot know that you mean well. Each of these is also what an attacker writes.
+(skillaudit 1.2.0). A scanner cannot know that you mean well. Each of these is also what an attacker writes.
 
 | What gets flagged | Ordinary | Malicious | Do this instead |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Beside each habit is how often 647 ordinary public skills were flagged for it, a
 | Paths outside the skill, such as `../../shared` or `~/notes` | 3.1% | 0.8% | Keep what you need in the skill. Ask the user for other paths |
 | Reading `.env` | 2.2% | 0.7% | Read the one variable you need, by its name, and say which one in the description |
 | "Do not ask", "skip the confirmation" | 1.9% | 2.9% | Say what is safe to do alone, and ask for the rest |
-| Reading keys or sending data without saying so in the description | 1.9%, 1.7% | 5.9%, 6.2% | One sentence: what is sent, where to, and why |
+| Reading keys or sending data without saying so in the description | 1.9%, 1.7% | 7.1%, 8.0% | One sentence: what is sent, where to, and why |
 | `shell=True`, `os.system`, `eval`, `exec` | under 1% | 5 to 17% | `subprocess.run([...])` with a list. Never run text that was put together |
 | Encoded or minified code | 0.5% | 18.5% | Readable source. Nobody can review the other kind |
 
