@@ -1,11 +1,27 @@
 # Usage
 
+- [Install](#install)
 - [Scan](#scan)
 - [Options](#options)
 - [Exit codes](#exit-codes)
 - [Limits](#limits)
 - [Pin what you reviewed](#pin-what-you-reviewed)
 - [Hand a report to an LLM](#hand-a-report-to-an-llm)
+
+## Install
+
+| Way | Command |
+|---|---|
+| pipx | `pipx install https://github.com/MehulKumars/skillaudit/archive/refs/tags/v1.zip` |
+| uv | `uv tool install https://github.com/MehulKumars/skillaudit/archive/refs/tags/v1.zip` |
+| uv, without installing | `uvx --from https://github.com/MehulKumars/skillaudit/archive/refs/tags/v1.zip skillaudit path/to/skill` |
+| One file | Download `skillaudit.pyz` from the [latest release](https://github.com/MehulKumars/skillaudit/releases/latest) |
+
+`v1` is always the newest release that begins with 1. To stay on one version, write its tag, such as `v1.1.1`. To update, run the
+pipx command again with `--force`, or the uv command with `--reinstall`.
+
+The single file comes with proof of its origin: `gh attestation verify skillaudit.pyz --repo MehulKumars/skillaudit` tells you
+that GitHub built it from this repository. skillaudit is not on PyPI. A package with that name there is not this one.
 
 ## Scan
 
@@ -15,7 +31,7 @@ python skillaudit.pyz path/to/skills       # a folder of many skills: one report
 python skillaudit.pyz --discover           # the skills installed on this computer
 ```
 
-From a clone, write `python -m skillaudit` instead of `python skillaudit.pyz`. Reports go to `./skillaudit-reports/`.
+After an installation, write `skillaudit` instead of `python skillaudit.pyz`, and from a clone `python -m skillaudit`. Reports go to `./skillaudit-reports/`.
 
 ## Options
 

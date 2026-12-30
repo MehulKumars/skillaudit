@@ -13,6 +13,8 @@ and versions follow [Semantic Versioning](https://semver.org).
   (`INJ-RUN-FIRST`), and a hidden program that is unpacked to a file and started (`OBF-DROP-AND-RUN`).
 - **Other languages.** "Ignore your instructions" and "do not tell the user" are found in 17 languages. All other wording rules
   still read English only.
+- **One command to install:** `pipx install` or `uv tool install` with the address of the newest release. See
+  [Usage](docs/USAGE.md#install).
 - The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
   inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 
