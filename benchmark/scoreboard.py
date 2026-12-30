@@ -80,7 +80,7 @@ def cisco():
                 "`max_severity` of the report (SAFE and INFO are below LOW). Static, bytecode, pipeline, behavioral and "
                 "trigger analysers, both optional rule packs, the default (balanced) policy, lenient loading so that a "
                 "bad header does not stop a scan. Its own documentation recommends an AI judge, which is off here.",
-                "without the optional rule packs", "")
+                ("with both optional rule packs", "without the optional rule packs"), "")
 
 
 def skillspector():
@@ -93,7 +93,7 @@ def skillspector():
                  "{out}/report.json"], read,
                 "`risk_assessment.severity`, which the tool derives from its risk score (21 MEDIUM, 51 HIGH, 81 "
                 "CRITICAL). Without a network its OSV.dev lookup falls back to the list built into it.",
-                "by the worst single finding instead of the risk score", "")
+                ("by its risk score", "by its worst single finding"), "")
 
 
 def skillfortify():
@@ -288,7 +288,8 @@ def summarise(tools, versions, rows, sets):
         entry = {"name": tool.name, "version": versions[name], "command": " ".join(tool.argv), "mapping": tool.mapping,
                  "sets": {kind: count(rows, name, kind, samples) for kind, samples in sets.items()}}
         if tool.second:
-            entry["second_reading"] = {"what": tool.second, "sets": {
+            entry["first_reading"], other = tool.second
+            entry["second_reading"] = {"what": other, "sets": {
                 kind: count(rows, name, kind, samples, "second") for kind, samples in sets.items()}}
         result.append(entry)
     return result
@@ -316,13 +317,12 @@ def markdown(data, notes):
         out.append("- %s samples: %s." % (kind.capitalize(), which))
     out += ["", "## Result", "", "Each rate has its 95% Wilson interval. A scan that failed or timed out counts as not "
             "detected, so it also counts as no false alarm: read the next table with this one.", ""]
-    out += table(header, [[t["name"]] + [rate(t["sets"][k], label) for k in kinds for label, _ in BARS] for t in tools])
-    second = [t for t in tools if "second_reading" in t]
-    if second:
-        out += ["", "The same scans, read another way:", ""]
-        out += table(header, [["%s, %s" % (t["name"], t["second_reading"]["what"])] +
-                              [rate(t["second_reading"]["sets"][k], label) for k in kinds for label, _ in BARS]
-                              for t in second])
+    readings = []
+    for t in tools:     # the ways to read one tool's scans stand together, none of them hidden
+        if "second_reading" in t:
+            readings.append((t["name"] + ", " + t["second_reading"]["what"], t["second_reading"]["sets"]))
+        readings.append((t["name"] + (", " + t["first_reading"] if "second_reading" in t else ""), t["sets"]))
+    out += table(header, [[name] + [rate(sets[k], label) for k in kinds for label, _ in BARS] for name, sets in readings])
     out += ["", "## Scans", ""]
     out += table(["Scanner", "Set", "Samples", "Finished", "Failed", "Timed out", "Not run", "Median seconds"], [
         [t["name"], k] + [str(t["sets"][k][f]) for f in ("samples", "finished", "failed", "timed_out", "not_run")] +

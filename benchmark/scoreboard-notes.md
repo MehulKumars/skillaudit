@@ -1,16 +1,13 @@
 ## Reading the table
 
 - **A detection rate means little without the false alarms beside it.** A scanner that rates everything HIGH detects
-  every malicious skill. With the settings of the main table, two of the four rate more than 8 in 10 ordinary skills HIGH
-  or worse.
-- **Cisco's scanner without its optional rule packs does at least as well as skillaudit here.** At HIGH or worse it
-  detected 63.2% with 7.2% false alarms, and skillaudit 62.4% with 11.2%. The intervals overlap widely, so this sample
-  cannot tell the two apart. With the packs, which the main table uses as the strongest setting, it detects far more and
-  also flags 89.6% of the ordinary skills. That reading leaves the packs' findings out of the same scans; a real run
-  without the packs agreed with it at both levels on all 39 of 40 samples that gave a verdict in both.
-- At MEDIUM or worse Cisco's scanner without the packs raises fewer false alarms than skillaudit (16.0% against 40.8%),
-  and detects less (71.2% against 81.6%).
-- How SkillSpector is read matters too: its risk score and its worst single finding give very different rates.
+  every malicious skill. SkillFortify, and Cisco's scanner with its optional rule packs, rate more than 8 in 10 ordinary
+  skills HIGH or worse.
+- **Cisco's scanner without its optional rule packs and skillaudit are level at HIGH or worse.** The intervals overlap widely, so 125 samples
+  cannot tell the two apart. At MEDIUM or worse skillaudit detects more and raises many more false alarms.
+- Cisco's scanner ran once per sample, with the packs. The row without them leaves their findings out. A real run without
+  the packs agreed with that at both levels on all 39 of 40 samples that gave a verdict in both.
+- SkillSpector's own verdict is its risk score. Its worst single finding detects more, with more false alarms.
 
 ## Why 125 of each, and all samples for two tools
 
