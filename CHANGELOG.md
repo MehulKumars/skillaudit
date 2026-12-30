@@ -15,6 +15,9 @@ and versions follow [Semantic Versioning](https://semver.org).
   still read English only.
 - **One command to install:** `pipx install` or `uv tool install` with the address of the newest release. See
   [Usage](docs/USAGE.md#install).
+- **The known malicious servers, files and packages are a file,** [`indicators.json`](skillaudit/indicators.json).
+  `--indicators` uses a newer copy with an older scanner.
+- How to [check installed skills again on a schedule](docs/USAGE.md#check-again-on-a-schedule).
 - The browser version is now part of this repository, in [`web/`](web/README.md). It runs the same scanner
   inside a web page, at <https://mehulkumars.github.io/skillaudit/>.
 

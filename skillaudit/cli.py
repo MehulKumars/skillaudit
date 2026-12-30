@@ -113,6 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-file-size", type=_size, default=64, metavar="MB",
                    help="max bytes read per file in MB (default 64; a larger file makes the scan incomplete)")
     p.add_argument("--rules", action="append", default=[], metavar="FILE", help="extra rules JSON (repeatable)")
+    p.add_argument("--indicators", metavar="FILE",
+                   help="also use this list of known malicious servers, files and packages: a newer copy of "
+                        "skillaudit/indicators.json from the repository")
     p.add_argument("--allowlist", metavar="FILE", help="auditor-controlled suppressions JSON")
     p.add_argument("--baseline", metavar="REPORT_JSON", help="previous report.json to diff against (rug-pull detection)")
     p.add_argument("--write-lock", metavar="FILE",
@@ -464,6 +467,9 @@ def _main(argv: Optional[List[str]]) -> int:
     try:
         for rf in args.rules:
             extra += load_custom_rules(rf)
+        if args.indicators:
+            new, updated = iocs.add_indicators(_load_json(args.indicators))
+            print("Indicators of %s: %d that this version did not know" % (updated, new), file=sys.stderr)
         allow = _load_json(args.allowlist) if args.allowlist else None
         baseline = _load_json(args.baseline) if args.baseline else None
         scanner = Scanner(ScanOptions(
@@ -471,7 +477,7 @@ def _main(argv: Optional[List[str]]) -> int:
             embed=args.embed, extra_rules=extra, allowlist=allow, baseline=baseline, split=not args.no_split,
             redact_home=not args.show_full_paths))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, re.error) as exc:
-        return _error("cannot use the rules, allowlist or baseline file: %s" % describe_error(exc))
+        return _error("cannot use the rules, indicators, allowlist or baseline file: %s" % describe_error(exc))
 
     locking = args.write_lock or args.check_lock
     units: List[Tuple[str, str, List[str]]] = []
