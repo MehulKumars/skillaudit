@@ -95,7 +95,8 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = a finding or a verdict at/above it; "
                "2 = error, or an incomplete scan: a limit, a missing permission or a fault kept the scanner from content "
                "that it can read otherwise (all COVERAGE-* findings and archive limits). 1 wins when both apply. Formats "
-               "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity.")
+               "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity. "
+               "'skillaudit guard' checks a skill before Claude Code uses it: see 'skillaudit guard --help'.")
     p.add_argument("paths", nargs="*", help="skill folder, SKILL.md, archive (.zip/.skill/.tar.gz), or a folder of skills")
     p.add_argument("-o", "--output", help="output directory (default: ./skillaudit-reports/<name>-<timestamp>)")
     p.add_argument("-f", "--format", default="md,json,html,sarif",
@@ -424,6 +425,10 @@ def _main(argv: Optional[List[str]]) -> int:
         sys.stderr.reconfigure(errors="replace")  # type: ignore[attr-defined]
     except Exception:
         pass
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["guard"]:  # a folder of that name is scanned as ./guard
+        from . import guard
+        return guard.main(argv[1:])
     args = build_parser().parse_args(argv)
     if args.list_rules or args.list_rules_md:
         print(list_rules(args.list_rules_md))
