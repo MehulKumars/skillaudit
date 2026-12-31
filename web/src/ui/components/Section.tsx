@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** One numbered section. The number is counted by the stylesheet, so an absent section leaves no gap. */
+/** One part of a page, with its heading. */
 export function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section className="section" aria-labelledby={id}>

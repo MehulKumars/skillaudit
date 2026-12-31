@@ -1,6 +1,6 @@
 // How telling a finding is, measured: in how many ordinary and in how many malicious skills its rule
 // fired. rule-evidence.json is made by benchmark/evidence.py in the skillaudit repository, on skills
-// that nobody read to write or improve a rule.
+// that nobody read to write a rule. docs/ASSURANCE.md says what that leaves open.
 import { VERDICTS, type Finding, type Verdict } from "../engine/types";
 import { bySeverity, isChain } from "./findings";
 import data from "./rule-evidence.json";

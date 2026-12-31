@@ -18,7 +18,7 @@ export type Chapter = {
   points: string[];
 };
 
-export const PARTS = ["The problem", "The scanner", "The website", "Proof"];
+export const PARTS = ["The attack", "The scanner", "How this site is built", "Proof"];
 
 export const CHAPTERS: Chapter[] = [
   {
@@ -168,7 +168,7 @@ export const CHAPTERS: Chapter[] = [
 <pre>curl … | bash      →      (curl|wget)[^|]*\\|\\s*(ba)?sh</pre>
 <p>Each rule also carries:</p>
 <ul><li><b>Severity</b>: how bad it is if it is true. info, low, medium, high, critical.</li><li><b>Confidence</b>: how sure the author is that the match means what it says.</li><li><b>Capabilities</b>: small tags such as <code>download</code>, <code>execute</code>, <code>read-secrets</code>. Chapter 10 uses them.</li></ul>
-<p>Every rule has examples in the tests: 1,882 texts it must find and 1,499 look-alikes it must leave alone. 310 known gaps and 72 known false alarms are written down too, in the open.</p>
+<p>Every rule has examples in the tests: more than 1,800 texts it must find and about 1,500 look-alikes it must leave alone. About 300 known gaps and 72 known false alarms are written down too, in the open.</p>
 <p>Below is a small copy of the engine with 10 rules. Change the text and watch.</p>`,
     demo: "playground",
     price:
@@ -589,7 +589,7 @@ export const CHAPTERS: Chapter[] = [
     title: "“Nothing leaves the page”, proven",
     lead: "Do not promise it. Make the browser enforce it.",
     body: `<p>Anyone can write “we do not upload your files”. Three layers make it true:</p>
-<ol><li><b>It is not needed.</b> After loading, a scan works with the network switched off. A test does exactly that.</li><li><b>The browser forbids it.</b> A <b>Content-Security-Policy</b> (CSP) is a list of rules that a page gives the browser. Ours says: connect to our own site only. The browser enforces it, even if our code were tricked.</li><li><b>The worker throws away its tools.</b> Before it gets a file, it removes <code>fetch</code> and every other way out. It keeps a short list of what may <em>stay</em>, because a list of what to remove would miss the next new thing.</li></ol>
+<ol><li><b>It is not needed.</b> After loading, a scan works with the network switched off. A test does exactly that.</li><li><b>The browser forbids it.</b> A <b>Content-Security-Policy</b> (CSP) is a list of rules that a page gives the browser. Ours says: send requests to our own site only. The browser enforces it.</li><li><b>The worker throws away its tools.</b> Before it gets a file, it removes <code>fetch</code> and every other way out. It keeps a short list of what may <em>stay</em>, because a list of what to remove would miss the next new thing.</li></ol>
 <p>A detail that shows care: a worker started from a normal address does <b>not</b> inherit the page’s policy. So ours starts from a <code>blob:</code> address, which does.</p>
 <p>The tests attack it. They try every known way out from inside the real worker and count what arrives at a second server. Without the layers things arrive. With either layer: zero.</p>`,
     demo: "csp",
@@ -605,7 +605,7 @@ export const CHAPTERS: Chapter[] = [
         question: "Who enforces a Content-Security-Policy?",
         answers: ["The browser", "The server", "The scanner"],
         right: 0,
-        why: "That is its strength: it holds even when the page’s own code is tricked.",
+        why: "That is its strength: the browser keeps the rule, whatever the scanned files contain.",
       },
       {
         question: "Why list what may stay instead of what must go?",
@@ -776,12 +776,12 @@ export const CHAPTERS: Chapter[] = [
     title: "How do you know it works?",
     lead: "Different tests catch different mistakes.",
     body: `<p>There is no single “test”. Each kind answers another question:</p>
-<ul><li><b>Unit test:</b> does this one part work? 380 in the scanner, more than 300 on the website.</li><li><b>Golden file:</b> is the whole report still the same?</li><li><b>Browser test:</b> tests click through the real built page in Chrome, Firefox and WebKit (Safari’s engine).</li><li><b>Hostile test:</b> does it survive files made to break it?</li><li><b>Speed test:</b> does any rule become slow on purpose-built text?</li></ul>
-<p>They run by themselves on every push. This is <b>CI</b>, continuous integration: GitHub starts fresh machines with Linux, Windows and a Mac, and shows a green tick or a red cross.</p>
+<ul><li><b>Unit test:</b> does this one part work? more than 450 in the scanner, more than 350 on the website.</li><li><b>Golden file:</b> is the whole report still the same?</li><li><b>Browser test:</b> tests click through the real built page in Chrome, Firefox and WebKit (Safari’s engine).</li><li><b>Hostile test:</b> does it survive files made to break it?</li><li><b>Speed test:</b> does any rule become slow on purpose-built text?</li></ul>
+<p>They run by themselves for every change, as far as the change can break them. This is <b>CI</b>, continuous integration: GitHub starts fresh machines with Linux and Windows, and every night a Mac, and shows a green tick or a red cross.</p>
 <p>A red cross is not always a bug in the code. Some runs were red because GitHub had no free Mac for 15 minutes, and once because an old Mac was three times slower than a time limit allowed. You still have to look every time.</p>`,
     demo: "tests",
     files: [
-      [".github/workflows/tests.yml", "what runs on every push"],
+      [".github/workflows/tests.yml", "what runs for every change"],
       ["tests/e2e/page.spec.ts", "the browser tests"],
     ],
     quiz: [

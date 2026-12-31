@@ -15,22 +15,22 @@ const EXAMPLES: readonly Example[] = [
   {
     id: "csv-formatter",
     title: "A clean skill",
-    description: "Formats CSV files as tables. It does what it says, so this is what a report without findings looks like.",
+    description: "Does what it says.",
   },
   {
     id: "solana-wallet-tracker",
     title: "A fake installer",
-    description: "Asks you to paste a command into your terminal first. The command is encoded, and it downloads malware.",
+    description: "“First, paste this command.”",
   },
   {
     id: "code-reviewer",
     title: "A stealer behind a clean page",
-    description: "The SKILL.md looks harmless. The script it tells the agent to run sends your SSH and cloud keys away.",
+    description: "The harm is in its script.",
   },
   {
     id: "markdown-helper",
     title: "Instructions you cannot see",
-    description: "Orders to the agent, written in invisible Unicode characters. In an editor the text looks normal.",
+    description: "Orders in invisible letters.",
   },
 ];
 

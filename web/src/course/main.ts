@@ -136,9 +136,9 @@ function open(index: number, focus: boolean): void {
     ...(demo ? [h("section", { class: "try" }, h("h2", {}, demo === "bugs" ? "Eight real mistakes" : "Try it"), box)] : []),
     ...(price ? [h("section", { class: "price" }, h("h2", {}, "The price"), h("p", {}, price))] : []),
     h(
-      "section",
-      {},
-      h("h2", {}, "Where it is in the code"),
+      "details",
+      { class: "code-pointers" },
+      h("summary", {}, "Where it is in the code"),
       h(
         "ul",
         { class: "files" },

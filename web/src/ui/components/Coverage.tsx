@@ -59,8 +59,9 @@ export function Coverage({ report, missed }: { report: Report; missed: readonly 
           ))}
         </div>
       )}
-      <h3 className="subheading">What this scan cannot see</h3>
-      <ul className="statements">
+      <details className="more limits">
+        <summary>What no scan here can see: {report.coverage.limitations.length + BROWSER_LIMITS.length} limits</summary>
+        <ul className="statements">
         {report.coverage.limitations.map((limitation, i) => (
           <li key={i}>
             <Passage text={limitation} />
@@ -72,6 +73,7 @@ export function Coverage({ report, missed }: { report: Report; missed: readonly 
           </li>
         ))}
       </ul>
+      </details>
     </>
   );
 }

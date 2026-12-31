@@ -33,7 +33,7 @@ main { font-size: 1.06rem; }
 main h1 { font: 400 clamp(2rem, 6.2vw, 3.1rem)/1.08 var(--serif); letter-spacing: -0.015em; margin: 0.5rem 0 0.75rem; text-wrap: balance; }
 main h2 { font: 400 1.55rem/1.2 var(--serif); margin-bottom: 0.75rem; }
 main h3 { font-weight: 600; margin-bottom: 0.5rem; }
-.lead { font: 400 clamp(1.25rem, 3vw, 1.5rem)/1.35 var(--serif); color: var(--critical); margin-bottom: 1.5rem; text-wrap: pretty; }
+.lead { font: 400 clamp(1.25rem, 3vw, 1.5rem)/1.35 var(--serif); color: var(--ink-3); margin-bottom: 1.5rem; text-wrap: pretty; }
 .body > * + * { margin-top: 0.9rem; }
 .body ul, .body ol { padding-left: 1.25em; list-style: disc; }
 .body ol { list-style: decimal; }
@@ -56,6 +56,8 @@ main th, main td { padding: 0.5rem 0.75rem 0.5rem 0; border-bottom: 1px solid va
 .try { background: var(--sheet); border: 1.5px solid var(--ink); padding: clamp(1rem, 3.4vw, 1.6rem); }
 .price { border-block: 1px solid var(--rule); padding-block: 1.1rem; }
 .price h2 { margin-bottom: 0.4rem; }
+.code-pointers { margin-top: 2.5rem; }
+.code-pointers > summary { width: fit-content; padding-block: 0.6rem; }
 .files li { padding: 0.5rem 0; border-bottom: 1px solid var(--rule); }
 .files span { display: block; font-size: 0.93rem; color: var(--ink-2); }
 

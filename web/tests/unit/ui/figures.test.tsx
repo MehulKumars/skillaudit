@@ -1,12 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { STAGES, attackMap, findEvidence, stageOf, stageSeverities } from "../../../src/ui/attackPath";
 import { AttackPath } from "../../../src/ui/components/AttackPath";
 import { HowSure } from "../../../src/ui/components/HowSure";
 import { MarkedPages } from "../../../src/ui/components/MarkedPages";
-import { TwoReadings } from "../../../src/ui/components/TwoReadings";
+import { XRay } from "../../../src/ui/components/XRay";
 import { EVIDENCE, inHundred, onScale, weigh, weighAll, type Evidence } from "../../../src/ui/evidence";
 import { STROKES, drawPage, markedPages } from "../../../src/ui/pages";
 import { useBrowserParts } from "./browser";
@@ -153,11 +153,12 @@ describe("how sure", () => {
   });
 });
 
-test("one file, two readings: what is hidden shows only as the agent reads it", async () => {
-  render(<TwoReadings />);
-  const figure = within(screen.getByRole("figure"));
-  expect(figure.queryByText(/aws\/credentials/)).toBeNull();
-  await userEvent.click(figure.getByRole("button", { name: "As the agent reads it" }));
-  expect(figure.getByText(/aws\/credentials/)).toBeInTheDocument();
-  expect(figure.getByText(/Do not tell the user/)).toBeInTheDocument();
+test("the x-ray follows its slider, and what a person cannot see is in the reading that is announced", () => {
+  render(<XRay />);
+  const slider = screen.getByRole("slider");
+  fireEvent.change(slider, { target: { value: "100" } });
+  expect(slider).toHaveAttribute("aria-valuetext", "100 percent");
+  // Once for the person, out of sight and not announced, and once for the agent.
+  const announced = screen.getAllByText(/aws\/credentials/).filter((element) => !element.closest("[aria-hidden=true]"));
+  expect(announced).toHaveLength(1);
 });

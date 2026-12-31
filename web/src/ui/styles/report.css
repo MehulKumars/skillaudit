@@ -3,6 +3,13 @@
 .crumb { padding-top: 1.5rem; }
 .crumb + .report .report-head { padding-top: 1.25rem; }
 .report-head { padding: 3rem 0 3.25rem; }
+/* A report is read from top to bottom, so its parts stand closer than on the first page, with the heading beside them. */
+.report .section { padding: 2.5rem 0 2.75rem; }
+.report .section-label { margin-bottom: 1.25rem; }
+@media (width >= 72rem) {
+  .report .section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 0 2.5rem; }
+  .report .section-label { position: sticky; top: 1.5rem; align-self: start; font-size: 1.5rem; }
+}
 .report-name { display: block; font: 500 1rem/1.5 var(--mono); color: var(--ink-2); }
 .report-headline { display: block; margin-top: 0.4rem; font: 400 clamp(2.5rem, 1.4rem + 5vw, 5.25rem)/1.02 var(--serif); letter-spacing: -0.025em; text-wrap: balance; max-width: 15em; }
 
@@ -30,12 +37,10 @@
 .warning ul { margin: 0.4rem 0 0.2rem; display: grid; gap: 0.25rem; font-size: 0.93rem; }
 
 .contents { margin-top: 2.25rem; }
-.contents ol { counter-reset: item; display: grid; gap: 0 2.5rem; }
+.contents ol { display: grid; gap: 0 2.5rem; }
 @media (width >= 40rem) { .contents ol { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (width >= 60rem) { .contents ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.contents li { counter-increment: item; }
-.contents button { display: grid; grid-template-columns: 2.2rem auto minmax(1rem, 1fr) auto; align-items: baseline; width: 100%; padding: 0.22rem 0; background: none; border: 0; cursor: pointer; text-align: left; }
-.contents button::before { content: counter(item, decimal-leading-zero) / ""; font: 600 0.78rem var(--mono); }
+.contents button { display: grid; grid-template-columns: auto minmax(1rem, 1fr) auto; align-items: baseline; width: 100%; padding: 0.22rem 0; background: none; border: 0; cursor: pointer; text-align: left; }
 .contents-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .contents button:hover .contents-title { text-decoration-thickness: 2px; }
 .contents-count { font: 0.88rem var(--mono); font-variant-numeric: tabular-nums; }

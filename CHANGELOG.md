@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+Not in a release yet. The website scans with the last release, so it does not have the scanner's changes below either.
+
 ### Changed
 
 - **Fewer false alarms.** A link from SKILL.md to a file outside the skill is LOW now. Shared notes next to the skill are normal,
@@ -20,8 +22,9 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 - **A page for people who write skills,** on the [website](https://mehulkumars.github.io/skillaudit/write.html): an editor that shows
   what an agent loads of a skill, checks it against the specification, and has the scanner read along while you type.
-- **Two drawings on the front page:** what five kinds of attack reach on a computer, step by step, and how often this scanner and
-  others are right.
+- **A front page that shows instead of telling:** one page of a skill that you can x-ray, a map on which five kinds of attack play out,
+  and a control for how strict the scanner should be, with what that catches and what it stops by mistake. The comparison with other
+  scanners has a MEDIUM level too, where Cisco's raises fewer false alarms than ours. Half the words are gone.
 - **The published ways round scanners are a test.** The tricks that [got past eight open scanners](https://adversa.ai/blog/agent-skill-scanners-bypass-eight-tested/)
   are rebuilt without harm in `tests/test_bypasses.py`. A change that lets one through again fails.
 
