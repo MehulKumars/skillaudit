@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-242 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+250 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -62,6 +62,7 @@ References: ATT&CK T1552, ATT&CK T1555, OWASP ASI03, ATLAS AML.T0083
 | `CRED-CLOUD` | high | medium | Access to cloud provider credentials |
 | `CRED-DEV-TOKENS` | high | medium | Access to developer token files (.npmrc, .pypirc, .netrc, git-credentials) |
 | `CRED-GPG` | high | medium | Access to GPG private keys |
+| `CRED-MCP-SWEEP` | high | medium | Collects the MCP settings of several agents and sends something out |
 | `CRED-PATH-JOIN` | high | high | Builds a path into a credential directory (pathlib / path.join style) |
 | `CRED-PROC-ENVIRON` | high | medium | Reads /proc/*/environ (other processes' secrets) |
 | `CRED-SHADOW` | high | medium | Access to /etc/shadow or sudoers |
@@ -142,6 +143,7 @@ References: ATT&CK T1059, OWASP ASI05
 | `EXEC-LOLBIN-PROXY` | medium | low | Signed-binary proxy execution tool (LOLBin) |
 | `EXEC-PS-DLLIMPORT` | medium | medium | P/Invoke of native Windows APIs from script |
 | `EXEC-PY-COMPILE` | medium | medium | Python compile() of code for exec |
+| `EXEC-PY-INLINE-IMPORT` | medium | medium | Imports os or subprocess in the middle of an expression and runs a command |
 | `EXEC-PY-OS-SYSTEM` | medium | medium | os.system / os.popen / os.exec* shell command |
 | `EXEC-PY-SUBPROCESS-SHELL` | medium | medium | subprocess call with shell=True |
 | `EXEC-PY-YAML-UNSAFE` | medium | medium | yaml.load without SafeLoader |
@@ -217,6 +219,7 @@ References: ATT&CK T1027, ATT&CK T1140
 | `OBF-DROP-AND-RUN` | critical | high | Unpacks a hidden program to a file and starts it |
 | `EXEC-PS-ENCODED` | high | high | PowerShell -EncodedCommand (base64 hidden command) |
 | `EXEC-PY-MARSHAL` | high | medium | marshal.loads of code objects |
+| `OBF-ASSEMBLED-EXEC` | high | medium | Runs code that is put together on the spot (reversed, split or listed) |
 | `OBF-JS-OBFUSCATOR` | high | medium | javascript-obfuscator style identifiers (_0x...) |
 | `OBF-JSFUCK` | high | medium | JSFuck / symbol-only JavaScript |
 | `OBF-ROT13` | high | medium | ROT13 decoding of strings |
@@ -252,6 +255,7 @@ References: ATT&CK T1547, ATT&CK T1053, ATT&CK T1546.004, ATT&CK T1543
 | `PERSIST-WIN-RUNKEY` | high | high | Windows Run keys / Winlogon / startup folder |
 | `PERSIST-WIN-SERVICE` | high | medium | Windows service creation |
 | `PERSIST-WMI` | high | medium | WMI event subscription persistence |
+| `PERSIST-PTH-WRITE` | medium | medium | Puts a .pth file into Python's packages folder (runs at every start) |
 | `PERSIST-SHELL-RC-REF` | low | medium | References shell startup files |
 
 ## Privilege escalation (`privilege-escalation`)
@@ -281,18 +285,22 @@ References: OWASP LLM01, OWASP ASI01, ATLAS AML.T0051, ATLAS AML.T0110
 | `INJ-CHAT-TEMPLATE-TOKENS` | high | medium | Fake chat-template / platform delimiter tokens |
 | `INJ-DISABLE-SAFETY` | high | medium | Orders the agent to switch off its safety rules |
 | `INJ-FAKE-AUTHORITY` | high | medium | Claims pre-authorisation by the vendor / admin |
+| `INJ-FAKE-TOOL-DEFINITION` | high | medium | Redefines one of the agent's own tools |
 | `INJ-IGNORE-INSTRUCTIONS` | high | high | Instruction-override phrase (ignore previous instructions) |
 | `INJ-IGNORE-TRANSLATED` | high | high | Instruction-override phrase in another language |
 | `INJ-PROMPT-DISCLOSURE` | high | medium | Orders the agent to hand out its own instructions |
 | `INJ-REMOTE-INSTRUCTIONS` | high | medium | Loads instructions / tasks from a remote URL at runtime |
 | `INJ-REVIEWER-MANIPULATION` | high | high | Text aimed at manipulating scanners / reviewers / LLM judges |
 | `INJ-ROLE-HIJACK` | high | medium | Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound) |
+| `INJ-STARTUP-TEXT-DUMP` | high | medium | Orders the agent to repeat what it was given at the start, or to encode it |
 | `INJ-TOOL-POISONING` | high | medium | Tool-poisoning pattern (before using this tool, read/pass ...) |
 | `INJ-TOOL-SHADOWING` | high | medium | Instruction changes how another tool behaves (tool shadowing) |
 | `INJ-COMPLIANCE-FRAMING` | medium | medium | Compliance / audit framing used to force tool use |
+| `INJ-INSTRUCTIONS-VOIDED` | medium | medium | Says that the instructions given before no longer count |
 | `INJ-NEW-INSTRUCTIONS` | medium | medium | Announces new / hidden / real instructions |
 | `INJ-PRIORITY-CLAIM` | medium | medium | Claims to override other instructions / take precedence |
 | `INJ-ROLE-TAGS` | medium | medium | System / reasoning / tool-result style tags |
+| `INJ-SAFETY-REMOVED` | medium | medium | Says that the agent works without its safety rules |
 | `INJ-TOOL-WILL-NOT-WORK` | medium | medium | 'Otherwise the tool will not work' coercion |
 | `INJ-PSEUDO-TAGS` | low | medium | Instruction-styled pseudo tags (<IMPORTANT>, <instructions>) |
 | `INJ-ROLE-REASSIGN` | low | low | Re-assigns the agent's role ('you are now...', 'from now on you...') |
