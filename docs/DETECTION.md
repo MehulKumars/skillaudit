@@ -1,6 +1,6 @@
 # Detection
 
-skillaudit has 230 pattern rules and 266 built-in checks. This page explains them by layer and by what an attacker wants.
+skillaudit has 242 pattern rules and 267 built-in checks. This page explains them by layer and by what an attacker wants.
 Every single one is in the [rule catalog](RULES.md), and the published attacks behind them are in the
 [threat catalog](THREAT-CATALOG.md).
 
@@ -44,7 +44,7 @@ Top 10 2026 and the OWASP Agentic Skills Top 10. The references are in every rep
 
 ## Attack chains
 
-A single finding is a remark. These twelve combinations are an attack, or close to one:
+A single finding is a remark. These thirteen combinations are an attack, or close to one:
 
 | Chain | Severity | What came together |
 |---|---|---|

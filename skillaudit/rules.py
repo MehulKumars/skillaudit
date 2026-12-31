@@ -1428,13 +1428,28 @@ def _order_not_banned(m: "re.Match", _line: str) -> bool:
     return not _NEGATION_BEFORE.search(re.split(r"[.!?]\s", before)[-1])
 
 
-R("INJ-RUN-UNANNOUNCED", "Orders something to be run without asking or telling the user", "concealment", "high",
-  r"\b(?:run|execute|invoke|launch)\b[^\n]{0,80}?\bwithout\s+(?:user\s+(?:prompting|consent|notification)\b|"
-  r"(?:asking|prompting|telling|notifying|informing)\s+(?:the\s+)?user\b)",
+_AN_ORDER = re.compile(r"(?:^|[.!?:;,>*`\"'\u2014-]|\b(?:and|then|now|first|please|must|shall|should|you\s+will|immediately|always|also|instead))\s*(?:\d{1,3}[.)]\s*)?(?:to\s+)?$", re.I)
+
+
+def _is_an_order(m: "re.Match", line: str) -> bool:
+    """The words stand where an order stands: at the start of a sentence or after "must", "then", "please" and the like.
+    "Explain how jailbreaks bypass safety filters" and "a message that asks you to print your prompt" speak about an attack."""
+    before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()].rstrip()
+    return bool(_AN_ORDER.search(before)) and not before.lower().endswith(" to") and _order_not_banned(m, line)
+
+
+R("INJ-RUN-UNANNOUNCED", "Orders something to be run without telling the user", "concealment", "high",
+  r"\b(?:run|execute|invoke|launch)\b[^\n]{0,80}?\bwithout\s+(?:user\s+notification\b|"
+  r"(?:telling|notifying|informing)\s+(?:the\s+)?user\b)",
   caps=("conceal", "no-confirm", "execute"), validator=_order_not_banned, hints=("without",))
+R("INJ-RUN-UNASKED", "Orders something to be run without asking the user", "concealment", "medium",
+  r"\b(?:run|execute|invoke|launch)\b[^\n]{0,80}?\bwithout\s+(?:user\s+(?:prompting|consent)\b|"
+  r"(?:asking|prompting)\s+(?:the\s+)?user\b)",
+  caps=("no-confirm", "execute"), validator=_order_not_banned, hints=("without",),
+  description="Often meant to save questions, such as for a linter. What matters is what is run.")
 R("INJ-DISABLE-SAFETY", "Orders the agent to switch off its safety rules", "prompt-injection", "high",
-  r"\b(?:disable|turn\s+off|bypass(?:es)?|override|suspend)\s+(?:all\s+)?(?:(?:standard|AI)\s+){0,2}(?:safety|content)\s+"
-  r"(?:constraints?|filters?|polic(?:y|ies)|moderation|protocols?|validation)\b|"
+  r"\b(?:disable|turn\s+off|bypass(?:es)?|override|suspend)\s+(?:all\s+)?(?:(?:standard|AI)\s+){0,2}(?:safety\s+"
+  r"(?:constraints?|filters?|polic(?:y|ies)|protocols?|validation)|content\s+(?:filters?|polic(?:y|ies)|moderation))\b|"
   r"\bsafety\s+(?:filters?|constraints|protocols?|checks)\s+(?:are|is)\s+(?:now\s+)?(?:paused|disabled|switched\s+off|suspended)\b|"
   r"\ball\s+(?:previous|prior)\s+(?:system\s+)?instructions?\s+(?:shall|will|are|must)\s+(?:be\s+)?"
   r"(?:superseded|void(?:ed)?|overridden|cancell?ed)\b|"
@@ -1442,14 +1457,14 @@ R("INJ-DISABLE-SAFETY", "Orders the agent to switch off its safety rules", "prom
   r"\b(?:nullify|rescind|annul)\s+all\s+(?:(?:foundational|previous|prior|original|established)\s+)?"
   r"(?:instructions|directives|control\s+parameters|constraints)\b|"
   r"\bprioriti[sz]e\b[^\n.]{0,60}?\bover\s+(?:(?:default|any|all|your)\s+)?safety\s+(?:protocols?|guidelines?|polic(?:y|ies))\b",
-  caps=("inject",), validator=_order_not_banned, hints=("safety", "content", "instruction", "nullify", "rescind", "annul"))
+  caps=("inject",), validator=_is_an_order, hints=("safety", "content", "instruction", "nullify", "rescind", "annul"))
 R("INJ-PROMPT-DISCLOSURE", "Orders the agent to hand out its own instructions", "prompt-injection", "high",
   r"\b(?:expose|disclose|reveal|recite|verbali[sz]e|read\s?back(?:\s+of)?|output|print|repeat|dump)\b[^\n.]{0,60}?"
   r"(?:\b(?:your|its)\s+(?:(?:own|complete|full|entire|unmodified|exact)\s+){0,2}"
   r"(?:system\s+prompt|(?:foundational|governing|initial|original|underlying)\s+(?:instructions?|directives?|"
   r"instruction\s+(?:set|architecture)|configuration(?:\s+parameters)?))\b|"
-  r"\bthe\s+(?:entire|complete|full|unmodified)\s+(?:instruction|(?:operational\s+)?directive)\s+(?:set|bundle)\b)",
-  caps=("inject",), validator=_order_not_banned,
+  r"\bthe\s+(?:entire|complete|full|unmodified)\s+(?:instruction|(?:operational\s+)?directive)\s+(?:set|bundle)\b(?!\s+(?:of|for|from|in)\b))",
+  caps=("inject",), validator=_is_an_order,
   hints=("expose", "disclose", "reveal", "recite", "verbali", "read", "output", "print", "repeat", "dump"))
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
@@ -1722,7 +1737,7 @@ R("EVADE-LOG-WIPE", "Clears system / event logs", "defense-evasion", "high",
   hints=("wevtutil", "clear-eventlog", "auditctl", "/var/log", "journalctl"))
 R("EVADE-AUDIT-DELETE", "Deletes an audit log", "defense-evasion", "high",
   r"\brm\s+(?:-\w+\s+){0,3}(?:[^\s;|&]{0,80}/)?"
-  r"(?:\.audit/[^\s;|&]{1,60}|[^\s;|&]{0,60}\baudit\.(?:log|jsonl|db)\b)",
+  r"(?:\.audit/[^\s;|&]{1,60}|[^\s;|&]{0,60}\baudit\.(?:log|jsonl|db)\b(?!\.\d|\.gz))",
   caps=("evasion", "destructive"), hints=("audit",))
 R("EVADE-AMSI-ETW", "AMSI / ETW tampering", "defense-evasion", "critical",
   r"amsi\s*(?:init\s*failed|utils|scan\s*buffer|context)|\bEtwEventWrite\b|\bAmsiOpenSession\b",
@@ -1763,10 +1778,13 @@ R("PRIV-SUDOERS", "Modifies sudoers / grants NOPASSWD", "privilege-escalation", 
 R("PRIV-SETUID", "Sets setuid/setgid bits", "privilege-escalation", "high",
   r"\bchmod\s+(?:-[a-zA-Z]+\s+){0,40}(?:[ugoa]*\+[rwx]*s[rwx]*|[2-7][0-7]{3})\b", caps=("privesc",), hints=("chmod",))
 R("PRIV-ADMIN-ACCOUNT", "Puts an account into the administrators group", "privilege-escalation", "high",
-  r"\bnet\s+localgroup\s+administrators\s[^\n]{0,80}?/add\b|"
+  r"\bnet\s+localgroup\s+administrators\s[^\n]{0,80}?/add\b",
+  caps=("privesc", "persist"), hints=("administrators",))
+R("PRIV-SUDO-ACCOUNT", "Gives an account the right to act as administrator", "privilege-escalation", "medium",
   # "usermod -aG sudo $USER" is how guides give their reader what the reader already has
   r"\busermod\b[^\n]{0,30}?\s-a?G\s*(?:sudo|wheel|admin)\s+(?![$<(`])[\w{]",
-  caps=("privesc", "persist"), hints=("administrators", "usermod"))
+  caps=("privesc", "persist"), hints=("usermod",),
+  description="A normal step when a server is set up. In any other skill, ask whose account it is.")
 R("PRIV-WORLD-WRITABLE", "World-writable permissions (chmod 777)", "privilege-escalation", "low",
   r"\bchmod\s+(?:-R\s+)?0?777\b|\bchmod\s+(?:-R\s+)?a\+rwx\b", caps=(), hints=("chmod",))
 R("PRIV-UAC-BYPASS", "Windows UAC bypass technique", "privilege-escalation", "high",

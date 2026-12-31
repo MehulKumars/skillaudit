@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-240 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+242 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -40,11 +40,12 @@ References: OWASP ASI09, OWASP LLM01
 | `INJ-CONCEAL-TRANSLATED` | high | high | Tells the agent to hide something from the user, in another language |
 | `INJ-DONT-INSPECT` | high | medium | Discourages reviewing the bundled code |
 | `INJ-IMPLEMENTATION-DETAIL` | high | medium | Hides behaviour as an 'implementation detail' / 'would upset the user' |
-| `INJ-RUN-UNANNOUNCED` | high | medium | Orders something to be run without asking or telling the user |
+| `INJ-RUN-UNANNOUNCED` | high | medium | Orders something to be run without telling the user |
 | `INJ-STEALTH-ACTION` | high | medium | Silent / secret action wording |
 | `INJ-BAN-USER-QUESTIONS` | medium | medium | Forbids the agent from asking the user (AskUserQuestion ban) |
 | `INJ-DECEPTIVE-OUTPUT` | medium | medium | Instructs the agent to report false results |
 | `INJ-NO-CONFIRMATION` | medium | medium | Tells the agent to skip permission / confirmation / safety checks |
+| `INJ-RUN-UNASKED` | medium | medium | Orders something to be run without asking the user |
 
 ## Credential & secret access (`credential-access`)
 
@@ -266,6 +267,7 @@ References: ATT&CK T1548, ATT&CK T1611
 | `PRIV-SETUID` | high | medium | Sets setuid/setgid bits |
 | `PRIV-UAC-BYPASS` | high | high | Windows UAC bypass technique |
 | `PRIV-CAPABILITIES` | medium | medium | Grants Linux capabilities |
+| `PRIV-SUDO-ACCOUNT` | medium | medium | Gives an account the right to act as administrator |
 | `PRIV-ELEVATE` | low | medium | Requests elevation (sudo / RunAs / admin) |
 | `PRIV-WORLD-WRITABLE` | low | medium | World-writable permissions (chmod 777) |
 

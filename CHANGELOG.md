@@ -20,11 +20,12 @@ Not in a release yet. The website scans with the last release, so it does not ha
 
 ### Added
 
-- **Attacks written as instructions, and a few in Python.** HIGH now: an order to run something without asking or telling the
-  user, an order to switch off safety rules or to hand out the agent's own instructions, putting an account into the administrators group, deleting an audit log,
-  installing a package from a bare IP address, running a program spelled out in `chr()` calls or joined from files, writing
-  into a shell startup file through a variable, and sending data from code that names a bare public address. A script that
-  collects the user name with the machine name is noted, and HIGH when it also sends data.
+- **Attacks written as instructions, and a few in Python.** HIGH now: an order to run something without telling the user, to
+  switch off safety rules, or to hand out the agent's own instructions; putting an account into the Windows administrators group;
+  deleting an audit log; installing a package from a bare IP address; a program spelled out in `chr()` calls or joined from files;
+  writing into a shell startup file through a variable; sending data from code that names a bare public address. Text that only
+  speaks about such an attack is left alone. Of 500 malicious practice skills 348 are HIGH or worse now, before 311; of 430
+  ordinary ones 15, as before. On the 250 malicious ones that nobody read while the rules were written: 169, before 156.
 - **A page for people who write skills,** on the [website](https://mehulkumars.github.io/skillaudit/write.html): an editor that shows
   what an agent loads of a skill, checks it against the specification, and has the scanner read along while you type.
 - **A front page that shows instead of telling:** one page of a skill that you can x-ray, a map on which five kinds of attack play out,
