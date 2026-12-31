@@ -27,13 +27,13 @@ export default defineConfig({
   // Relative addresses, so the built site works from any folder of any host.
   base: "./",
   plugins: [react(), engineFilesPlugin(), githubFramePlugin(), licencesPlugin(), contentSecurityPolicy()],
-  // The scanner page, and the course as a page of its own: neither loads the other's code.
-  build: { rolldownOptions: { input: ["index.html", "course.html"] } },
+  // Checking, writing and learning are pages of their own, so none loads what only another needs.
+  build: { rolldownOptions: { input: ["index.html", "write.html", "course.html"] } },
   // Pyodide needs a module worker.
   worker: { format: "es" },
   test: {
     projects: [
-      { test: { name: "engine", environment: "node", include: ["tests/unit/{engine,input,github,tools,course}/**/*.test.ts", "tests/parity.test.ts"] } },
+      { test: { name: "engine", environment: "node", include: ["tests/unit/{engine,input,github,tools,course,write}/**/*.test.ts", "tests/parity.test.ts"] } },
       { test: { name: "ui", environment: "jsdom", include: ["tests/unit/ui/**/*.test.{ts,tsx}"] } },
     ],
   },

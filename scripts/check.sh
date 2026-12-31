@@ -25,7 +25,7 @@ if [[ " $areas " == *" scanner "* ]]; then
   "$python" dist/skillaudit.pyz --version
   "$python" dist/skillaudit.pyz --list-rules >/dev/null
 else
-  "$python" scripts/test.py docs package release_notes rule_catalog writing_guide
+  "$python" scripts/test.py docs package release_notes rule_catalog site_samples writing_guide
 fi
 
 # On GitHub, web.yml does this and tries the site in three browsers.

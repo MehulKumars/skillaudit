@@ -18,6 +18,10 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- **A page for people who write skills,** on the [website](https://mehulkumars.github.io/skillaudit/write.html): an editor that shows
+  what an agent loads of a skill, checks it against the specification, and has the scanner read along while you type.
+- **Two drawings on the front page:** what five kinds of attack reach on a computer, step by step, and how often this scanner and
+  others are right.
 - **The published ways round scanners are a test.** The tricks that [got past eight open scanners](https://adversa.ai/blog/agent-skill-scanners-bypass-eight-tested/)
   are rebuilt without harm in `tests/test_bypasses.py`. A change that lets one through again fails.
 

@@ -43,6 +43,9 @@ it matters.
 **In your browser.** Open [the site](https://mehulkumars.github.io/skillaudit/) and drop a skill on it. You can also paste
 its GitHub address. Nothing to install, and your files never leave the page. [How that is enforced](web/README.md#nothing-leaves-the-page-and-how-that-is-enforced).
 
+**Writing a skill yourself?** The [editor](https://mehulkumars.github.io/skillaudit/write.html) shows what an agent sees of it, and what
+would get it flagged.
+
 **On your computer.** It checks more, such as links and file permissions, and has no limit of 10 MB. One command installs it,
 on Windows, macOS and Linux, with [pipx](https://pipx.pypa.io) or [uv](https://docs.astral.sh/uv/):
 
