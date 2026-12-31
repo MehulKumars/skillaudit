@@ -98,6 +98,9 @@ summary { cursor: pointer; }
 .shield-body { fill: var(--ink); }
 .shield-glass { fill: none; stroke: var(--paper); stroke-width: 7; stroke-linecap: round; }
 .masthead-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem; font-size: 0.9rem; white-space: nowrap; }
+.masthead-links a { text-decoration: none; padding-block: 0.3rem; }
+.masthead-links a:hover { text-decoration: underline; }
+.masthead-links [aria-current] { font-weight: 600; box-shadow: 0 2px var(--ink); }
 @media (width < 27rem) { .wordmark-web { display: none; } .masthead-links { gap: 0 0.9rem; font-size: 0.86rem; } }
 @media (width < 22rem) { .masthead-links { gap: 0 0.65rem; } }
 

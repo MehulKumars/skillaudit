@@ -1,0 +1,59 @@
+/* The page for writing a skill. Paper, ink and marks come from the shared styles. */
+
+.desk { display: grid; }
+.desk-editor, .desk-side > section { padding: 1.4rem; min-width: 0; }
+.desk-side { min-width: 0; border-top: 1px solid var(--rule); }
+.desk-side > section + section { border-top: 1px solid var(--rule); }
+.desk-starts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.1rem; font-size: 0.93rem; color: var(--ink-2); }
+.desk textarea { height: 24rem; max-height: none; white-space: pre-wrap; }
+.desk .actions { margin-top: 1rem; }
+.desk-more { margin-top: 1.5rem; }
+@media (width >= 40rem) { .desk-editor, .desk-side > section { padding: 1.6rem 1.75rem; } }
+@media (width >= 60rem) {
+  .desk { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  .desk-side { border-top: 0; border-left: 1px solid var(--rule); }
+  .desk-editor { position: sticky; top: 0; }
+  .desk textarea { height: max(20rem, calc(100vh - 13rem)); }
+}
+
+/* ---------------------------------------------------------------- what an agent sees */
+
+.shelf { margin-top: 0.8rem; border: 1px solid var(--rule); font-size: 0.88rem; line-height: 1.5; color: var(--ink-3); background: var(--paper); }
+.shelf li { padding: 0.55rem 0.8rem; }
+.shelf li + li { border-top: 1px solid var(--rule); }
+.shelf b { font: 600 0.84rem var(--mono); }
+.shelf .is-yours { color: var(--ink); background: var(--sheet); box-shadow: inset 3px 0 var(--ink); }
+
+.loads { display: grid; gap: 0.9rem; margin: 1.25rem 0 0.8rem; }
+.load-name { font-size: 0.93rem; }
+.load-name span { color: var(--ink-3); }
+.load-bar { height: 0.6rem; margin-top: 0.3rem; background: var(--wash); }
+.load-bar > span { display: block; height: 100%; min-width: 2px; background: var(--ink); transition: width 0.2s ease; }
+.load.is-over .load-bar > span { background: var(--medium); }
+.load-size { margin-top: 0.15rem; font-size: 0.82rem; color: var(--ink-3); }
+.load-files { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; margin-top: 0.3rem; font-size: 0.9rem; color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- checks and findings */
+
+.checks { margin-top: 0.9rem; }
+.checks li { display: grid; grid-template-columns: 0.62rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--rule); }
+.checks .swatch { margin-top: 0.45rem; }
+.check-title { font-weight: 600; overflow-wrap: anywhere; }
+.check-text { font-size: 0.9rem; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.line-link { margin-left: 0.4rem; padding: 0; font: 0.8rem var(--mono); color: var(--ink-3); }
+.safety .hint { margin-top: 0.8rem; }
+
+/* ---------------------------------------------------------------- habits */
+
+.habits-key { margin-top: 1rem; font-size: 0.9rem; color: var(--ink-2); }
+.habits-key .key-malicious { margin-left: 1rem; }
+.habits { margin-top: 0.75rem; border-top: 1px solid var(--ink); }
+.habits li { display: grid; gap: 0.4rem 1.75rem; padding: 0.9rem 0; border-bottom: 1px solid var(--rule); }
+.habit { font-weight: 600; overflow-wrap: anywhere; }
+.habit-bar { display: grid; grid-template-columns: minmax(0, 1fr) 3.2rem; align-items: center; gap: 0.6rem; font: 0.8rem/1.5 var(--mono); }
+.habit-track > span { display: block; height: 0.6rem; min-width: 2px; border: 1.5px solid var(--ink); }
+.habit-malicious .habit-track > span { background: var(--ink); }
+.habit-instead { color: var(--ink-2); }
+@media (width >= 52rem) { .habits li { grid-template-columns: 13rem minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; } }
+@media (hover: none) and (pointer: coarse) { .line-link { padding-block: 0.65rem; } }
+@media (forced-colors: active) { .load-bar > span, .habit-track > span { forced-color-adjust: none; } }
