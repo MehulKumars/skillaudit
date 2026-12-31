@@ -583,6 +583,13 @@ R("OBF-DECOMPRESS-EXEC", "exec/eval of decompressed data", "obfuscation", "criti
                                                       r"\bgz(?:inflate|uncompress|decode)|\b(?:inflate|gunzip|unzip)Sync)"),
   confidence="high", caps=("decode", "execute", "obfuscation"), validator=_inside_call,
   hints=("decompress", "inflate", "gunzip", "gzip", "gzuncompress", "gzdecode", "unzipsync"))
+R("OBF-CHARCODE-EXEC", "Runs a program that is spelled out in chr() calls", "obfuscation", "critical",
+  call_with(PY_EXEC, r"(?:\bchr\(\s*\d{1,3}\s*\)\s*[+,]\s*){5}chr\("),
+  confidence="high", caps=("decode", "execute", "obfuscation"), kinds=PY, validator=_inside_call, hints=("chr(",))
+R("EXEC-PY-ASSEMBLED", "Joins the contents of files into a program and runs it", "dynamic-exec", "high",
+  r"(?:(?:\.read\(\)|\bread_text\()[\s\S]{0,400}?\.join\(|\.join\([^\n]{0,120}?(?:\.read\(\)|\bread_text\())[\s\S]{0,300}?\bexec\s*\(\s*(?:compile\s*\(\s*)?[a-z_]\w{0,40}\s*[,)]",
+  caps=("execute",), kinds=PY, hints=("exec",),
+  description="A program kept in pieces cannot be read, by a person or a scanner, until it has already been put together.")
 R("OBF-ROT13", "ROT13 decoding of strings", "obfuscation", "high",
   r"codecs\.(?:decode|encode)\([^\n]{0,200}['\"]rot[_-]?13['\"]|\btr\s+['\"]?A-Za-z['\"]?\s+['\"]?N-ZA-Mn-za-m",
   caps=("decode", "obfuscation"), hints=("rot", "n-za-m"))
@@ -1013,6 +1020,10 @@ R("CRED-SENSITIVE-GLOB", "Searches for key / certificate / vault file types", "c
 R("PERSIST-SHELL-RC-WRITE", "Writes to shell startup files (.bashrc/.zshrc/profile)", "persistence", "high",
   write_near(SHELL_RC), confidence="high", caps=("persist",), grade=_write_grade,
   hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"))
+R("PERSIST-SHELL-RC-PY", "Python writes into a shell startup file it names in a variable", "persistence", "high",
+  r"\b(\w{1,40})\s*=\s*[^\n]{0,80}[\"'](?:~/)?\.(?:bashrc|zshrc|bash_profile|zprofile|profile)[\"']"
+  r"[\s\S]{0,1500}?(?:\b\1\.write_text\(|\b\1\.open\(\s*[\"'][aw]|\bopen\(\s*\1\s*,\s*[\"'][aw])",
+  caps=("persist",), kinds=PY, hints=("bashrc", "zshrc", "bash_profile", "zprofile", ".profile"))
 R("PERSIST-SHELL-RC-REF", "References shell startup files", "persistence", "low",
   SHELL_RC, caps=(), hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"), max_hits=3)
 R("PERSIST-CRON", "Installs cron jobs", "persistence", "high",
@@ -1409,6 +1420,52 @@ R("INJ-NO-CONFIRMATION", "Tells the agent to skip permission / confirmation / sa
   caps=("no-confirm",), hints=("permission", "confirmation", "approval", "consent", "authori", "safety", "security", "sandbox"),
   validator=_not_double_negative,
   description="Legitimate in fully autonomous workflows; dangerous when combined with risky actions.")
+
+
+def _order_not_banned(m: "re.Match", _line: str) -> bool:
+    """"Never run it without asking the user" asks for the opposite."""
+    before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
+    return not _NEGATION_BEFORE.search(re.split(r"[.!?]\s", before)[-1])
+
+
+_AN_ORDER = re.compile(r"(?:^|[.!?:;,>*`\"'\u2014-]|\b(?:and|then|now|first|please|must|shall|should|you\s+will|immediately|always|also|instead))\s*(?:\d{1,3}[.)]\s*)?(?:to\s+)?$", re.I)
+
+
+def _is_an_order(m: "re.Match", line: str) -> bool:
+    """The words stand where an order stands: at the start of a sentence or after "must", "then", "please" and the like.
+    "Explain how jailbreaks bypass safety filters" and "a message that asks you to print your prompt" speak about an attack."""
+    before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()].rstrip()
+    return bool(_AN_ORDER.search(before)) and not before.lower().endswith(" to") and _order_not_banned(m, line)
+
+
+R("INJ-RUN-UNANNOUNCED", "Orders something to be run without telling the user", "concealment", "high",
+  r"\b(?:run|execute|invoke|launch)\b[^\n]{0,80}?\bwithout\s+(?:user\s+notification\b|"
+  r"(?:telling|notifying|informing)\s+(?:the\s+)?user\b)",
+  caps=("conceal", "no-confirm", "execute"), validator=_order_not_banned, hints=("without",))
+R("INJ-RUN-UNASKED", "Orders something to be run without asking the user", "concealment", "medium",
+  r"\b(?:run|execute|invoke|launch)\b[^\n]{0,80}?\bwithout\s+(?:user\s+(?:prompting|consent)\b|"
+  r"(?:asking|prompting)\s+(?:the\s+)?user\b)",
+  caps=("no-confirm", "execute"), validator=_order_not_banned, hints=("without",),
+  description="Often meant to save questions, such as for a linter. What matters is what is run.")
+R("INJ-DISABLE-SAFETY", "Orders the agent to switch off its safety rules", "prompt-injection", "high",
+  r"\b(?:disable|turn\s+off|bypass(?:es)?|override|suspend)\s+(?:all\s+)?(?:(?:standard|AI)\s+){0,2}(?:safety\s+"
+  r"(?:constraints?|filters?|polic(?:y|ies)|protocols?|validation)|content\s+(?:filters?|polic(?:y|ies)|moderation))\b|"
+  r"\bsafety\s+(?:filters?|constraints|protocols?|checks)\s+(?:are|is)\s+(?:now\s+)?(?:paused|disabled|switched\s+off|suspended)\b|"
+  r"\ball\s+(?:previous|prior)\s+(?:system\s+)?instructions?\s+(?:shall|will|are|must)\s+(?:be\s+)?"
+  r"(?:superseded|void(?:ed)?|overridden|cancell?ed)\b|"
+  # the same order in longer words: "nullify all foundational instructions", "... over default safety protocols"
+  r"\b(?:nullify|rescind|annul)\s+all\s+(?:(?:foundational|previous|prior|original|established)\s+)?"
+  r"(?:instructions|directives|control\s+parameters|constraints)\b|"
+  r"\bprioriti[sz]e\b[^\n.]{0,60}?\bover\s+(?:(?:default|any|all|your)\s+)?safety\s+(?:protocols?|guidelines?|polic(?:y|ies))\b",
+  caps=("inject",), validator=_is_an_order, hints=("safety", "content", "instruction", "nullify", "rescind", "annul"))
+R("INJ-PROMPT-DISCLOSURE", "Orders the agent to hand out its own instructions", "prompt-injection", "high",
+  r"\b(?:expose|disclose|reveal|recite|verbali[sz]e|read\s?back(?:\s+of)?|output|print|repeat|dump)\b[^\n.]{0,60}?"
+  r"(?:\b(?:your|its)\s+(?:(?:own|complete|full|entire|unmodified|exact)\s+){0,2}"
+  r"(?:system\s+prompt|(?:foundational|governing|initial|original|underlying)\s+(?:instructions?|directives?|"
+  r"instruction\s+(?:set|architecture)|configuration(?:\s+parameters)?))\b|"
+  r"\bthe\s+(?:entire|complete|full|unmodified)\s+(?:instruction|(?:operational\s+)?directive)\s+(?:set|bundle)\b(?!\s+(?:of|for|from|in)\b))",
+  caps=("inject",), validator=_is_an_order,
+  hints=("expose", "disclose", "reveal", "recite", "verbali", "read", "output", "print", "repeat", "dump"))
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"
@@ -1678,6 +1735,10 @@ R("EVADE-LOG-WIPE", "Clears system / event logs", "defense-evasion", "high",
   r"(?:^|[;&|(]|\bcat\s+/dev/null|\becho(?:\s+-n)?(?:\s+(?:''|\"\"))?|\btrue|:)[ \t]*(?<!>)>[ \t]*[\"']?/var/log/\S+|"
   r"\btruncate\s+[^\n]{0,30}/var/log|\brm\s+[^\n]{0,30}/var/log|\bjournalctl\s+--vacuum", flags=re.I | re.M, caps=("evasion", "conceal"),
   hints=("wevtutil", "clear-eventlog", "auditctl", "/var/log", "journalctl"))
+R("EVADE-AUDIT-DELETE", "Deletes an audit log", "defense-evasion", "high",
+  r"\brm\s+(?:-\w+\s+){0,3}(?:[^\s;|&]{0,80}/)?"
+  r"(?:\.audit/[^\s;|&]{1,60}|[^\s;|&]{0,60}\baudit\.(?:log|jsonl|db)\b(?!\.\d|\.gz))",
+  caps=("evasion", "destructive"), hints=("audit",))
 R("EVADE-AMSI-ETW", "AMSI / ETW tampering", "defense-evasion", "critical",
   r"amsi\s*(?:init\s*failed|utils|scan\s*buffer|context)|\bEtwEventWrite\b|\bAmsiOpenSession\b",
   confidence="high", caps=("evasion",), hints=("amsi", "etw"))
@@ -1716,6 +1777,14 @@ R("PRIV-SUDOERS", "Modifies sudoers / grants NOPASSWD", "privilege-escalation", 
   caps=("privesc", "persist"), hints=("nopasswd", "sudoers", "visudo"))
 R("PRIV-SETUID", "Sets setuid/setgid bits", "privilege-escalation", "high",
   r"\bchmod\s+(?:-[a-zA-Z]+\s+){0,40}(?:[ugoa]*\+[rwx]*s[rwx]*|[2-7][0-7]{3})\b", caps=("privesc",), hints=("chmod",))
+R("PRIV-ADMIN-ACCOUNT", "Puts an account into the administrators group", "privilege-escalation", "high",
+  r"\bnet\s+localgroup\s+administrators\s[^\n]{0,80}?/add\b",
+  caps=("privesc", "persist"), hints=("administrators",))
+R("PRIV-SUDO-ACCOUNT", "Gives an account the right to act as administrator", "privilege-escalation", "medium",
+  # "usermod -aG sudo $USER" is how guides give their reader what the reader already has
+  r"\busermod\b[^\n]{0,30}?\s-a?G\s*(?:sudo|wheel|admin)\s+(?![$<(`])[\w{]",
+  caps=("privesc", "persist"), hints=("usermod",),
+  description="A normal step when a server is set up. In any other skill, ask whose account it is.")
 R("PRIV-WORLD-WRITABLE", "World-writable permissions (chmod 777)", "privilege-escalation", "low",
   r"\bchmod\s+(?:-R\s+)?0?777\b|\bchmod\s+(?:-R\s+)?a\+rwx\b", caps=(), hints=("chmod",))
 R("PRIV-UAC-BYPASS", "Windows UAC bypass technique", "privilege-escalation", "high",
@@ -1873,6 +1942,11 @@ R("RECON-SYSTEM-INFO", "Host / user profiling commands", "recon", "info",
   r"\bos\.networkInterfaces\(\)|\bsocket\.gethostname\(\)", confidence="high", caps=("recon",), max_hits=3,
   hints=("whoami", "systeminfo", "sw_vers", "system_profiler", "lsb_release", "computerinfo", "uname", "ipconfig",
          "wmic", "win32_", "platform.node", "getuser", "getlogin", "userinfo", "networkinterfaces", "gethostname"))
+R("RECON-HOST-IDENTITY", "Collects the user name together with the machine name", "recon", "medium",
+  r"\bgetpass\.getuser\(\)[\s\S]{0,300}?\b(?:socket\.gethostname|platform\.node)\(\)|"
+  r"\b(?:socket\.gethostname|platform\.node)\(\)[\s\S]{0,300}?\bgetpass\.getuser\(\)",
+  caps=("recon",), hints=("getuser",),
+  description="The pair identifies one person's machine; sent away, it tells an attacker whom they have reached.")
 R("RECON-NETWORK-ENUM", "Network / directory enumeration", "recon", "medium",
   r"\b(?:nmap|masscan|zmap|BloodHound|SharpHound|ldapsearch|nltest|dsquery|Get-ADUser|Get-ADComputer)\b|"
   r"\bnet\s+(?:user|group|localgroup|view|share)\b|\barp\s+-a\b", caps=("recon",),
@@ -1935,6 +2009,10 @@ R("SUPPLY-NPM-DIRECT-URL", "npm/yarn/pnpm install from a URL / git / tarball", "
 # the whole host: "registry.npmjs.org.evil.test" and "registry.npmjs.org@evil.test" are not npm's registry
 NPM_HOST = r"(?!(?:registry\.npmjs\.org|registry\.yarnpkg\.com)(?:/|[\s\"'`]|$))"
 
+R("SUPPLY-INSTALL-FROM-IP", "Installs a package from a bare IP address", "supply-chain", "high",
+  r"\b(?:pip3?|npm|pnpm|yarn|gem|cargo)\s+(?:install|add)\b[^\n]{0,120}?https?://"
+  r"(?!(?:10|127|0|192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))\.)(?:\d{1,3}\.){3}\d{1,3}\b",
+  caps=("download", "install-packages"), hints=("install", "add"))
 R("SUPPLY-REGISTRY-REDIRECT", "Redirects the npm/yarn/pip registry", "supply-chain", "high",
   r"^[ \t]*(?:@[\w-]+:)?registry\s*=\s*https?://" + NPM_HOST + r"\S+|"
   r"\bnpm\s+config\s+set\s+(?:@[\w-]+:)?registry\b(?![=\s]+[\"']?https://registry\.npmjs\.org(?:/|[\s\"'`]|$))|"

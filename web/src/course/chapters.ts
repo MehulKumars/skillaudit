@@ -164,7 +164,7 @@ export const CHAPTERS: Chapter[] = [
     part: 1,
     title: "What a rule is",
     lead: "A pattern, a severity, a confidence, and what it proves.",
-    body: `<p>There are <b>230 pattern rules</b> and <b>266 built-in checks</b>. A rule is a <b>regular expression</b>: a small language for describing text. This one finds a download that goes straight into a shell, simplified:</p>
+    body: `<p>There are <b>242 pattern rules</b> and <b>267 built-in checks</b>. A rule is a <b>regular expression</b>: a small language for describing text. This one finds a download that goes straight into a shell, simplified:</p>
 <pre>curl … | bash      →      (curl|wget)[^|]*\\|\\s*(ba)?sh</pre>
 <p>Each rule also carries:</p>
 <ul><li><b>Severity</b>: how bad it is if it is true. info, low, medium, high, critical.</li><li><b>Confidence</b>: how sure the author is that the match means what it says.</li><li><b>Capabilities</b>: small tags such as <code>download</code>, <code>execute</code>, <code>read-secrets</code>. Chapter 10 uses them.</li></ul>
@@ -174,7 +174,7 @@ export const CHAPTERS: Chapter[] = [
     price:
       "A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.",
     files: [
-      ["skillaudit/rules.py", "all 230 rules"],
+      ["skillaudit/rules.py", "all 242 rules"],
       ["tests/rule_examples.py", "hits, look-alikes, known gaps, known false alarms"],
     ],
     quiz: [
@@ -921,7 +921,7 @@ export const PIPELINE: [step: string, what: string, example: string][] = [
   ["Unpack", "Open archives in memory. What is inside goes back to step 2.", "tools.zip → setup.sh, notes.md"],
   [
     "Analyse",
-    "Every piece of text: invisible letters, hidden parts, 230 rules, encoded blocks, followed downloads.",
+    "Every piece of text: invisible letters, hidden parts, 242 rules, encoded blocks, followed downloads.",
     "notes.md, line 8: a hidden order. Decoded, and scanned again.",
   ],
   [

