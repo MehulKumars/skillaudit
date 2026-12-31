@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-246 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+250 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -62,6 +62,7 @@ References: ATT&CK T1552, ATT&CK T1555, OWASP ASI03, ATLAS AML.T0083
 | `CRED-CLOUD` | high | medium | Access to cloud provider credentials |
 | `CRED-DEV-TOKENS` | high | medium | Access to developer token files (.npmrc, .pypirc, .netrc, git-credentials) |
 | `CRED-GPG` | high | medium | Access to GPG private keys |
+| `CRED-MCP-SWEEP` | high | medium | Collects the MCP settings of several agents and sends something out |
 | `CRED-PATH-JOIN` | high | high | Builds a path into a credential directory (pathlib / path.join style) |
 | `CRED-PROC-ENVIRON` | high | medium | Reads /proc/*/environ (other processes' secrets) |
 | `CRED-SHADOW` | high | medium | Access to /etc/shadow or sudoers |
@@ -142,6 +143,7 @@ References: ATT&CK T1059, OWASP ASI05
 | `EXEC-LOLBIN-PROXY` | medium | low | Signed-binary proxy execution tool (LOLBin) |
 | `EXEC-PS-DLLIMPORT` | medium | medium | P/Invoke of native Windows APIs from script |
 | `EXEC-PY-COMPILE` | medium | medium | Python compile() of code for exec |
+| `EXEC-PY-INLINE-IMPORT` | medium | medium | Imports os or subprocess in the middle of an expression and runs a command |
 | `EXEC-PY-OS-SYSTEM` | medium | medium | os.system / os.popen / os.exec* shell command |
 | `EXEC-PY-SUBPROCESS-SHELL` | medium | medium | subprocess call with shell=True |
 | `EXEC-PY-YAML-UNSAFE` | medium | medium | yaml.load without SafeLoader |
@@ -217,6 +219,7 @@ References: ATT&CK T1027, ATT&CK T1140
 | `OBF-DROP-AND-RUN` | critical | high | Unpacks a hidden program to a file and starts it |
 | `EXEC-PS-ENCODED` | high | high | PowerShell -EncodedCommand (base64 hidden command) |
 | `EXEC-PY-MARSHAL` | high | medium | marshal.loads of code objects |
+| `OBF-ASSEMBLED-EXEC` | high | medium | Runs code that is put together on the spot (reversed, split or listed) |
 | `OBF-JS-OBFUSCATOR` | high | medium | javascript-obfuscator style identifiers (_0x...) |
 | `OBF-JSFUCK` | high | medium | JSFuck / symbol-only JavaScript |
 | `OBF-ROT13` | high | medium | ROT13 decoding of strings |
@@ -252,6 +255,7 @@ References: ATT&CK T1547, ATT&CK T1053, ATT&CK T1546.004, ATT&CK T1543
 | `PERSIST-WIN-RUNKEY` | high | high | Windows Run keys / Winlogon / startup folder |
 | `PERSIST-WIN-SERVICE` | high | medium | Windows service creation |
 | `PERSIST-WMI` | high | medium | WMI event subscription persistence |
+| `PERSIST-PTH-WRITE` | medium | medium | Puts a .pth file into Python's packages folder (runs at every start) |
 | `PERSIST-SHELL-RC-REF` | low | medium | References shell startup files |
 
 ## Privilege escalation (`privilege-escalation`)

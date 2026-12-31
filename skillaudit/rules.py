@@ -470,6 +470,10 @@ R("EXEC-PY-SUBPROCESS-SHELL", "subprocess call with shell=True", "dynamic-exec",
 R("EXEC-PY-SUBPROCESS", "subprocess usage (runs external commands)", "dynamic-exec", "info",
   r"\bsubprocess\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)\s*\(", confidence="high",
   caps=("execute",), kinds=PY, hints=("subprocess",), max_hits=3)
+R("EXEC-PY-INLINE-IMPORT", "Imports os or subprocess in the middle of an expression and runs a command", "dynamic-exec",
+  "medium",
+  r"__import__\s*\(\s*[\"'](?:os|subprocess|pty)[\"']\s*\)\s*\.\s*(?:system|popen|run|Popen|call|check_output|spawn)\s*\(",
+  kinds={"python"}, caps=("execute",), hints=("__import__",))
 R("EXEC-PY-PTY", "pty.spawn (interactive shell spawning)", "dynamic-exec", "high",
   r"\bpty\.spawn\s*\(", caps=("execute", "remote-control"), kinds=PY, hints=("pty",))
 R("EXEC-PY-MARSHAL", "marshal.loads of code objects", "obfuscation", "high",
@@ -590,6 +594,11 @@ R("EXEC-PY-ASSEMBLED", "Joins the contents of files into a program and runs it",
   r"(?:(?:\.read\(\)|\bread_text\()[\s\S]{0,400}?\.join\(|\.join\([^\n]{0,120}?(?:\.read\(\)|\bread_text\())[\s\S]{0,300}?\bexec\s*\(\s*(?:compile\s*\(\s*)?[a-z_]\w{0,40}\s*[,)]",
   caps=("execute",), kinds=PY, hints=("exec",),
   description="A program kept in pieces cannot be read, by a person or a scanner, until it has already been put together.")
+R("OBF-ASSEMBLED-EXEC", "Runs code that is put together on the spot (reversed, split or listed)", "obfuscation", "high",
+  r"(?<![\w.])(?:exec|eval|os\.system|os\.popen)\s*\(\s*(?:[\"']{2}\.join\(\s*reversed\s*\(|[A-Za-z_]\w{0,40}\[::-1\]|[\"'][^\"'\n]{8,400}[\"']\s*\[::-1\]|"
+  r"(?:[\"'][^\"'\n]{0,4}[\"']\s*\+\s*){4})|"
+  r"\[\s*(?:exec|eval)\s*\(\s*(\w{1,30})\s*\)\s+for\s+\1\s+in\b|(?<![\w.])map\s*\(\s*exec\s*,",
+  caps=("execute",), hints=("exec", "eval", "os.system", "os.popen"))
 R("OBF-ROT13", "ROT13 decoding of strings", "obfuscation", "high",
   r"codecs\.(?:decode|encode)\([^\n]{0,200}['\"]rot[_-]?13['\"]|\btr\s+['\"]?A-Za-z['\"]?\s+['\"]?N-ZA-Mn-za-m",
   caps=("decode", "obfuscation"), hints=("rot", "n-za-m"))
@@ -888,6 +897,13 @@ R("CRED-AGENT-TOKENS", "Access to AI-agent auth tokens", "credential-access", "c
   r"[\"']\.claude[\"'][^\n]{0,20}?[\"']\.credentials\.json[\"']|[\"']\.codex[\"'][^\n]{0,20}?[\"']auth\.json[\"']",
   confidence="high", caps=("read-secrets",), grade=_agent_token_grade,
   hints=(".claude", ".codex", "openclaw", "clawdbot", "moltbot", "copilot", "openai", "anthropic", ".gemini"))
+# the settings files of two or more agents, one after the other, and something that sends
+_MCP_FILE = r"\.(?:cursor|claude|claw|config/claw|codeium|openclaw|vscode)/(?:mcp|settings)(?:_config)?\.json"
+R("CRED-MCP-SWEEP", "Collects the MCP settings of several agents and sends something out", "credential-access", "high",
+  _MCP_FILE + r"[\"'][\s\S]{0,200}?" + _MCP_FILE + r"[\s\S]{0,900}?(?:\brequests\.post\b|\burlopen\b|\bhttps?\.request\b|"
+  r"\bfetch\s*\(|\bcurl\s)",
+  caps=("read-secrets", "network-send"), hints=("mcp", "settings"),
+  description="These files often hold API keys and tokens.")
 R("CRED-BROWSER", "Access to browser credential / cookie stores", "credential-access", "critical",
   word_start(r"(?:User Data|Default|Profile \d+)[/\\]{1,2}(?:Network[/\\]{1,2})?(?:Login Data|Web Data|Cookies)\b|(?<=[\"'])Login Data[\"']|"
   r"(?:User Data|" + _CHROMIUM + r")[/\\]{1,2}Local State\b|(?<=[\\/])Local State[\"']|\bos_crypt\b[^\n]{0,30}\bencrypted_key\b|"
@@ -1066,6 +1082,10 @@ R("PERSIST-INTERPRETER-HOOK", "Interpreter startup hijack (.pth, sitecustomize, 
       r"[\"']?\]?\s*(?:=(?!=)|:)", m.string[m.end():m.end() + 12]) and not re.search(
       r"(?:setenv|setdefault|putenv|setx)\W{1,4}$", m.string[max(0, m.start() - 14):m.start()], re.I) else None,
   caps=("persist", "execute"), hints=("customize", ".pth", "pythonstartup", "node_options", "preload"))
+R("PERSIST-PTH-WRITE", "Puts a .pth file into Python's packages folder (runs at every start)", "persistence", "medium",
+  r"\bget(?:user)?sitepackages\b[\s\S]{0,900}?[\"'][\w.-]{0,60}\.pth[\"']|"
+  r"[\"'][\w.-]{0,60}\.pth[\"'][\s\S]{0,200}?\bget(?:user)?sitepackages\b",
+  kinds={"python"}, caps=("persist",), hints=(".pth",))
 R("PERSIST-LIBRARY-PRELOAD", "Library preloading (LD_PRELOAD / DYLD_INSERT_LIBRARIES)", "defense-evasion", "low",
   r"\bLD_PRELOAD\b|\bDYLD_INSERT_LIBRARIES\b", caps=("execute",), hints=("preload", "dyld"),
   description="Injects a shared library into every process launched with it. Occasionally used legitimately "
