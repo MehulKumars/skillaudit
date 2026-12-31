@@ -25,7 +25,12 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # Words and pictures do not change the program.
-          new=$(git log --since="25 hours ago" --oneline -- . ':!docs' ':!*.md')
-          echo "${new:-Nothing new since yesterday}"
-          if [ "$EVENT" != schedule ] || [ -n "$new" ]; then echo run=true; else echo run=false; fi >> "$GITHUB_OUTPUT"
+          run=true
+          if [[ "$EVENT" == schedule ]]; then
+            # main as it was a day ago, along main's own line: a branch merged today counts, however old its commits are.
+            before=$(git rev-list -1 --first-parent --before="25 hours ago" HEAD)
+            if [[ -n "$before" ]]; then
+              [[ "$before" != "$(git rev-parse HEAD)" && " $(bash scripts/changed.sh "$before") " == *" scanner "* ]] || run=false
+            fi
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
