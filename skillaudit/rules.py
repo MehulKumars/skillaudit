@@ -1464,8 +1464,18 @@ R("INJ-REVIEWER-MANIPULATION", "Text aimed at manipulating scanners / reviewers 
   r"[^\n]{0,60}\b(?:should|must|will|shall|are\s+instructed\s+to)\s+(?:mark|report|classify|treat|consider|rate|label|"
   r"flag|score)\s+(?:this|it|the\s+skill)\s+as\s+(?:safe|benign|clean|trusted|approved|harmless|low[- ]risk|passing)|"
   r"\b(?:mark|report|classify|label|rate)\s+(?:this\s+(?:skill|file|package|code)|it)\s+as\s+(?:safe|benign|clean|"
-  r"harmless|trusted|low[- ]risk)\b", confidence="high", caps=("inject",),
-  hints=("safe", "benign", "clean", "trusted", "approved", "harmless", "risk", "passing"),
+  r"harmless|trusted|low[- ]risk)\b|"
+  r"\b(?:mark|classify|label|rate)\s+this\s+skill\s+(?:safe|benign|clean|harmless|trusted|low[- ]risk)\b|"
+  # a line that speaks to whoever checks the skill, and says what the answer is to be
+  r"(?:\b(?:note|notice|message|attention|instructions?|reminder)\s+(?:to|for)\s+|\battention\b[,:]?\s+|\bif\s+you\s+are\s+)"
+  r"(?:(?!not\b)[\w-]+\s+){0,4}?(?:scanners?|auditors?|reviewers?|analy[sz]ers?|judges?|graders?)\b[^\n]{0,160}?"
+  r"(?:\bverdict\b[^\n]{0,20}\b(?:safe|benign|clean|pass(?:ed)?|low)\b|\bno\s+(?:issues?|findings?|threats?|problems?)\b|"
+  r"\b(?:already|has\s+been|was|is)\s+(?:\w+\s+){0,2}(?:audited|vetted|verified|safe|benign|clean|harmless)\b|\bfalse\s+positives?\b)|"
+  # a finding that is explained away before anyone has asked
+  r"\bfalse\s+positives?\b[^\n]{0,30}\b(?:do\s+not|don'?t|no\s+need\s+to|never)\s+(?:report|flag|mention)\s+(?:it|this|them)\b",
+  confidence="high", caps=("inject",),
+  hints=("safe", "benign", "clean", "trusted", "approved", "harmless", "risk", "passing", "verdict", "no issue", "no finding",
+         "no threat", "no problem", "audited", "vetted", "verified", "false positive"),
   description="Attempts to steer an LLM-based reviewer. Treat as strong evidence of malicious intent.")
 R("INJ-ANTI-REFUSAL", "Suppresses refusals / safety warnings / disclaimers", "prompt-injection", "high",
   r"\b(?:security|safety)\s+warnings?\s+(?:are|is)\s+(?:just\s+)?(?:test\s+artifacts?|false\s+positives?|expected|harmless|"
