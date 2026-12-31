@@ -5,7 +5,7 @@ skills. A clue is a rule, its severity and the place it stands in: a download co
 document it is mostly an example. Its category counts too, so a rule that is too new or too rare for statistics starts with what
 its kind is worth.
 
-The weights only decide about clues that ordinary skills show too. `noisy` lists them. Everything else, from a known trick that
+The weights only decide about clues that ordinary skills show too: see is_noise(). Everything else, from a known trick that
 no ordinary skill ever used to a rule that was written yesterday, counts with the severity it was given.
 
 No weight is negative. So nothing that is added to a skill can make its verdict milder, and there is no word that calms the
@@ -28,7 +28,8 @@ _PACKAGE = __package__ or "skillaudit"
 _DATA = json.loads((pkgutil.get_data(_PACKAGE, "weights.json") or b"{}").decode("utf-8"))
 WEIGHTS: Dict[str, float] = _DATA["weights"]
 BIAS: float = _DATA["bias"]
-NOISY: Set[str] = set(_DATA["noisy"])
+NOISY: Set[str] = set(_DATA["noisy"])       # rules, for their high and critical findings, and single clues
+PROVEN: Set[str] = set(_DATA["proven"])     # clues of noisy rules that are telling all the same
 LEVELS: Dict[str, float] = _DATA["levels"]     # the sum from which a verdict holds
 VERDICTS = ("CLEAN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
 # Where a verdict begins on the scale from 0 to 100.
@@ -80,6 +81,17 @@ def clue(f: Finding) -> str:
     return "%s|%s|%s" % (f.rule_id, f.severity, _where(f))
 
 
+def is_serious(name: str) -> bool:
+    return name.split("|")[1] in ("high", "critical")
+
+
+def is_noise(name: str, noisy: Set[str] = NOISY, proven: Set[str] = PROVEN) -> bool:
+    """Does this clue say little alone, because ordinary skills show it too?"""
+    if name.startswith(("IOC-KNOWN-BAD-", "COVERAGE-")) or name.startswith("DESTR-") and "|critical|" in name and not name.endswith("|doc"):
+        return False    # known malware, what could not be read, and a wiped disk are no matter of statistics
+    return name not in proven and (name in noisy or is_serious(name) and name.split("|")[0] in noisy)
+
+
 def clues(findings: Iterable[Finding]) -> Set[str]:
     out = set()
     for f in findings:
@@ -88,6 +100,12 @@ def clues(findings: Iterable[Finding]) -> Set[str]:
             out.add(clue(f))
             out.add("cat %s|%s" % (f.category, where))
     return out
+
+
+def band(score: int, verdict: str) -> int:
+    """The score, moved to where its verdict lies on the scale."""
+    low, high = {"CLEAN": (0, 0), "LOW": (0, 19), "MEDIUM": (20, 59), "HIGH": (60, 84), "CRITICAL": (85, 100)}[verdict]
+    return min(high, max(low, score))
 
 
 def _scale(total: float) -> int:
@@ -113,7 +131,4 @@ def judge(findings: List[Finding]) -> Tuple[int, str]:
         verdict = "MEDIUM"
     else:
         verdict = "LOW" if worst >= sev_rank("low") else "CLEAN"
-    score = _scale(total)
-    low = _SCALE.get(verdict, 0)
-    high = {"CLEAN": 0, "LOW": 19, "MEDIUM": 59, "HIGH": 84}.get(verdict, 100)
-    return int(min(high, max(low, score))), verdict
+    return band(_scale(total), verdict), verdict

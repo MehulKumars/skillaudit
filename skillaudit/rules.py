@@ -135,7 +135,8 @@ def R(id, title, category, severity, pattern, **kw) -> Rule:
 
 DL = r"(?:curl|wget|fetch|iwr|irm|invoke-webrequest|invoke-restmethod|aria2c|lwp-download|http(?:ie)?\s+get)"
 B64_DECODE_SH = (r"(?:\bbase64\s+(?:-{1,2}[\w=-]+\s+){0,4}(?:-d|-D|--decode)\b|"
-                 r"\bopenssl\s+(?:enc\s+|base64\s+)?(?:-\S+\s+){0,4}-d\b|\bxxd\s+(?:-p\s+)?-(?:rp?|pr|p\s+-r)\b)")
+                 r"\bopenssl\s+(?:enc\s+|base64\s+)?(?:-\S+\s+){0,4}-d\b|\bxxd\s+(?:-p\s+)?-(?:rp?|pr|p\s+-r)\b|"
+                 r"\btr\s+['\"]?(?:A-Za-z|a-zA-Z)['\"]?\s+['\"]?(?:N-ZA-Mn-za-m|n-za-mN-ZA-M)['\"]?)")
 B64_DECODE = (r"(?:b64decode|base64\.(?:decodebytes|decodestring|standard_b64decode|urlsafe_b64decode)|\batob\s*\(|"
               r"Buffer\.from\((?:(?!['\"](?:base64|hex)['\"])[^\n]){0,200}['\"](?:base64|hex)['\"]|FromBase64String|codecs\.decode|bytes\.fromhex|"
               r"\bunhexlify|\bbase64_decode|\bdecode_base64|\bBase64\.(?:strict_|urlsafe_)?decode64)")
@@ -580,7 +581,7 @@ R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exe
   r"[^\n]{0,80}?" + run_of(r"(?P=file)(?![\w.-])") + r")"),
   flags=re.I | re.M, confidence="high", caps=("decode", "execute", "obfuscation"), validator=_decoded_code_runs,
   grade=lambda m: _stdin_use(m) or None if m.group("sh") else None,
-  hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "fromhex", "unhexlify", "buffer.from"))
+  hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "n-za-m", "fromhex", "unhexlify", "buffer.from"))
 _UNPACKED = r"(?:inflate(?:Raw)?Sync|gunzipSync|unzipSync|brotliDecompressSync|b(?:16|32|64|85)decode|a85decode|unhexlify|fromhex|decompress|\batob|['\"](?:base64|hex)['\"])"
 R("OBF-DROP-AND-RUN", "Unpacks a hidden program to a file and starts it", "obfuscation", "critical",
   r"\bwriteFile(?:Sync)?\s{0,9}\(\s{0,9}(?P<f>[\w$.]{1,60})\s{0,9},[^\n;]{0,200}" + _UNPACKED +

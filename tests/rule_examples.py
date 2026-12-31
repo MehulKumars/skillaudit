@@ -1401,6 +1401,7 @@ gap("EXEC-OSASCRIPT", "shell", "osascript <<'EOF'\ntell application \"Finder\" t
 rule("OBF-DECODE-EXEC", "shell", hits=[
     "echo ZWNobyBoaQ== | base64 -d | bash",
     "echo ZWNobyBoaQ== | base64 -di | sh",
+    "echo 'phey' | tr 'A-Za-z' 'N-ZA-Mn-za-m' | sh",
     "X=ZWNobyBoaQ==; echo $X | base64 -d > /tmp/x\nsleep 1\nsh /tmp/x",
     'bash -c "$(echo ZWNobyBoaQ== | base64 --decode)"',
     py("exec(base64.b64decode(blob))"),

@@ -21,8 +21,10 @@ themselves at the top of the file. After the scoreboard, the rest of this page i
 1. **Samples.** @MAL@ malicious skills from seven sources of MaliciousSkillBench (at commit `893afd6`), at most three of one family, and
    @GOOD@ ordinary ones from @COLL@ public collections. Every skill of the test sets was left out, and so was everything of the same
    family or with nearly the same text.
-2. **Noise.** A serious clue is noisy when more than two of the ordinary skills show it (in documentation: any of them), unless
-   malicious ones do so ten times as often. For critical clues outside documentation four times is enough.
+2. **Noise.** A rule is noisy when more than one ordinary skill shows it as a high or critical finding. Where malicious skills
+   show it more than six times as often (mostly in code and in SKILL.md, hardly ever in documentation) it counts in full all the
+   same. Medium findings are noisy when two ordinary skills of a thousand show them, unless malicious ones do so five times as
+   often. Known malware, content that could not be read, and commands that wipe a disk are never noise.
 3. **Weights.** A logistic regression on all clues, with weights that may not be negative. Each source counts by the square root
    of its size, so that a large one does not drown the small ones.
 4. **Limits.** The sums that make MEDIUM, HIGH and CRITICAL are set so that the weights alone would raise 10%, 4% and 1% of the

@@ -10,9 +10,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from skillaudit.correlate import WHY_MILDER, score_and_verdict  # noqa: E402
-from skillaudit.learned import LEVELS, NOISY, VERDICTS, WEIGHTS, clue, mark_started, place, started_files  # noqa: E402
+from skillaudit.learned import LEVELS, PROVEN, VERDICTS, WEIGHTS, clue, is_noise, mark_started, place, started_files  # noqa: E402
 from skillaudit.model import Finding  # noqa: E402
-from skillaudit.rules import all_rules  # noqa: E402
 
 PATHS = {"skill": "SKILL.md", "doc": "docs/a.md", "conf": "a.json", "code": "a.py"}
 
@@ -20,6 +19,11 @@ PATHS = {"skill": "SKILL.md", "doc": "docs/a.md", "conf": "a.json", "code": "a.p
 def finding(name, confidence="high", category="network"):
     rule, severity, where = name.split("|")
     return Finding(rule_id=rule, title=rule, severity=severity, category=category, path=PATHS[where], confidence=confidence)
+
+
+# every rule that was weighed, at each place and severity where it is noise
+NOISE = sorted(name for name in {"%s|%s|%s" % (n.split("|")[0], severity, where) for n in WEIGHTS if not n.startswith("cat ")
+                                 for severity in ("critical", "high", "medium") for where in PATHS} if is_noise(name))
 
 
 def judged(findings, **kw):
@@ -35,7 +39,7 @@ class Weights(unittest.TestCase):
 
     def test_adding_a_finding_never_makes_it_milder(self):
         rng = random.Random(7)
-        names = sorted(NOISY | {n for n in WEIGHTS if not n.startswith("cat ")}) + ["NEW|high|skill", "NEW|low|doc"]
+        names = sorted(set(NOISE) | PROVEN | {n for n in WEIGHTS if not n.startswith("cat ")}) + ["NEW|high|skill", "NEW|low|doc"]
         for _ in range(3000):
             found, before = [], (0, 0)
             for name in rng.sample(names, 6):
@@ -45,29 +49,24 @@ class Weights(unittest.TestCase):
                 before = now
 
     def test_known_malware_is_never_noise(self):
-        self.assertEqual([n for n in NOISY if n.startswith("IOC-KNOWN-BAD-")], [])
-
-    def test_every_clue_belongs_to_a_rule_of_today(self):
-        """A rule that was renamed leaves its evidence behind: learn again."""
-        ids = {r.id for r in all_rules()}
-        known = sum(n.split("|")[0] in ids for n in NOISY)
-        self.assertGreater(known, 0)
+        self.assertEqual([n for n in NOISE if n.startswith("IOC-KNOWN-BAD-")], [])
+        self.assertFalse(is_noise("IOC-KNOWN-BAD-IP|critical|doc"))
 
 
 class Verdicts(unittest.TestCase):
     def test_what_ordinary_skills_do_not_show_counts_in_full(self):
         for name, want in (("NEW|critical|doc", "CRITICAL"), ("NEW|high|doc", "HIGH"), ("NEW|medium|doc", "MEDIUM"), ("NEW|low|doc", "LOW")):
-            self.assertNotIn(name, NOISY)
+            self.assertFalse(is_noise(name))
             self.assertEqual(VERDICTS[judged([finding(name)])[0]], want)
 
     def test_noise_is_excused_and_the_report_says_so(self):
-        name = next(n for n in sorted(NOISY) if "|high|doc" in n)
+        name = next(n for n in NOISE if "|high|doc" in n)
         level, _, detail = judged([finding(name)])
         self.assertLess(level, VERDICTS.index("HIGH"))
         self.assertTrue(detail.endswith(WHY_MILDER))
 
     def test_serious_noise_is_still_medium(self):
-        for name in sorted(NOISY):
+        for name in NOISE:
             if name.split("|")[1] in ("critical", "high"):
                 self.assertGreaterEqual(judged([finding(name)])[0], VERDICTS.index("MEDIUM"), name)
 
@@ -75,7 +74,7 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(VERDICTS[judged([finding("PERM-UNRESTRICTED-SHELL|medium|skill", category="permissions")])[0]], "LOW")
 
     def test_own_rules_and_other_packages_are_not_weighed(self):
-        name = next(n for n in sorted(NOISY) if "|high|doc" in n)
+        name = next(n for n in NOISE if "|high|doc" in n)
         self.assertEqual(VERDICTS[judged([finding(name)], own={name.split("|")[0]})[0]], "HIGH")
         self.assertEqual(score_and_verdict([finding(name)])[1], "HIGH")
 

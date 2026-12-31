@@ -7,10 +7,11 @@
 
 samples.json is a list of [folder, source, 1 for malicious or 0 for ordinary]. The samples are read, never run.
 
-First, which clues are worth learning about? One that no ordinary skill shows needs no weight: its severity stands. The rest, the
-noisy ones, are weighed. The model is a logistic regression over the clues of skillaudit/learned.py, with weights that may not be negative. Sources count
+First, which clues are worth learning about? One that ordinary skills do not show needs no weight: its severity stands. The rest,
+the noisy ones, are weighed. The model is a logistic regression over the clues of skillaudit/learned.py, with weights that may not be negative. Sources count
 by the square root of their size, so that a large one does not drown the small ones. `try` holds whole sources back: each third
-of the malicious sources is judged by weights learned from the other two, together with a third of the ordinary collections.
+of the malicious sources is judged by weights learned from the other two, and each ninth of the ordinary collections by weights
+learned from the other eight.
 """
 import collections
 import datetime
@@ -24,6 +25,7 @@ from multiprocessing import Pool
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from skillaudit import __version__  # noqa: E402
+from skillaudit.learned import is_noise, is_serious  # noqa: E402
 from skillaudit.model import SEVERITIES  # noqa: E402
 
 RARE = 5            # a clue seen in fewer skills is left to its category
@@ -91,49 +93,63 @@ def learn(data, use):
     return best.x[:-1], float(best.x[-1])
 
 
-def noisy(data, use):
-    """The clues that ordinary skills show as well, unless malicious ones do so ten times as often. For what is critical outside
-    documentation, such as a download piped into a shell, four times is enough. Two ordinary skills with it are chance, except in documentation. A clue that is only good for
-    MEDIUM may be seen in two ordinary skills of a thousand."""
+def evidence(data, use):
+    """(noisy, proven). A rule is noisy when more than one ordinary skill shows it as a high or critical finding. In a place
+    where malicious skills show it more than six times as often as ordinary ones, it is proven all the same. A clue that is
+    only good for MEDIUM is judged by its place alone, and may be seen in two ordinary skills of a thousand."""
     seen = [collections.Counter(), collections.Counter()]
     total = collections.Counter(int(data.y[i]) for i in use)
     for i in use:
-        seen[int(data.y[i])].update({(name, rank > 2) for name, rank in data.alone[i]})
-    out = set()
-    for (name, serious), n in seen[0].items():
-        ordinary, malicious = n / total[0], seen[1][name, serious] / total[1]
-        document = name.endswith("|doc")
-        times = 4 if "|critical|" in name and not document else 10
-        if ordinary > ((0 if document else 0.0005) if serious else 0.002) and malicious <= times * ordinary:
-            out.add(name)
-    return out
+        seen[int(data.y[i])].update(name for name, _ in data.alone[i])
+    ordinary, malicious = seen
+    rules = collections.Counter()
+    for name, n in ordinary.items():
+        if is_serious(name):
+            rules[name.split("|")[0]] += n
+    noisy, proven = {rule for rule, n in rules.items() if n > 1}, set()
+    for name in set(ordinary) | set(malicious):
+        times = (malicious[name] / total[1]) / max(ordinary[name] / total[0], 1e-9)
+        if is_serious(name):
+            if name.split("|")[0] in noisy and times > 6:
+                proven.add(name)
+        elif ordinary[name] / total[0] > 0.002 and times <= 5:
+            noisy.add(name)
+    return noisy, proven
 
 
 def held_back(data):
-    """For every sample the sum that weights give it that never saw its source, and what its other findings say."""
+    """Rounds of (which samples, the sums that weights give them that never saw their sources, how far their other findings go)."""
     import numpy as np
     malicious = [s for s, _ in collections.Counter(data.source[data.y == 1]).most_common()]
     fold = {s: min(i, 2) for i, s in enumerate(malicious)}
-    ordinary = {s: int(hashlib.md5(s.encode()).hexdigest(), 16) % 3 for s in set(data.source[data.y == 0])}
+    ordinary = {s: int(hashlib.md5(s.encode()).hexdigest(), 16) % 9 for s in set(data.source[data.y == 0])}
     part = np.array([fold[s] if label else ordinary[s] for s, label in zip(data.source, data.y)])
-    total, alone = np.zeros(len(data.y)), np.zeros(len(data.y))
-    for k in range(3):
-        weights, bias = learn(data, np.where(part != k)[0])
-        total[part == k] = data.x[part == k] @ weights + bias
-        loud = noisy(data, np.where(part != k)[0])
-        for i in np.where(part == k)[0]:
-            alone[i] = max((rank for name, rank in data.alone[i] if name not in loud), default=0)
-    return total, alone
+    rounds = []
+    for k in range(9):
+        out = part == np.where(data.y == 1, k % 3, k)
+        weights, bias = learn(data, np.where(~out)[0])
+        noisy, proven = evidence(data, np.where(~out)[0])
+        held = np.where(out)[0]
+        rounds.append((held, data.x[held] @ weights + bias, np.array([
+            max((rank for name, rank in data.alone[i] if not is_noise(name, noisy, proven)), default=0) for i in held])))
+    return rounds
 
 
-def levels(data, total):
+def levels(data, rounds):
     import numpy as np
-    return {name: float(np.quantile(total[data.y == 0], 1 - share)) for name, share in FALSE_ALARMS.items()}
+    ordinary = np.concatenate([total[data.y[held] == 0] for held, total, _ in rounds])
+    return {name: float(np.quantile(ordinary, 1 - share)) for name, share in FALSE_ALARMS.items()}
 
 
-def table(data, total, alone, limit):
-    high = (total >= limit["HIGH"]) | (alone >= 3)
-    medium = (total >= limit["MEDIUM"]) | data.serious | (alone >= 2)
+def table(data, rounds, limit):
+    """A malicious skill is judged in three rounds, an ordinary one in one: the shares are means over the rounds."""
+    import numpy as np
+    n, high, medium = (np.zeros(len(data.y)) for _ in range(3))
+    for held, total, alone in rounds:
+        n[held] += 1
+        high[held] += (total >= limit["HIGH"]) | (alone >= 3)
+        medium[held] += (total >= limit["MEDIUM"]) | data.serious[held] | (alone >= 2)
+    high, medium = high / n, medium / n
     print("%-46s %6s %7s %7s" % ("source", "skills", "HIGH+", "MEDIUM+"))
     for label, title in ((1, "malicious"), (0, "ordinary")):
         mine = data.y == label
@@ -148,14 +164,15 @@ def main(argv):
     if len(argv) != 2 or argv[0] not in ("try", "write"):
         sys.exit(__doc__)
     data = Data(argv[1])
-    total, alone = held_back(data)
-    limit = levels(data, total)
-    table(data, total, alone, limit)
+    rounds = held_back(data)
+    limit = levels(data, rounds)
+    table(data, rounds, limit)
     if argv[0] == "write":
         import numpy as np
         weights, bias = learn(data, np.arange(len(data.y)))
         # The limits come from skills that were held back. On skills the weights have seen, everything looks better than it is.
-        out = {"noisy": sorted(noisy(data, range(len(data.y)))),
+        noisy, proven = evidence(data, range(len(data.y)))
+        out = {"noisy": sorted(noisy), "proven": sorted(proven),
                "about": "Learned by benchmark/learn.py. Read by skillaudit/learned.py.",
                "learned": datetime.date.today().isoformat(), "scanner": __version__,
                "skills": {"malicious": int((data.y == 1).sum()), "ordinary": int((data.y == 0).sum())},

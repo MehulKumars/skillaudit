@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from typing import Collection, Dict, List, Sequence, Tuple
 
-from .learned import NOISY, VERDICTS, clue, judge
+from .learned import VERDICTS, band, clue, is_noise, judge
 from .model import Finding, max_sev, sev_rank
 from .rules import CATEGORY_INFO
 
@@ -386,10 +386,11 @@ def score_and_verdict(findings: List[Finding], skill: bool = False, own: Collect
     weights (learned.py). Rules that a user added always count as they are, and so does everything in a package without a skill:
     the weights know neither.
     """
-    score, verdict = _by_severity([f for f in findings if not skill or f.rule_id in own or clue(f) not in NOISY])
+    score, verdict = _by_severity([f for f in findings if not skill or f.rule_id in own or not is_noise(clue(f))])
     if skill:
         learned = judge(findings)
-        score, verdict = max((score, verdict), learned, key=lambda x: (VERDICTS.index(x[1]), x[0]))
+        verdict = max(verdict, learned[1], key=VERDICTS.index)
+        score = band(max(score, learned[0]), verdict)
     if verdict != "CLEAN":
         worst = max(sev_rank(f.severity) for f in findings)
         return score, verdict, DETAIL[verdict] + (WHY_MILDER if skill and worst > VERDICTS.index(verdict) else "")
