@@ -1,20 +1,13 @@
-// The first page's explanations: what is looked for, what a verdict means, what happens to the
+// The first page's explanations: how attacks work, how often the scanner is right, what a verdict means, what happens to the
 // files, and what a scan here cannot see.
 import { VERDICTS } from "../../engine/types";
 import { BROWSER_LIMITS } from "../coverage";
 import { verdictText } from "../verdicts";
+import { Attacks } from "./Attacks";
 import { VerdictMark } from "./Marks";
+import { Numbers } from "./Numbers";
 import { Section } from "./Section";
 import { TwoReadings } from "./TwoReadings";
-
-const LOOKS_FOR: readonly [string, string][] = [
-  ["Malware delivery", "Commands that download and run code, reverse shells, fake installers."],
-  ["Theft", "Reads of SSH keys, cloud credentials, browser data and wallets, and the places stolen data is sent."],
-  ["Prompt injection", "Instructions that override yours, hide actions from you, or tell an AI reviewer the skill is safe."],
-  ["Hidden content", "Invisible Unicode, HTML comments, long padding and encoded text, which is decoded and checked again."],
-  ["Takeover", "Changes to the agent's settings, hooks or memory, and anything set to run again later."],
-  ["Disguised files", "Programs named as images, data after the end of a picture, macros, and archives inside archives."],
-];
 
 const CANNOT_SEE: readonly { title: string; text: string }[] = [
   {
@@ -39,15 +32,12 @@ export function About() {
         <TwoReadings />
       </Section>
 
-      <Section id="looks-for" title="What it looks for">
-        <dl className="pairs">
-          {LOOKS_FOR.map(([term, text]) => (
-            <div key={term}>
-              <dt>{term}</dt>
-              <dd>{text}</dd>
-            </div>
-          ))}
-        </dl>
+      <Section id="reach" title="What one skill can reach">
+        <Attacks />
+      </Section>
+
+      <Section id="numbers" title="How often it is right">
+        <Numbers />
       </Section>
 
       <Section id="verdicts" title="What the verdict means">
