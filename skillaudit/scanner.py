@@ -373,7 +373,8 @@ class Scanner:
         res.skill = {"manifests": skills}
         res.iocs = sink.export()
         res.capabilities = correlate.capability_summary(kept)
-        res.risk_score, res.verdict, res.verdict_detail = correlate.score_and_verdict(kept)
+        res.risk_score, res.verdict, res.verdict_detail = correlate.score_and_verdict(
+            kept, skill=res.is_skill, own={r.id for r in self.opts.extra_rules})
         cov["files"] = len(records)
         cov["incomplete"] = sorted({f.rule_id for f in kept if f.rule_id.startswith("COVERAGE") or f.rule_id in LIMIT_IDS} |
                                    ({"COVERAGE-ANALYZER-ERROR"} if res.error else set()))

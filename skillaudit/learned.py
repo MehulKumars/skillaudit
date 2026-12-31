@@ -1,0 +1,91 @@
+"""The verdict of a skill from weights that were learned, not guessed.
+
+Every kind of finding is a clue, and `weights.json` says what each clue was worth on thousands of malicious and ordinary public
+skills. A clue is a rule, its severity and the place it stands in: a download command in SKILL.md is an order, in a reference
+document it is mostly an example. Its category counts too, so a rule that is too new or too rare for statistics starts with what
+its kind is worth.
+
+The weights only decide about clues that ordinary skills show too. `noisy` lists them. Everything else, from a known trick that
+no ordinary skill ever used to a rule that was written yesterday, counts with the severity it was given.
+
+No weight is negative. So nothing that is added to a skill can make its verdict milder, and there is no word that calms the
+scanner. The sum is plain arithmetic: the same skill always gets the same verdict, offline.
+
+benchmark/learn.py makes the file. It says how, and how well the weights do on sources they were not learned from.
+"""
+from __future__ import annotations
+
+import json
+import math
+import pkgutil
+import posixpath
+from typing import Dict, Iterable, List, Set, Tuple
+
+from .model import Finding, sev_rank
+
+_PACKAGE = __package__ or "skillaudit"
+_DATA = json.loads((pkgutil.get_data(_PACKAGE, "weights.json") or b"{}").decode("utf-8"))
+WEIGHTS: Dict[str, float] = _DATA["weights"]
+BIAS: float = _DATA["bias"]
+NOISY: Set[str] = set(_DATA["noisy"])
+LEVELS: Dict[str, float] = _DATA["levels"]     # the sum from which a verdict holds
+VERDICTS = ("CLEAN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
+# Where a verdict begins on the scale from 0 to 100.
+_SCALE = {"MEDIUM": 20.0, "HIGH": 60.0, "CRITICAL": 85.0}
+_DOCUMENTS = {".md", ".mdx", ".txt", ".rst", ".html", ".adoc", ""}
+_CONFIG = {".json", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".lock", ".xml", ".csv"}
+# Say how a folder is named, not what a skill does.
+_NOT_A_CLUE = {"META-NAME-DIR-MISMATCH"}
+
+
+def place(path: str) -> str:
+    """skill: the page the agent obeys, or the skill as a whole. doc: other text. conf: settings and data. code: everything else."""
+    name = posixpath.basename(path.replace("\\", "/")).lower()
+    if path in ("", "(skill)") or name == "skill.md":
+        return "skill"
+    ext = posixpath.splitext(name)[1]
+    return "doc" if ext in _DOCUMENTS else "conf" if ext in _CONFIG else "code"
+
+
+def clue(f: Finding) -> str:
+    return "%s|%s|%s" % (f.rule_id, f.severity, place(f.path))
+
+
+def clues(findings: Iterable[Finding]) -> Set[str]:
+    out = set()
+    for f in findings:
+        if f.severity != "info" and f.rule_id not in _NOT_A_CLUE:
+            where = "%s|%s" % (f.severity, place(f.path))
+            out.add(clue(f))
+            out.add("cat %s|%s" % (f.category, where))
+    return out
+
+
+def _scale(total: float) -> int:
+    """The sum as a number from 0 to 100, so that 20, 60 and 85 are where MEDIUM, HIGH and CRITICAL begin."""
+    points = [(BIAS, 0.0)] + [(LEVELS[v], _SCALE[v]) for v in ("MEDIUM", "HIGH", "CRITICAL")]
+    for (a, x), (b, y) in zip(points, points[1:]):
+        if total < b:
+            return int(x + (y - x) * max(0.0, total - a) / (b - a))
+    return int(85 + 14.99 * (1 - math.exp(-(total - LEVELS["CRITICAL"]) / 2)))
+
+
+def judge(findings: List[Finding]) -> Tuple[int, str]:
+    """The score and the verdict that the clues add up to. A critical finding is never less than MEDIUM, and
+    neither is a high one outside documentation."""
+    total = BIAS + sum(WEIGHTS.get(name, 0.0) for name in clues(findings))
+    worst = max((sev_rank(f.severity) for f in findings), default=0)
+    critical = worst >= sev_rank("critical")
+    serious = critical or any(f.severity == "high" and place(f.path) != "doc" for f in findings)
+    if total >= LEVELS["CRITICAL"] or (critical and total >= LEVELS["HIGH"]):
+        verdict = "CRITICAL"
+    elif total >= LEVELS["HIGH"]:
+        verdict = "HIGH"
+    elif total >= LEVELS["MEDIUM"] or serious:
+        verdict = "MEDIUM"
+    else:
+        verdict = "LOW" if worst >= sev_rank("low") else "CLEAN"
+    score = _scale(total)
+    low = _SCALE.get(verdict, 0)
+    high = {"CLEAN": 0, "LOW": 19, "MEDIUM": 59, "HIGH": 84}.get(verdict, 100)
+    return int(min(high, max(low, score))), verdict
