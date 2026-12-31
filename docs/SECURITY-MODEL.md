@@ -49,7 +49,7 @@ What a malicious skill does once it is installed ([sources](THREAT-CATALOG.md)):
 | A link to `~/.ssh` or out of the folder | Links are recorded, never followed. One that leaves the skill is a finding |
 | An archive that writes outside its folder | Archives are opened in memory and never unpacked to disk. The path itself is a finding |
 | A decompression bomb, or archives in archives | Limits on size, number, ratio and depth, shared by all archives of a skill |
-| A line that makes a pattern run forever | Every rule is timed against hostile text at two sizes on every push |
+| A line that makes a pattern run forever | Every rule is timed against hostile text at two sizes whenever the scanner changes |
 | A file that crashes one check | The crash becomes a HIGH finding, the other checks go on, and the exit code is not 0 |
 | Padding, so that the interesting part comes after the limit | Whatever was left out is reported, and the scan counts as [incomplete](USAGE.md#exit-codes) |
 

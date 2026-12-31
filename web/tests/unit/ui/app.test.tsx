@@ -63,7 +63,7 @@ describe("handing over a skill", () => {
     setUp();
     const megabytes = LIMITS.totalBytes / 1024 / 1024;
     const hint = screen.getByText(new RegExp(`Up to ${megabytes} MB and ${LIMITS.files.toLocaleString("en")} files`));
-    expect(hint).toHaveTextContent(/about 14\sMB/);
+    expect(hint).toHaveTextContent(/loads the scanner, \d+\sMB/);
   });
 
   test("the first page lists the browser's own blind spots, so emptying them would show (S9)", () => {
@@ -74,7 +74,7 @@ describe("handing over a skill", () => {
 
   test("pasted text is scanned", async () => {
     const { user, inputs, engine } = setUp();
-    await user.type(screen.getByLabelText("Or paste a SKILL.md"), "# Hello");
+    await user.type(screen.getByLabelText("Your SKILL.md"), "# Hello");
     await user.click(screen.getByRole("button", { name: "Scan this text" }));
     expect(inputs.fromPastedText).toHaveBeenCalledWith("# Hello");
     await waitFor(() => expect(engine.scan).toHaveBeenCalledWith(input("pasted"), expect.any(Function)));
@@ -85,12 +85,12 @@ describe("handing over a skill", () => {
       throw new InputError("too-large", "This text has 2,000,000 characters.");
     };
     const { user, engine } = setUp({ inputs: { fromPastedText: refuse } });
-    await user.type(screen.getByLabelText("Or paste a SKILL.md"), "long");
+    await user.type(screen.getByLabelText("Your SKILL.md"), "long");
     await user.click(screen.getByRole("button", { name: "Scan this text" }));
     const box = await screen.findByRole("group", { name: "That is too large for this page." });
     expect(box).toHaveTextContent("This text has 2,000,000 characters.");
     expect(box).toHaveFocus();
-    expect(screen.getByLabelText("Or paste a SKILL.md")).toHaveValue("long");
+    expect(screen.getByLabelText("Your SKILL.md")).toHaveValue("long");
     expect(engine.scan).not.toHaveBeenCalled();
   });
 
@@ -146,7 +146,7 @@ describe("while a scan runs", () => {
     expect(screen.getByText(/Scan cancelled/, { selector: ".notice" })).toBeInTheDocument();
     expect(live()).toBe("Scan cancelled.");
     await finish(makeOutcome([makeReport()])); // too late: it must not bring the report up
-    expect(screen.getByLabelText("Or paste a SKILL.md")).toBeInTheDocument();
+    expect(screen.getByLabelText("Your SKILL.md")).toBeInTheDocument();
   });
 
   test("a failure says there is no result, and trying again scans the same files", async () => {

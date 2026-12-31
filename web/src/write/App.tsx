@@ -67,7 +67,7 @@ function Checks({ checks, onShow }: { checks: readonly Check[]; onShow: ShowLine
 /** The checks above say these already. And only this one page is here, so files it names are always "missing". */
 const SAID_ABOVE = /^META-(?:MISSING-.*|NAME-(?:INVALID|MISSING|DIR-MISMATCH)|DESCRIPTION-(?:MISSING|TOO-LONG|VAGUE))$/;
 
-const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
+const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
 
 function Safety({ scanner, onStart, bytes, onShow }: { scanner: Scanner; onStart: () => void; bytes: number; onShow: ShowLine }) {
   const flagged = scanner.phase === "on" ? scanner.report.findings.filter(({ rule_id, severity }) => severity !== "info" && !SAID_ABOVE.test(rule_id)) : [];
@@ -77,7 +77,7 @@ function Safety({ scanner, onStart, bytes, onShow }: { scanner: Scanner; onStart
         Will it be flagged?
       </h2>
       <div aria-live="polite">
-        {scanner.phase === "off" && <p className="intake-help">The real scanner reads your page here, and again whenever you change it.</p>}
+        {scanner.phase === "off" && <p className="intake-help">The real scanner, reading along while you type.</p>}
         {scanner.phase === "loading" && (
           <p className="intake-help">
             {scanner.progress?.stage === "loading"
@@ -100,7 +100,7 @@ function Safety({ scanner, onStart, bytes, onShow }: { scanner: Scanner; onStart
               {scanner.phase === "off" ? "Start the scanner" : "Try again"}
             </button>
           </div>
-          <p className="hint">Downloads {megabytes(bytes)} MB once. Your text stays in this tab.</p>
+          <p className="hint">Downloads {megabytes(bytes)} MB once. Nothing is uploaded.</p>
         </>
       )}
       {scanner.phase === "on" && (
@@ -121,7 +121,7 @@ function Safety({ scanner, onStart, bytes, onShow }: { scanner: Scanner; onStart
           </ul>
           <p className="hint">
             {flagged.length > 12 && `And ${flagged.length - 12} more. `}
-            Scripts and other files are not here. <a href="./">Check the whole folder</a> before you publish.
+            Scripts and other files are not checked here.
           </p>
         </>
       )}
@@ -175,8 +175,7 @@ export function App({ engine, scannerBytes }: { engine: Engine; scannerBytes: nu
         <div className="intro">
           <h1>Write a skill that works and gets&nbsp;trusted.</h1>
           <p className="lead">
-            Write or paste a <code>SKILL.md</code>. Beside it you see what an agent makes of it, and what would make a scanner stop
-            it. <strong>Your text stays in this tab.</strong>
+            See what an agent makes of your <code>SKILL.md</code>, and what would get it flagged. <strong>Nothing is uploaded.</strong>
           </p>
         </div>
 
@@ -194,6 +193,7 @@ export function App({ engine, scannerBytes }: { engine: Engine; scannerBytes: nu
               Your SKILL.md
             </label>
             <textarea id="editor" ref={editor} value={text} maxLength={MOST} spellCheck={false} autoCapitalize="off" onChange={(event) => change(event.target.value)} />
+            <p className="hint desk-kept">Kept in this browser until you replace it.</p>
             <div className="actions">
               <button type="button" className="button" onClick={save}>
                 Save as SKILL.md
@@ -226,19 +226,26 @@ export function App({ engine, scannerBytes }: { engine: Engine; scannerBytes: nu
           <Habits />
         </Section>
         <Section id="next" title="Before you publish">
-          <ol className="steps">
-            <li>Try three real tasks with the skill and without it. Otherwise you do not know that it helps.</li>
+          <ol className="last-steps">
             <li>
-              <span>
-                <a href="./">Check the whole folder</a>, with its scripts. You should be able to explain each finding in one sentence.
-              </span>
+              <strong>Try it</strong> on three real tasks, with the skill and without.
             </li>
-            <li>Name everything the skill reads, sends and installs in its description.</li>
-            <li>Fix the versions and tag the release, so that users can compare what they get with what was reviewed.</li>
+            <li>
+              <strong>
+                <a href="./">Check the whole folder</a>
+              </strong>{" "}
+              with its scripts.
+            </li>
+            <li>
+              <strong>Say it</strong> in the description: what it reads, sends and installs.
+            </li>
+            <li>
+              <strong>Tag the release,</strong> so that people can compare.
+            </li>
           </ol>
-          <p className="prose desk-more">
-            More in the <OutsideLink href="https://github.com/MehulKumars/skillaudit/blob/main/docs/WRITING-SKILLS.md">guide for authors</OutsideLink>{" "}
-            and the <OutsideLink href="https://agentskills.io/specification">Agent Skills specification</OutsideLink>.
+          <p className="desk-more">
+            <OutsideLink href="https://github.com/MehulKumars/skillaudit/blob/main/docs/WRITING-SKILLS.md">Guide for authors</OutsideLink>{" "}
+            <OutsideLink href="https://agentskills.io/specification">Agent Skills specification</OutsideLink>
           </p>
         </Section>
       </main>

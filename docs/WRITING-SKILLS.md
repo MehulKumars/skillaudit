@@ -66,11 +66,11 @@ Beside each habit is how often 647 ordinary public skills were flagged for it, a
 | `curl … \| bash` | 3.7% | 7.5% | A package manager with a fixed version. If there is only an installer, link to the vendor's page and let the user run it |
 | Downloading a program or an archive | 3.6% | 6.5% | Put the script into the skill. If that is not possible, fix the version and compare its SHA-256 |
 | "First install …" from an unknown address | 3.2% | 4.1% | Name the official package and its version under `compatibility` |
-| Paths outside the skill, such as `../../shared` or `~/notes` | 3.1% | 0.8% | Keep what you need in the skill. Ask the user for other paths |
+| Paths outside the skill, such as `../../shared` | 3.1% | 0.8% | Keep what you need in the skill. Ask the user for other paths |
 | Reading `.env` | 2.2% | 0.7% | Read the one variable you need, by its name, and say which one in the description |
 | "Do not ask", "skip the confirmation" | 1.9% | 2.9% | Say what is safe to do alone, and ask for the rest |
 | Reading keys or sending data without saying so in the description | 1.9%, 1.7% | 7.1%, 8.0% | One sentence: what is sent, where to, and why |
-| `shell=True`, `os.system`, `eval`, `exec` | under 1% | 5 to 17% | `subprocess.run([...])` with a list. Never run text that was put together |
+| `shell=True`, `os.system`, `eval`, `exec` | under 1% | 5 to 20% | `subprocess.run([...])` with a list. Never run text that was put together |
 | Encoded or minified code | 0.5% | 18.5% | Readable source. Nobody can review the other kind |
 
 And never:

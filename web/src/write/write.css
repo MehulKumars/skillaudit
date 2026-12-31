@@ -7,7 +7,14 @@
 .desk-starts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.1rem; font-size: 0.93rem; color: var(--ink-2); }
 .desk textarea { height: 24rem; max-height: none; white-space: pre-wrap; }
 .desk .actions { margin-top: 1rem; }
-.desk-more { margin-top: 1.5rem; }
+.desk-kept { margin-top: 0.6rem; }
+.desk-more { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 2rem; }
+.last-steps { counter-reset: last; display: grid; gap: 1.5rem 2.5rem; }
+.last-steps li { counter-increment: last; padding-top: 0.9rem; border-top: 1px solid var(--ink); color: var(--ink-2); }
+.last-steps li::before { content: counter(last); display: block; margin-bottom: 0.4rem; font: 400 2rem/1 var(--serif); color: var(--ink); }
+.last-steps strong { color: var(--ink); }
+@media (width >= 40rem) { .last-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 60rem) { .last-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (width >= 40rem) { .desk-editor, .desk-side > section { padding: 1.6rem 1.75rem; } }
 @media (width >= 60rem) {
   .desk { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }

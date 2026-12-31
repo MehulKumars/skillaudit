@@ -62,7 +62,7 @@ export function Agent({ skill }: { skill: Skill }) {
           </p>
         </li>
       </ol>
-      <p className="hint">{lineCount(skill.body)} lines. A token is about four letters. The limits are advice from the Agent Skills specification.</p>
+      <p className="hint">{lineCount(skill.body)} lines. The limits are the specification’s advice.</p>
     </section>
   );
 }

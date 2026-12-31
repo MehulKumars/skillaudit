@@ -190,7 +190,7 @@ Outside the package: [`action.yml`](../action.yml) and [`action/`](../action) ar
 | Time | `tests/perf_redos.py` for every rule at two sizes, so that growth shows and not only slowness, and whole scans of hostile files with a time limit |
 | Legitimate software | [Benchmarks](../benchmark/README.md) on one developer's machine and on public skills and packages |
 
-GitHub runs the tests on every push to `main`: on Windows and Linux with Python 3.9 to 3.14, and on macOS.
+GitHub runs the tests that a change can break, on Windows and Linux with the oldest and the newest Python (3.9 and 3.14). A Mac follows every night when something changed.
 
 ## How a release is made
 

@@ -1,4 +1,4 @@
-# Threat catalog: how malicious agent skills work (research summary, November 2026)
+# Threat catalog: how malicious agent skills work (research summary, November and December 2026)
 
 Compiled from public security research (no samples were downloaded or run). IOCs are defanged (`[.]`). Each row
 lists the skillaudit rules that detect the technique. Items marked *(unverified)* came from secondary sources.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ScanInput } from "../engine/types";
 import { About } from "./components/About";
+import { Examples } from "./components/Examples";
 import { Intake } from "./components/Intake";
 import { OutsideLink } from "./components/Marks";
 import { Masthead } from "./components/Masthead";
@@ -9,6 +10,7 @@ import { ReportView } from "./components/ReportView";
 import { FailedSheet, RunningSheet } from "./components/ScanSheet";
 import type { Ports } from "./ports";
 import { STEPS, type RunState, type Source, type StepId } from "./run";
+import { XRay } from "./components/XRay";
 import { useFileDrop } from "./useFileDrop";
 import { useScan } from "./useScan";
 import { useView } from "./useView";
@@ -179,58 +181,66 @@ export function App({ engine, inputs, scannerBytes }: Ports) {
           )
         ) : (
           <>
-            <div className="intro">
-              <h1>Check an agent skill before you install&nbsp;it.</h1>
-              <p className="lead">
-                Hand over a <code>SKILL.md</code> with its scripts and files, and get a verdict on malware, prompt
-                injection and hidden instructions. <strong>The scan runs in this tab. Nothing is uploaded.</strong>
-              </p>
+            <div className="hero">
+              <div className="hero-main">
+                <h1>Check an agent skill before you install&nbsp;it.</h1>
+                <p className="lead">
+                  Finds malware, prompt injection and hidden orders, in your browser. <strong>Nothing is uploaded.</strong>
+                </p>
+                {state.phase !== "running" && state.kept && (
+                  <p className="kept">
+                    <button type="button" className="text-button" onClick={scan.reopen}>
+                      Go back to the last report
+                    </button>
+                  </p>
+                )}
+                {state.phase === "idle" && (
+                  <Intake
+                    scannerBytes={scannerBytes}
+                    draft={draft}
+                    onDraft={setDraft}
+                    onFiles={(files) => start("files", () => inputs.fromFileList(files))}
+                    link={link}
+                    onLinkText={setLink}
+                    onLink={() => start("link", () => inputs.fromLink(link))}
+                    onPaste={() => start("paste", () => inputs.fromPastedText(draft))}
+                    onIntent={engine.preload}
+                    notice={state.notice}
+                    problem={state.inputProblem}
+                  />
+                )}
+                {state.phase === "running" && (
+                  <RunningSheet
+                    name={state.name}
+                    steps={state.steps}
+                    progress={state.progress}
+                    headingRef={heading}
+                    onCancel={scan.cancel}
+                  />
+                )}
+                {state.phase === "failed" && (
+                  <FailedSheet
+                    name={state.name}
+                    steps={state.steps}
+                    headingRef={heading}
+                    problem={state.problem}
+                    problemRef={problem}
+                    onRetry={() => {
+                      const { retry } = state;
+                      start(state.problem.source, () => retry);
+                    }}
+                    onReset={scan.reset}
+                  />
+                )}
+              </div>
+              <XRay />
             </div>
-            {state.phase !== "running" && state.kept && (
-              <p className="kept">
-                <button type="button" className="text-button" onClick={scan.reopen}>
-                  Go back to the last report
-                </button>
-              </p>
-            )}
             {state.phase === "idle" && (
-              <Intake
+              <Examples
                 examples={inputs.listExamples()}
-                scannerBytes={scannerBytes}
-                draft={draft}
-                onDraft={setDraft}
-                onFiles={(files) => start("files", () => inputs.fromFileList(files))}
-                link={link}
-                onLinkText={setLink}
-                onLink={() => start("link", () => inputs.fromLink(link))}
-                onPaste={() => start("paste", () => inputs.fromPastedText(draft))}
                 onExample={(id) => start("example", () => inputs.loadExample(id))}
                 onIntent={engine.preload}
-                notice={state.notice}
                 problem={state.inputProblem}
-              />
-            )}
-            {state.phase === "running" && (
-              <RunningSheet
-                name={state.name}
-                steps={state.steps}
-                progress={state.progress}
-                headingRef={heading}
-                onCancel={scan.cancel}
-              />
-            )}
-            {state.phase === "failed" && (
-              <FailedSheet
-                name={state.name}
-                steps={state.steps}
-                headingRef={heading}
-                problem={state.problem}
-                problemRef={problem}
-                onRetry={() => {
-                  const { retry } = state;
-                  start(state.problem.source, () => retry);
-                }}
-                onReset={scan.reset}
               />
             )}
             <About />

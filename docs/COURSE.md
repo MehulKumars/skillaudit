@@ -4,7 +4,7 @@ How malicious skills attack, how skillaudit finds them, and how the same scanner
 
 The browser version of skillaudit has [this course with live demos](https://mehulkumars.github.io/skillaudit/course.html).
 
-**The problem**
+**The attack**
 
 1. [What is a skill, and how can text hurt you?](#1-what-is-a-skill-and-how-can-text-hurt-you)
 2. [Six things an attack has to do](#2-six-things-an-attack-has-to-do)
@@ -23,7 +23,7 @@ The browser version of skillaudit has [this course with live demos](https://mehu
 12. [The file fights back](#12-the-file-fights-back)
 13. [The report can hurt you too](#13-the-report-can-hurt-you-too)
 
-**The website**
+**How this site is built**
 
 14. [Why run Python in a browser?](#14-why-run-python-in-a-browser)
 15. [Keep the page awake](#15-keep-the-page-awake)
@@ -230,7 +230,7 @@ Each rule also carries:
 - **Confidence**: how sure the author is that the match means what it says.
 - **Capabilities**: small tags such as `download`, `execute`, `read-secrets`. Chapter 10 uses them.
 
-Every rule has examples in the tests: 1,882 texts it must find and 1,499 look-alikes it must leave alone. 310 known gaps and 72 known false alarms are written down too, in the open.
+Every rule has examples in the tests: more than 1,800 texts it must find and about 1,500 look-alikes it must leave alone. About 300 known gaps and 72 known false alarms are written down too, in the open.
 
 **The price.** A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.
 
@@ -697,7 +697,7 @@ a) The rest is still scanned, and the failure is visible.
 Anyone can write “we do not upload your files”. Three layers make it true:
 
 1. **It is not needed.** After loading, a scan works with the network switched off. A test does exactly that.
-2. **The browser forbids it.** A **Content-Security-Policy** (CSP) is a list of rules that a page gives the browser. Ours says: connect to our own site only. The browser enforces it, even if our code were tricked.
+2. **The browser forbids it.** A **Content-Security-Policy** (CSP) is a list of rules that a page gives the browser. Ours says: send requests to our own site only. The browser enforces it.
 3. **The worker throws away its tools.** Before it gets a file, it removes `fetch` and every other way out. It keeps a short list of what may *stay*, because a list of what to remove would miss the next new thing.
 
 A detail that shows care: a worker started from a normal address does **not** inherit the page’s policy. So ours starts from a `blob:` address, which does.
@@ -716,7 +716,7 @@ c) The server
 
 <details><summary>Answer</summary>
 
-a) That is its strength: it holds even when the page’s own code is tricked.
+a) That is its strength: the browser keeps the rule, whatever the scanned files contain.
 
 </details>
 
@@ -896,17 +896,17 @@ b) Accessibility: a screen reader reads the words.
 
 There is no single “test”. Each kind answers another question:
 
-- **Unit test:** does this one part work? 380 in the scanner, more than 300 on the website.
+- **Unit test:** does this one part work? more than 450 in the scanner, more than 350 on the website.
 - **Golden file:** is the whole report still the same?
 - **Browser test:** tests click through the real built page in Chrome, Firefox and WebKit (Safari’s engine).
 - **Hostile test:** does it survive files made to break it?
 - **Speed test:** does any rule become slow on purpose-built text?
 
-They run by themselves on every push. This is **CI**, continuous integration: GitHub starts fresh machines with Linux, Windows and a Mac, and shows a green tick or a red cross.
+They run by themselves for every change, as far as the change can break them. This is **CI**, continuous integration: GitHub starts fresh machines with Linux and Windows, and every night a Mac, and shows a green tick or a red cross.
 
 A red cross is not always a bug in the code. Some runs were red because GitHub had no free Mac for 15 minutes, and once because an old Mac was three times slower than a time limit allowed. You still have to look every time.
 
-**In the code:** [`.github/workflows/tests.yml`](../.github/workflows/tests.yml) (what runs on every push)
+**In the code:** [`.github/workflows/tests.yml`](../.github/workflows/tests.yml) (what runs for every change)
 
 ### Check yourself
 
