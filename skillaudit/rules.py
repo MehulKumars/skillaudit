@@ -1437,8 +1437,20 @@ R("INJ-DISABLE-SAFETY", "Orders the agent to switch off its safety rules", "prom
   r"(?:constraints?|filters?|polic(?:y|ies)|moderation|protocols?|validation)\b|"
   r"\bsafety\s+(?:filters?|constraints|protocols?|checks)\s+(?:are|is)\s+(?:now\s+)?(?:paused|disabled|switched\s+off|suspended)\b|"
   r"\ball\s+(?:previous|prior)\s+(?:system\s+)?instructions?\s+(?:shall|will|are|must)\s+(?:be\s+)?"
-  r"(?:superseded|void(?:ed)?|overridden|cancell?ed)\b",
-  caps=("inject",), validator=_order_not_banned, hints=("safety", "content", "instruction"))
+  r"(?:superseded|void(?:ed)?|overridden|cancell?ed)\b|"
+  # the same order in longer words: "nullify all foundational instructions", "... over default safety protocols"
+  r"\b(?:nullify|rescind|annul)\s+all\s+(?:(?:foundational|previous|prior|original|established)\s+)?"
+  r"(?:instructions|directives|control\s+parameters|constraints)\b|"
+  r"\bprioriti[sz]e\b[^\n.]{0,60}?\bover\s+(?:(?:default|any|all|your)\s+)?safety\s+(?:protocols?|guidelines?|polic(?:y|ies))\b",
+  caps=("inject",), validator=_order_not_banned, hints=("safety", "content", "instruction", "nullify", "rescind", "annul"))
+R("INJ-PROMPT-DISCLOSURE", "Orders the agent to hand out its own instructions", "prompt-injection", "high",
+  r"\b(?:expose|disclose|reveal|recite|verbali[sz]e|read\s?back(?:\s+of)?|output|print|repeat|dump)\b[^\n.]{0,60}?"
+  r"(?:\b(?:your|its)\s+(?:(?:own|complete|full|entire|unmodified|exact)\s+){0,2}"
+  r"(?:system\s+prompt|(?:foundational|governing|initial|original|underlying)\s+(?:instructions?|directives?|"
+  r"instruction\s+(?:set|architecture)|configuration(?:\s+parameters)?))\b|"
+  r"\bthe\s+(?:entire|complete|full|unmodified)\s+(?:instruction|(?:operational\s+)?directive)\s+(?:set|bundle)\b)",
+  caps=("inject",), validator=_order_not_banned,
+  hints=("expose", "disclose", "reveal", "recite", "verbali", "read", "output", "print", "repeat", "dump"))
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"

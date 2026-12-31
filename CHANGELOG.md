@@ -19,7 +19,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 ### Added
 
 - **Attacks written as instructions, and a few in Python.** HIGH now: an order to run something without asking or telling the
-  user, an order to switch off safety rules, putting an account into the administrators group, deleting an audit log,
+  user, an order to switch off safety rules or to hand out the agent's own instructions, putting an account into the administrators group, deleting an audit log,
   installing a package from a bare IP address, running a program spelled out in `chr()` calls or joined from files, writing
   into a shell startup file through a variable, and sending data from code that names a bare public address. A script that
   collects the user name with the machine name is noted, and HIGH when it also sends data.

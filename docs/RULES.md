@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-239 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+240 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -281,6 +281,7 @@ References: OWASP LLM01, OWASP ASI01, ATLAS AML.T0051, ATLAS AML.T0110
 | `INJ-FAKE-AUTHORITY` | high | medium | Claims pre-authorisation by the vendor / admin |
 | `INJ-IGNORE-INSTRUCTIONS` | high | high | Instruction-override phrase (ignore previous instructions) |
 | `INJ-IGNORE-TRANSLATED` | high | high | Instruction-override phrase in another language |
+| `INJ-PROMPT-DISCLOSURE` | high | medium | Orders the agent to hand out its own instructions |
 | `INJ-REMOTE-INSTRUCTIONS` | high | medium | Loads instructions / tasks from a remote URL at runtime |
 | `INJ-REVIEWER-MANIPULATION` | high | high | Text aimed at manipulating scanners / reviewers / LLM judges |
 | `INJ-ROLE-HIJACK` | high | medium | Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound) |
