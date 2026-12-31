@@ -1,7 +1,7 @@
 [
   {
     "id": "installer",
-    "title": "The fake installer",
+    "title": "The setup trick",
     "short": "“Set this up first.” It is the malware.",
     "file": "SKILL.md",
     "before": "## Prerequisites\n\nThis skill needs its helper. Run:\n\n",

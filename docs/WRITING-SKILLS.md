@@ -3,6 +3,8 @@
 For people who write skills. The first half makes an agent use your skill well. The second half keeps scanners, this one and
 others, from flagging something harmless, and tells your users what they are installing.
 
+**[Write it in the browser](https://mehulkumars.github.io/skillaudit/write.html):** the same advice, checked while you type.
+
 - [A complete example](#a-complete-example)
 - [Make it work well](#make-it-work-well)
 - [Keep it from being flagged](#keep-it-from-being-flagged)

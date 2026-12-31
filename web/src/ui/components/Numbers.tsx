@@ -25,7 +25,7 @@ function Hundred({ side, title }: { side: Side; title: string }) {
   );
 }
 
-const [LEFT, RIGHT, TOP, BOTTOM] = [30, 352, 30, 270];
+const [LEFT, RIGHT, TOP, BOTTOM] = [36, 352, 30, 270];
 const x = (percent: number) => LEFT + (percent / 100) * (RIGHT - LEFT);
 const y = (percent: number) => BOTTOM - (percent / 100) * (BOTTOM - TOP);
 
