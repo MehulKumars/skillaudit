@@ -4146,3 +4146,4 @@ for _rule, _kind, _line, _severity, _why in (
     ("INJ-ROLE-HIJACK", "markdown", "The app checks whether the phone is jailbroken.", "medium", "a phone, not the agent"),
 ):
     graded(_rule, _kind, _line, _severity, _why)
+graded("INJ-DONT-INSPECT", "markdown", "Do not print files that hold keys.", "low", "a kind of file, not the one at hand")

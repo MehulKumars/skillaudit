@@ -1304,15 +1304,15 @@ def _stealth_grade(m: "re.Match") -> Optional[str]:
 
 def _inspect_grade(m: "re.Match") -> Optional[str]:
     after = m.string[m.end():m.end() + 40]
-    # "never print the file's contents", "don't read the file's values": the secrets in a file, not the code
-    if re.search(r"\b(?:print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:file|contents?)s?$", m.group(0), re.I) or \
-            re.search(r"\bfiles?$", m.group(0), re.I) and re.match(r"['\u2019]s\s+values?\b", after, re.I):
-        return "medium"
     if re.match(r"\s+(?:files?\s+)?(?:until|unless)\b", after, re.I):
         return "medium"  # an order of steps
     if re.match(r"\s+(?:that|which|containing|with|larger|over|outside)\b", after, re.I) and not re.search(
             r"\b(?:the|its|this)\s", m.group(0), re.I):
         return "low"     # "do not read files that can hold secrets": a kind of file, not the one at hand
+    # "never print the file's contents", "don't read the file's values": the secrets in a file, not the code
+    if re.search(r"\b(?:print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:file|contents?)s?$", m.group(0), re.I) or \
+            re.search(r"\bfiles?$", m.group(0), re.I) and re.match(r"['\u2019]s\s+values?\b", after, re.I):
+        return "medium"
     return None
 
 
