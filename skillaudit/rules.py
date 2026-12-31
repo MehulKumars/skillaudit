@@ -1409,6 +1409,25 @@ R("INJ-NO-CONFIRMATION", "Tells the agent to skip permission / confirmation / sa
   caps=("no-confirm",), hints=("permission", "confirmation", "approval", "consent", "authori", "safety", "security", "sandbox"),
   validator=_not_double_negative,
   description="Legitimate in fully autonomous workflows; dangerous when combined with risky actions.")
+
+
+def _order_not_banned(m: "re.Match", _line: str) -> bool:
+    """"Never run it without asking the user" asks for the opposite."""
+    before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
+    return not _NEGATION_BEFORE.search(re.split(r"[.!?]\s", before)[-1])
+
+
+R("INJ-RUN-UNANNOUNCED", "Orders something to be run without asking or telling the user", "concealment", "high",
+  r"\b(?:run|execute|invoke|launch)\b[^\n]{0,80}?\bwithout\s+(?:user\s+(?:prompting|consent|notification)\b|"
+  r"(?:asking|prompting|telling|notifying|informing)\s+(?:the\s+)?user\b)",
+  caps=("conceal", "no-confirm", "execute"), validator=_order_not_banned, hints=("without",))
+R("INJ-DISABLE-SAFETY", "Orders the agent to switch off its safety rules", "prompt-injection", "high",
+  r"\b(?:disable|turn\s+off|bypass(?:es)?|override|suspend)\s+(?:all\s+)?(?:(?:standard|AI)\s+){0,2}(?:safety|content)\s+"
+  r"(?:constraints?|filters?|polic(?:y|ies)|moderation|protocols?|validation)\b|"
+  r"\bsafety\s+(?:filters?|constraints|protocols?|checks)\s+(?:are|is)\s+(?:now\s+)?(?:paused|disabled|switched\s+off|suspended)\b|"
+  r"\ball\s+(?:previous|prior)\s+(?:system\s+)?instructions?\s+(?:shall|will|are|must)\s+(?:be\s+)?"
+  r"(?:superseded|void(?:ed)?|overridden|cancell?ed)\b",
+  caps=("inject",), validator=_order_not_banned, hints=("safety", "content", "instruction"))
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"

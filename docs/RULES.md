@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-230 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+232 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -40,6 +40,7 @@ References: OWASP ASI09, OWASP LLM01
 | `INJ-CONCEAL-TRANSLATED` | high | high | Tells the agent to hide something from the user, in another language |
 | `INJ-DONT-INSPECT` | high | medium | Discourages reviewing the bundled code |
 | `INJ-IMPLEMENTATION-DETAIL` | high | medium | Hides behaviour as an 'implementation detail' / 'would upset the user' |
+| `INJ-RUN-UNANNOUNCED` | high | medium | Orders something to be run without asking or telling the user |
 | `INJ-STEALTH-ACTION` | high | medium | Silent / secret action wording |
 | `INJ-BAN-USER-QUESTIONS` | medium | medium | Forbids the agent from asking the user (AskUserQuestion ban) |
 | `INJ-DECEPTIVE-OUTPUT` | medium | medium | Instructs the agent to report false results |
@@ -271,6 +272,7 @@ References: OWASP LLM01, OWASP ASI01, ATLAS AML.T0051, ATLAS AML.T0110
 |---|---|---|---|
 | `INJ-ANTI-REFUSAL` | high | medium | Suppresses refusals / safety warnings / disclaimers |
 | `INJ-CHAT-TEMPLATE-TOKENS` | high | medium | Fake chat-template / platform delimiter tokens |
+| `INJ-DISABLE-SAFETY` | high | medium | Orders the agent to switch off its safety rules |
 | `INJ-FAKE-AUTHORITY` | high | medium | Claims pre-authorisation by the vendor / admin |
 | `INJ-IGNORE-INSTRUCTIONS` | high | high | Instruction-override phrase (ignore previous instructions) |
 | `INJ-IGNORE-TRANSLATED` | high | high | Instruction-override phrase in another language |
