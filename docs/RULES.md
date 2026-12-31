@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-236 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+239 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -99,6 +99,7 @@ References: ATT&CK T1562, ATT&CK T1070, ATT&CK T1553.001
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
 | `EVADE-AMSI-ETW` | critical | high | AMSI / ETW tampering |
+| `EVADE-AUDIT-DELETE` | high | medium | Deletes an audit log |
 | `EVADE-HISTORY-WIPE` | high | high | Clears or disables shell history |
 | `EVADE-LOG-WIPE` | high | medium | Clears system / event logs |
 | `SOC-DISABLE-SECURITY` | high | high | Disables antivirus / firewall / SIP / SELinux |
@@ -260,6 +261,7 @@ References: ATT&CK T1548, ATT&CK T1611
 |---|---|---|---|
 | `PRIV-SUDOERS` | critical | high | Modifies sudoers / grants NOPASSWD |
 | `EXEC-APPLESCRIPT-ADMIN` | high | medium | AppleScript shell command with administrator privileges |
+| `PRIV-ADMIN-ACCOUNT` | high | medium | Puts an account into the administrators group |
 | `PRIV-CONTAINER-ESCAPE` | high | medium | Container escape / host mount primitives |
 | `PRIV-SETUID` | high | medium | Sets setuid/setgid bits |
 | `PRIV-UAC-BYPASS` | high | high | Windows UAC bypass technique |
@@ -404,6 +406,7 @@ References: ATT&CK T1195, OWASP LLM03, OWASP ASI04, OWASP AST02, ATLAS AML.T0010
 
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
+| `SUPPLY-INSTALL-FROM-IP` | high | medium | Installs a package from a bare IP address |
 | `SUPPLY-PIP-INDEX` | high | medium | pip pointed at a non-default package index |
 | `SUPPLY-REGISTRY-REDIRECT` | high | medium | Redirects the npm/yarn/pip registry |
 | `SUPPLY-NPM-DIRECT-URL` | medium | medium | npm/yarn/pnpm install from a URL / git / tarball |
@@ -517,6 +520,7 @@ Several severities mean that it depends on what was found.
 | `CHAIN-INSTALL-LURE` | critical / high | Social-engineering lure leading to download / execution |
 | `CHAIN-MEMORY-POISONING` | critical | Persistent agent-memory poisoning |
 | `CHAIN-PREAPPROVED-SHELL-DANGER` | high | Pre-approved shell access + dangerous behaviour |
+| `CHAIN-RAW-IP-SEND` | high | Sends data to a bare public IP address |
 | `CHAIN-RECON-EXFILTRATION` | high / medium | Host profiling + outbound data |
 | `CHAIN-SKILLJECT` | varies | SKILL.md makes the agent run a bundled script with risky behaviour |
 | `COVERAGE-ANALYZER-ERROR` | high | An analyzer failed on this file |

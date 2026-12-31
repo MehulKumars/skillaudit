@@ -187,6 +187,15 @@ def _file_chains(path: str, fs: List[Finding]) -> List[Finding]:
         add("CHAIN-FILE-SWEEP-EXFILTRATION", "Filesystem sweep + outbound data", "critical" if gap <= NEAR else "medium",
             "Collects files from the home directory and sends data out." + _apart(gap), pair, {"file-sweep"} | SEND)
 
+    # Data sent from code that names a bare public address: services have host names, a stranger's server often has none.
+    bare = [f for f in fs if f.rule_id in ("IOC-PUBLIC-IP", "IOC-RAW-PUBLIC-IP")]
+    if bare and send and not path.lower().endswith(DOC_EXT):
+        gap, pair = _nearest(bare, send)
+        if gap <= NEAR:
+            add("CHAIN-RAW-IP-SEND", "Sends data to a bare public IP address", "high",
+                "This program sends data and names a public IP address instead of a host name." + _apart(gap), pair,
+                {"network", "network-send"}, chain_caps=("network-send",))
+
     recon = _with(fs, {"recon"}, "low")
     if recon and send and not secrets:
         gap, pair = _nearest(recon, send)

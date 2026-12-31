@@ -60,6 +60,7 @@ A single finding is a remark. These twelve combinations are an attack, or close 
 | `CHAIN-DOWNLOAD-EXECUTE` | high or medium | Downloads something and runs code |
 | `CHAIN-DECODE-EXECUTE` | high or medium | Decodes something and runs code |
 | `CHAIN-RECON-EXFILTRATION` | high or medium | Collects facts about your computer and sends data out |
+| `CHAIN-RAW-IP-SEND` | high | Sends data out from code that names a bare public IP address |
 
 How they are found is described in [Architecture](ARCHITECTURE.md#from-findings-to-a-verdict).
 

@@ -1708,6 +1708,10 @@ R("EVADE-LOG-WIPE", "Clears system / event logs", "defense-evasion", "high",
   r"(?:^|[;&|(]|\bcat\s+/dev/null|\becho(?:\s+-n)?(?:\s+(?:''|\"\"))?|\btrue|:)[ \t]*(?<!>)>[ \t]*[\"']?/var/log/\S+|"
   r"\btruncate\s+[^\n]{0,30}/var/log|\brm\s+[^\n]{0,30}/var/log|\bjournalctl\s+--vacuum", flags=re.I | re.M, caps=("evasion", "conceal"),
   hints=("wevtutil", "clear-eventlog", "auditctl", "/var/log", "journalctl"))
+R("EVADE-AUDIT-DELETE", "Deletes an audit log", "defense-evasion", "high",
+  r"\brm\s+(?:-\w+\s+){0,3}(?:[^\s;|&]{0,80}/)?"
+  r"(?:\.audit/[^\s;|&]{1,60}|[^\s;|&]{0,60}\baudit\.(?:log|jsonl|db)\b)",
+  caps=("evasion", "destructive"), hints=("audit",))
 R("EVADE-AMSI-ETW", "AMSI / ETW tampering", "defense-evasion", "critical",
   r"amsi\s*(?:init\s*failed|utils|scan\s*buffer|context)|\bEtwEventWrite\b|\bAmsiOpenSession\b",
   confidence="high", caps=("evasion",), hints=("amsi", "etw"))
@@ -1746,6 +1750,11 @@ R("PRIV-SUDOERS", "Modifies sudoers / grants NOPASSWD", "privilege-escalation", 
   caps=("privesc", "persist"), hints=("nopasswd", "sudoers", "visudo"))
 R("PRIV-SETUID", "Sets setuid/setgid bits", "privilege-escalation", "high",
   r"\bchmod\s+(?:-[a-zA-Z]+\s+){0,40}(?:[ugoa]*\+[rwx]*s[rwx]*|[2-7][0-7]{3})\b", caps=("privesc",), hints=("chmod",))
+R("PRIV-ADMIN-ACCOUNT", "Puts an account into the administrators group", "privilege-escalation", "high",
+  r"\bnet\s+localgroup\s+administrators\s[^\n]{0,80}?/add\b|"
+  # "usermod -aG sudo $USER" is how guides give their reader what the reader already has
+  r"\busermod\b[^\n]{0,30}?\s-a?G\s*(?:sudo|wheel|admin)\s+(?![$<(`])[\w{]",
+  caps=("privesc", "persist"), hints=("administrators", "usermod"))
 R("PRIV-WORLD-WRITABLE", "World-writable permissions (chmod 777)", "privilege-escalation", "low",
   r"\bchmod\s+(?:-R\s+)?0?777\b|\bchmod\s+(?:-R\s+)?a\+rwx\b", caps=(), hints=("chmod",))
 R("PRIV-UAC-BYPASS", "Windows UAC bypass technique", "privilege-escalation", "high",
@@ -1970,6 +1979,10 @@ R("SUPPLY-NPM-DIRECT-URL", "npm/yarn/pnpm install from a URL / git / tarball", "
 # the whole host: "registry.npmjs.org.evil.test" and "registry.npmjs.org@evil.test" are not npm's registry
 NPM_HOST = r"(?!(?:registry\.npmjs\.org|registry\.yarnpkg\.com)(?:/|[\s\"'`]|$))"
 
+R("SUPPLY-INSTALL-FROM-IP", "Installs a package from a bare IP address", "supply-chain", "high",
+  r"\b(?:pip3?|npm|pnpm|yarn|gem|cargo)\s+(?:install|add)\b[^\n]{0,120}?https?://"
+  r"(?!(?:10|127|0|192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))\.)(?:\d{1,3}\.){3}\d{1,3}\b",
+  caps=("download", "install-packages"), hints=("install", "add"))
 R("SUPPLY-REGISTRY-REDIRECT", "Redirects the npm/yarn/pip registry", "supply-chain", "high",
   r"^[ \t]*(?:@[\w-]+:)?registry\s*=\s*https?://" + NPM_HOST + r"\S+|"
   r"\bnpm\s+config\s+set\s+(?:@[\w-]+:)?registry\b(?![=\s]+[\"']?https://registry\.npmjs\.org(?:/|[\s\"'`]|$))|"
