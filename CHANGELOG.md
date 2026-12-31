@@ -9,6 +9,11 @@ Not in a release yet. The website scans with the last release, so it does not ha
 
 ### Changed
 
+- **Fewer false alarms from honest look-alikes.** Downloads from servers and release pages that only the vendor or a known
+  organisation can write to are MEDIUM, like the official installers, and so are addresses nothing can be served from
+  (`localhost`, `<host>`). `curl -I` downloads nothing. Reading a cron job or unit file, restarting an installed service,
+  keeping a file's secrets off the screen, a jailbroken phone and `await sleep(1000);` are no longer read as the act they
+  resemble.
 - **Fewer false alarms.** A link from SKILL.md to a file outside the skill is LOW now. Shared notes next to the skill are normal,
   and this alone made 23 of 430 ordinary practice skills MEDIUM. A link to a hidden file or folder, such as `../../.ssh`, is
   still MEDIUM.

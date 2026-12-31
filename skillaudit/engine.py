@@ -674,7 +674,7 @@ class ContentEngine:
             elif placeholder:
                 sev = bump(sev, -1)
                 tags.append("placeholder-address")
-                notes.insert(0, "The address is a documentation placeholder (example.com).")
+                notes.insert(0, "The address is a placeholder (example.com, <host>) or this machine itself.")
         if unit.kind == "binary-strings":
             conf = lower_conf(conf)
         return sev, conf, tags, origin, notes
