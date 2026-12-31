@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-232 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+236 regex rules, by category. The 266 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -132,6 +132,7 @@ References: ATT&CK T1059, OWASP ASI05
 | `EXEC-MEMORY-INJECTION` | high | medium | Executable-memory / process-injection API |
 | `EXEC-PS-IEX` | high | medium | PowerShell Invoke-Expression |
 | `EXEC-PS-REFLECTION` | high | medium | Reflective .NET assembly loading |
+| `EXEC-PY-ASSEMBLED` | high | medium | Joins the contents of files into a program and runs it |
 | `EXEC-PY-PTY` | high | medium | pty.spawn (interactive shell spawning) |
 | `EXEC-DESERIALIZE` | medium | medium | Unsafe deserialisation (pickle/dill/joblib/shelve) |
 | `EXEC-EVAL` | medium | low | Dynamic code evaluation (eval/exec) |
@@ -208,6 +209,7 @@ References: ATT&CK T1027, ATT&CK T1140
 
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
+| `OBF-CHARCODE-EXEC` | critical | high | Runs a program that is spelled out in chr() calls |
 | `OBF-DECODE-EXEC` | critical | high | Decode-then-execute (base64/atob/FromBase64String into exec) |
 | `OBF-DECOMPRESS-EXEC` | critical | high | exec/eval of decompressed data |
 | `OBF-DROP-AND-RUN` | critical | high | Unpacks a hidden program to a file and starts it |
@@ -242,6 +244,7 @@ References: ATT&CK T1547, ATT&CK T1053, ATT&CK T1546.004, ATT&CK T1543
 | `PERSIST-INTERPRETER-HOOK` | high | medium | Interpreter startup hijack (.pth, sitecustomize, NODE_OPTIONS, ld.so.preload) |
 | `PERSIST-LAUNCHD` | high | medium | macOS LaunchAgent / LaunchDaemon / login item |
 | `PERSIST-SCHTASKS` | high | medium | Windows scheduled task creation |
+| `PERSIST-SHELL-RC-PY` | high | medium | Python writes into a shell startup file it names in a variable |
 | `PERSIST-SHELL-RC-WRITE` | high | high | Writes to shell startup files (.bashrc/.zshrc/profile) |
 | `PERSIST-SYSTEMD` | high | medium | Creates / enables systemd or init services |
 | `PERSIST-WIN-RUNKEY` | high | high | Windows Run keys / Winlogon / startup folder |
@@ -300,6 +303,7 @@ References: ATT&CK T1082, ATT&CK T1033, ATT&CK T1016, ATT&CK T1083
 | `RECON-KEYLOGGING` | high | medium | Keystroke capture |
 | `NET-IP-LOOKUP` | medium | medium | Public-IP / geolocation lookup service |
 | `RECON-AV-CAPTURE` | medium | low | Camera / microphone capture |
+| `RECON-HOST-IDENTITY` | medium | medium | Collects the user name together with the machine name |
 | `RECON-NETWORK-ENUM` | medium | medium | Network / directory enumeration |
 | `RECON-SCREEN-CAPTURE` | medium | low | Screen capture |
 | `RECON-SYSTEM-INFO` | info | high | Host / user profiling commands |

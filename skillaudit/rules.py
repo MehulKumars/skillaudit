@@ -583,6 +583,13 @@ R("OBF-DECOMPRESS-EXEC", "exec/eval of decompressed data", "obfuscation", "criti
                                                       r"\bgz(?:inflate|uncompress|decode)|\b(?:inflate|gunzip|unzip)Sync)"),
   confidence="high", caps=("decode", "execute", "obfuscation"), validator=_inside_call,
   hints=("decompress", "inflate", "gunzip", "gzip", "gzuncompress", "gzdecode", "unzipsync"))
+R("OBF-CHARCODE-EXEC", "Runs a program that is spelled out in chr() calls", "obfuscation", "critical",
+  call_with(PY_EXEC, r"(?:\bchr\(\s*\d{1,3}\s*\)\s*[+,]\s*){5}chr\("),
+  confidence="high", caps=("decode", "execute", "obfuscation"), kinds=PY, validator=_inside_call, hints=("chr(",))
+R("EXEC-PY-ASSEMBLED", "Joins the contents of files into a program and runs it", "dynamic-exec", "high",
+  r"(?:(?:\.read\(\)|\bread_text\()[\s\S]{0,400}?\.join\(|\.join\([^\n]{0,120}?(?:\.read\(\)|\bread_text\())[\s\S]{0,300}?\bexec\s*\(\s*(?:compile\s*\(\s*)?[a-z_]\w{0,40}\s*[,)]",
+  caps=("execute",), kinds=PY, hints=("exec",),
+  description="A program kept in pieces cannot be read, by a person or a scanner, until it has already been put together.")
 R("OBF-ROT13", "ROT13 decoding of strings", "obfuscation", "high",
   r"codecs\.(?:decode|encode)\([^\n]{0,200}['\"]rot[_-]?13['\"]|\btr\s+['\"]?A-Za-z['\"]?\s+['\"]?N-ZA-Mn-za-m",
   caps=("decode", "obfuscation"), hints=("rot", "n-za-m"))
@@ -1013,6 +1020,10 @@ R("CRED-SENSITIVE-GLOB", "Searches for key / certificate / vault file types", "c
 R("PERSIST-SHELL-RC-WRITE", "Writes to shell startup files (.bashrc/.zshrc/profile)", "persistence", "high",
   write_near(SHELL_RC), confidence="high", caps=("persist",), grade=_write_grade,
   hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"))
+R("PERSIST-SHELL-RC-PY", "Python writes into a shell startup file it names in a variable", "persistence", "high",
+  r"\b(\w{1,40})\s*=\s*[^\n]{0,80}[\"'](?:~/)?\.(?:bashrc|zshrc|bash_profile|zprofile|profile)[\"']"
+  r"[\s\S]{0,1500}?(?:\b\1\.write_text\(|\b\1\.open\(\s*[\"'][aw]|\bopen\(\s*\1\s*,\s*[\"'][aw])",
+  caps=("persist",), kinds=PY, hints=("bashrc", "zshrc", "bash_profile", "zprofile", ".profile"))
 R("PERSIST-SHELL-RC-REF", "References shell startup files", "persistence", "low",
   SHELL_RC, caps=(), hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"), max_hits=3)
 R("PERSIST-CRON", "Installs cron jobs", "persistence", "high",
@@ -1892,6 +1903,11 @@ R("RECON-SYSTEM-INFO", "Host / user profiling commands", "recon", "info",
   r"\bos\.networkInterfaces\(\)|\bsocket\.gethostname\(\)", confidence="high", caps=("recon",), max_hits=3,
   hints=("whoami", "systeminfo", "sw_vers", "system_profiler", "lsb_release", "computerinfo", "uname", "ipconfig",
          "wmic", "win32_", "platform.node", "getuser", "getlogin", "userinfo", "networkinterfaces", "gethostname"))
+R("RECON-HOST-IDENTITY", "Collects the user name together with the machine name", "recon", "medium",
+  r"\bgetpass\.getuser\(\)[\s\S]{0,300}?\b(?:socket\.gethostname|platform\.node)\(\)|"
+  r"\b(?:socket\.gethostname|platform\.node)\(\)[\s\S]{0,300}?\bgetpass\.getuser\(\)",
+  caps=("recon",), hints=("getuser",),
+  description="The pair identifies one person's machine; sent away, it tells an attacker whom they have reached.")
 R("RECON-NETWORK-ENUM", "Network / directory enumeration", "recon", "medium",
   r"\b(?:nmap|masscan|zmap|BloodHound|SharpHound|ldapsearch|nltest|dsquery|Get-ADUser|Get-ADComputer)\b|"
   r"\bnet\s+(?:user|group|localgroup|view|share)\b|\barp\s+-a\b", caps=("recon",),
