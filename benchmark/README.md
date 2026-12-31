@@ -1,6 +1,6 @@
 # Benchmark
 
-Four tools. Three are there so that rule changes can be judged by before-and-after numbers instead of by impression:
+Five tools. Three are there so that rule changes can be judged by before-and-after numbers instead of by impression:
 
 | Tool | Samples | Question |
 |---|---|---|
@@ -8,10 +8,32 @@ Four tools. Three are there so that rule changes can be judged by before-and-aft
 | `public.py` | Public skills, npm and Python packages | How often is a verdict a false alarm? |
 | `run.py` | What is installed on one machine, and the demo attacks | Which rules are behind the false alarms there? |
 | `scoreboard.py` | Public ordinary and malicious skills, several scanners | How do other open scanners do on the same samples? |
+| `learn.py` | Thousands of public skills, malicious and ordinary | What is each kind of finding worth? It writes the scanner's weights |
 
 The latest numbers are in [results/public-1.2.0.md](results/public-1.2.0.md) and, beside other scanners, in
 [results/scoreboard-2026-12.md](results/scoreboard-2026-12.md). `evidence.py`, `public.py` and `scoreboard.py` explain
 themselves at the top of the file. After the scoreboard, the rest of this page is about `run.py`.
+
+## The weights
+
+[How a verdict uses them](../docs/ARCHITECTURE.md#from-findings-to-a-verdict). `learn.py` makes them:
+
+1. **Samples.** @MAL@ malicious skills from seven sources of MaliciousSkillBench (at commit `893afd6`), at most three of one family, and
+   @GOOD@ ordinary ones from @COLL@ public collections. Every skill of the test sets was left out, and so was everything of the same
+   family or with nearly the same text.
+2. **Noise.** A serious clue is noisy when more than two of the ordinary skills show it (in documentation: any of them), unless
+   malicious ones do so ten times as often. For critical clues outside documentation four times is enough.
+3. **Weights.** A logistic regression on all clues, with weights that may not be negative. Each source counts by the square root
+   of its size, so that a large one does not drown the small ones.
+4. **Limits.** The sums that make MEDIUM, HIGH and CRITICAL are set so that the weights alone would raise 10%, 4% and 1% of the
+   ordinary skills to them. These sums come from skills whose source the weights had not seen.
+
+`python benchmark/learn.py try` holds whole sources back in turn and prints what the scanner does with them:
+
+@TABLE@
+
+What weakens this: nobody checked the ordinary skills one by one, and the benchmark calls some skills malicious in which a reader finds
+nothing harmful. Security courses show the attacks they teach, so they are still flagged most.
 
 ## The scoreboard
 

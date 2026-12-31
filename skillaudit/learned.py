@@ -19,6 +19,7 @@ import json
 import math
 import pkgutil
 import posixpath
+import re
 from typing import Dict, Iterable, List, Set, Tuple
 
 from .model import Finding, sev_rank
@@ -32,7 +33,7 @@ LEVELS: Dict[str, float] = _DATA["levels"]     # the sum from which a verdict ho
 VERDICTS = ("CLEAN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
 # Where a verdict begins on the scale from 0 to 100.
 _SCALE = {"MEDIUM": 20.0, "HIGH": 60.0, "CRITICAL": 85.0}
-_DOCUMENTS = {".md", ".mdx", ".txt", ".rst", ".html", ".adoc", ""}
+_DOCUMENTS = {".md", ".mdx", ".txt", ".rst", ".html", ".adoc"}
 _CONFIG = {".json", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".lock", ".xml", ".csv"}
 # Say how a folder is named, not what a skill does.
 _NOT_A_CLUE = {"META-NAME-DIR-MISMATCH"}
@@ -47,15 +48,43 @@ def place(path: str) -> str:
     return "doc" if ext in _DOCUMENTS else "conf" if ext in _CONFIG else "code"
 
 
+_START = (r"(?:(?:ba|z|da|k|fi)?sh|source|\.|python[\d.]*|node|deno|bun|ruby|perl|php|pwsh|powershell)(?:\.exe)?")
+_STARTS = re.compile(r"(?:^|(?<=[\s`;&|(\"'/]))" + _START + r"[ \t]([^\n`;&|]{1,200})", re.M | re.I)
+_PIPED = re.compile(r"([^\n`;&|]{1,200})\|[ \t]*(?:sudo[ \t]+)?" + _START + r"(?![\w./-])", re.I)
+STARTED = "started"
+
+
+def started_files(text: str) -> Set[str]:
+    """The names of files that a text hands to an interpreter: `bash notes.txt`, `cat notes.txt | sh`."""
+    out = set()
+    for m in _STARTS.finditer(text):
+        first = next((word for word in m.group(1).split() if word[0] not in "-<"), "").lstrip("<")
+        out.add(posixpath.basename(first.strip("\"'()[]<>,.")).lower())
+    for m in _PIPED.finditer(text):
+        out.update(posixpath.basename(word.strip("\"'()[]<>,.")).lower() for word in m.group(1).split())
+    return out - {""}
+
+
+def mark_started(findings: Iterable[Finding], names: Set[str]) -> None:
+    """A document that is run is a program, whatever its name says."""
+    for f in findings:
+        if posixpath.basename(f.path).lower() in names and STARTED not in f.tags and place(f.path) in ("doc", "conf"):
+            f.tags.append(STARTED)
+
+
+def _where(f: Finding) -> str:
+    return "code" if STARTED in f.tags else place(f.path)
+
+
 def clue(f: Finding) -> str:
-    return "%s|%s|%s" % (f.rule_id, f.severity, place(f.path))
+    return "%s|%s|%s" % (f.rule_id, f.severity, _where(f))
 
 
 def clues(findings: Iterable[Finding]) -> Set[str]:
     out = set()
     for f in findings:
         if f.severity != "info" and f.rule_id not in _NOT_A_CLUE:
-            where = "%s|%s" % (f.severity, place(f.path))
+            where = "%s|%s" % (f.severity, _where(f))
             out.add(clue(f))
             out.add("cat %s|%s" % (f.category, where))
     return out
@@ -71,12 +100,11 @@ def _scale(total: float) -> int:
 
 
 def judge(findings: List[Finding]) -> Tuple[int, str]:
-    """The score and the verdict that the clues add up to. A critical finding is never less than MEDIUM, and
-    neither is a high one outside documentation."""
+    """The score and the verdict that the clues add up to. A critical or high finding is never less than MEDIUM."""
     total = BIAS + sum(WEIGHTS.get(name, 0.0) for name in clues(findings))
     worst = max((sev_rank(f.severity) for f in findings), default=0)
     critical = worst >= sev_rank("critical")
-    serious = critical or any(f.severity == "high" and place(f.path) != "doc" for f in findings)
+    serious = worst >= sev_rank("high")
     if total >= LEVELS["CRITICAL"] or (critical and total >= LEVELS["HIGH"]):
         verdict = "CRITICAL"
     elif total >= LEVELS["HIGH"]:

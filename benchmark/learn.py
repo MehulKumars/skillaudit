@@ -67,8 +67,7 @@ class Data:
         self.y = np.array([row["label"] for row in rows])
         self.source = np.array([row["source"] for row in rows])
         self.alone = [row["alone"] for row in rows]
-        self.serious = np.array([any("|critical|" in name or "|high|" in name and not name.endswith("|doc")
-                                     for name in row["clues"]) for row in rows])
+        self.serious = np.array([any("|critical|" in name or "|high|" in name for name in row["clues"]) for row in rows])
 
 
 def learn(data, use):

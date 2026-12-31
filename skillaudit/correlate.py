@@ -378,6 +378,7 @@ DETAIL = {
     "MEDIUM": "Review the flagged items; may be acceptable with a clear justification.",
     "LOW": "No significant risks detected by static analysis (not a guarantee of safety).",
 }
+WHY_MILDER = " Some findings are more serious by themselves, but ordinary skills show the same ones."
 
 
 def score_and_verdict(findings: List[Finding], skill: bool = False, own: Collection[str] = ()) -> Tuple[int, str, str]:
@@ -390,7 +391,8 @@ def score_and_verdict(findings: List[Finding], skill: bool = False, own: Collect
         learned = judge(findings)
         score, verdict = max((score, verdict), learned, key=lambda x: (VERDICTS.index(x[1]), x[0]))
     if verdict != "CLEAN":
-        return score, verdict, DETAIL[verdict]
+        worst = max(sev_rank(f.severity) for f in findings)
+        return score, verdict, DETAIL[verdict] + (WHY_MILDER if skill and worst > VERDICTS.index(verdict) else "")
     if findings:
         return score, verdict, "Only informational notes, nothing that needs action. Static analysis cannot prove a skill is safe."
     return score, verdict, "No findings. Static analysis cannot prove a skill is safe."

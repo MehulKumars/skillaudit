@@ -492,7 +492,9 @@ Each *rule* counts once. The same rule in more files adds at most a quarter of i
 
 The **verdict** follows the strongest finding. The score can lift it: from 60 on it is at least HIGH, from 20 on at least MEDIUM. Twelve medium findings make 72 of 100, so HIGH.
 
-**In the code:** [`skillaudit/correlate.py`](../skillaudit/correlate.py) (score_and_verdict())
+**For a skill there is one more question: do honest skills do this too?** A guide on security quotes attacks, and an install page downloads things. If every such line counted in full, one honest skill in nine would be HIGH. So skillaudit compared thousands of malicious and ordinary skills. A finding that ordinary ones do not show keeps its severity. The others are noisy, and each gets a weight: how much more often do malicious skills show it? The weights are added up, and the sum decides. No weight is below zero, so no friendly sentence can make a verdict milder.
+
+**In the code:** [`skillaudit/correlate.py`](../skillaudit/correlate.py) (score_and_verdict()), [`skillaudit/learned.py`](../skillaudit/learned.py) (judge())
 
 ### Check yourself
 

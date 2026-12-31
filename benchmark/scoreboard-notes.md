@@ -31,7 +31,7 @@ The 125 ordinary skills of the main table are harder on skillaudit than all 647 
   500 other skills of MaliciousSkillBench were read to write skillaudit's rules. None of the 1,000 was read, but one family
   that showed up in those 500 is also among the 1,000, and a check was improved for it. Cisco reports its own numbers on
   MaliciousSkillBench too; what the other tools' authors used to write their rules is not known to us.
-- **No list here is free of all this.** MaliciousSkillBench's "Source-Disjoint test" set, which was never used for our
-  rules, is not part of this run.
+- **No list here is free of all this.** MaliciousSkillBench also has a "Source-Disjoint test" set. It is not part of this
+  run, and for skillaudit it would not be an unseen one: 63 of the 500 skills that were read came from it.
 - skillaudit is measured at the version named above.
 - Every tool runs without an AI model. Several of them are built to be used with one, and may do better with it.
