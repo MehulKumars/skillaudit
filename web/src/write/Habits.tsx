@@ -9,8 +9,8 @@ export function Habits() {
   return (
     <>
       <p className="prose">
-        A scanner cannot know that you mean well. Each of these habits is also what an attacker writes. The bars show how many of 647
-        ordinary and 1,000 malicious public skills were flagged for it.
+        A scanner cannot know that you mean well. The bars show how often each habit was flagged in 647 ordinary and 1,000 malicious
+        public skills.
       </p>
       <p className="habits-key">
         <span className="key-ordinary" aria-hidden="true" /> ordinary skills <span className="key-malicious" aria-hidden="true" /> malicious skills

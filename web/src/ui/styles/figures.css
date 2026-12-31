@@ -63,33 +63,33 @@
 .strip-stage { width: 0.62rem; height: 0.62rem; background: var(--tone); }
 .strip-empty { background: none; box-shadow: inset 0 0 0 1px var(--rule-strong); }
 
-/* ---------------------------------------------------------------- one file, two readings */
+/* ---------------------------------------------------------------- one page, two readers */
 
-.specimen-choice { display: inline-flex; border: 1px solid var(--ink); }
-.specimen-choice button { padding: 0.6rem 1rem; font-size: 0.93rem; font-weight: 600; background: none; border: 0; cursor: pointer; }
-.specimen-choice button + button { border-left: 1px solid var(--ink); }
-.specimen-choice button:hover { background: var(--wash); }
-.specimen-choice button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.specimen-choice button:focus-visible { outline-offset: 3px; }
-.specimen-sheets { display: grid; gap: 1.75rem 3rem; margin-top: 1.5rem; align-items: start; }
-@media (width >= 60rem) { .specimen-sheets { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
-.specimen-page { display: grid; gap: 0.75rem; align-content: start; min-height: 21rem; padding: 1.75rem 1.5rem; background: var(--sheet); border: 1px solid var(--rule-strong); font: 1.02rem/1.55 var(--serif); }
-.specimen-title { font-size: 1.6rem; line-height: 1.2; }
-.specimen-image { width: fit-content; padding: 0.9rem 1.6rem; border: 1px solid var(--rule-strong); font: 0.85rem var(--mono); color: var(--ink-3); }
-.specimen-hidden { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.6rem; margin-inline: -0.6rem; padding: 0.5rem 0.6rem; background: var(--wash); font: 0.86rem/1.55 var(--mono); overflow-wrap: anywhere; animation: appear 0.45s ease both; }
-@keyframes appear { from { opacity: 0; translate: 0 -0.35rem; } }
-.specimen-mark { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; font: 600 0.8rem/1 var(--mono); color: var(--paper); background: var(--ink); }
-.specimen-notes { display: grid; gap: 1rem; }
-.specimen-notes li { display: grid; grid-template-columns: 1.35rem minmax(0, 1fr); gap: 0.8rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--ink-2); transition: opacity 0.3s ease; }
-.specimen-notes li:first-child { padding-top: 0; border-top: 0; }
-.specimen-notes strong { color: var(--ink); }
-[data-reading="person"] .specimen-notes .specimen-mark { color: var(--ink); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.xray { --edge-at: var(--shown); min-width: 0; }
+.xray-box { position: relative; display: grid; border: 1px solid var(--ink); cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.xray-page { grid-area: 1 / 1; min-width: 0; display: grid; align-content: space-between; gap: 0.9rem; padding: 1.75rem 1.5rem; min-height: 27rem; font: 1.12rem/1.5 var(--serif); }
+@media (width >= 40rem) { .xray-page { padding: 2.25rem 2.25rem; min-height: 32rem; font-size: 1.2rem; } }
+.xray-title { font-size: 1.75em; line-height: 1.1; letter-spacing: -0.015em; }
+/* Paper stays paper in the dark, so that the two readings always differ. */
+.xray-person { background: #fdfdfb; color: #161614; }
+/* The agent's reading is a negative: light on dark in both colour schemes. */
+.xray-agent { background: #191917; color: #a5a39b; clip-path: inset(0 calc(100% - var(--shown)) 0 0); }
+.xray-hidden { display: grid; gap: 0.15rem; padding-left: 0.8rem; border-left: 2px solid #ff6a5c; }
+.xray-hidden span { font: 600 0.78rem/1.4 var(--sans); color: #ff8d81; }
+.xray-hidden code { padding: 0; background: none; color: #ffffff; font: 0.86rem/1.5 var(--mono); overflow-wrap: anywhere; }
+.xray-person .xray-hidden { visibility: hidden; }
+.xray-edge { position: absolute; inset: -0.6rem auto -0.6rem var(--shown); width: 2px; translate: -1px 0; background: var(--critical); pointer-events: none; }
+.xray-edge svg { position: absolute; top: 50%; left: 50%; width: 2.75rem; height: 2.75rem; padding: 0.6rem; translate: -50% -50%; border-radius: 50%; background: var(--critical); fill: none; stroke: var(--paper); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.xray-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.xray-range:focus-visible + .xray-edge svg { outline: 2px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--paper); }
+.xray figcaption { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1rem; font-size: 0.9rem; color: var(--ink-2); }
 
 @media (forced-colors: active) { .station > span, .strip-stage, .page-mark { forced-color-adjust: none; } }
 
 /* ---------------------------------------------------------------- how sure is this */
 
-.hundreds { display: grid; grid-template-columns: repeat(2, minmax(0, 13rem)); gap: 1.5rem 3rem; margin-top: 1.75rem; }
+.hundreds { display: grid; grid-template-columns: repeat(2, minmax(0, 13rem)); gap: 1.5rem 2.5rem; margin-top: 1.5rem; }
+.numbers .hundreds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (width < 27rem) { .hundreds { gap: 1.25rem; } }
 .hundred svg { display: block; width: 100%; }
 .hundred rect { fill: var(--tone); }
@@ -119,46 +119,85 @@
 
 /* ---------------------------------------------------------------- what one skill can reach */
 
-.reach-choice { margin: 1.5rem 0 0; }
-.reach-sheet { display: grid; gap: 1.75rem 2.75rem; margin-top: 1.25rem; padding: 1rem; background: var(--sheet); border: 1px solid var(--ink); }
+.reach .path-choice { margin-bottom: 1rem; }
+.reach-sheet { display: grid; background: var(--sheet); border: 1px solid var(--ink); }
 .reach-sheet > * { min-width: 0; }
-@media (width >= 40rem) { .reach-sheet { padding: 1.75rem; } }
-@media (width >= 68rem) { .reach-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
-.reach-map { display: block; width: 100%; max-width: 32rem; margin-inline: auto; }
-.reach-map text { text-anchor: middle; fill: var(--ink); }
-.reach-home { fill: var(--wash); stroke: var(--rule-strong); }
-.reach-home-name { font: 13px var(--sans); }
-.reach-place rect { fill: var(--sheet); stroke: var(--rule-strong); }
-.reach-place.is-used rect { stroke: var(--ink); stroke-width: 1.5; }
+.reach-story { display: flex; flex-direction: column; padding: 1.25rem; border-top: 1px solid var(--rule); }
+.reach-map { display: block; width: 100%; max-width: 34rem; margin: auto; padding: 1rem; }
+@media (width >= 40rem) { .reach-story { padding: 2rem; } .reach-map { padding: 2rem; } }
+@media (width >= 60rem) { .reach-sheet { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); min-height: 37rem; } .reach-story { border-top: 0; border-left: 1px solid var(--rule); } }
+.reach-home { fill: var(--wash); }
+.reach-home-name { font: 13px var(--sans); fill: var(--ink-3); text-anchor: middle; }
+.reach-place rect { fill: var(--sheet); stroke: var(--rule-strong); transition: stroke 0.3s ease; }
+.reach-place text { font: 17px var(--serif); fill: var(--ink-3); transition: fill 0.3s ease; }
+.reach-place g { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; transition: stroke 0.3s ease; }
+.reach-place.is-reached rect, .reach-place.is-reached g { stroke: var(--ink); }
+.reach-place.is-reached text { fill: var(--ink); }
 .reach-place.is-enemy rect { stroke-dasharray: 4 3; }
-.reach-name { font: 18px var(--serif); }
-.reach-what { font: 13px var(--sans); }
-.reach-map .reach-what { fill: var(--ink-3); }
-.reach-step { animation: appear 0.4s ease both; }
-.reach-step line { stroke: var(--critical); stroke-width: 2.5; }
-.reach-map marker path { fill: var(--critical); }
-.reach-step circle { fill: var(--critical); stroke: var(--sheet); stroke-width: 2; }
-.reach-map .reach-step text { font: 600 13px var(--sans); fill: var(--paper); }
-.reach-title { font: 400 1.6rem/1.2 var(--serif); text-wrap: balance; }
-.reach-file { margin-top: 1rem; font: 0.82rem/1.5 var(--mono); color: var(--ink-3); }
-.reach-code { margin-top: 0.3rem; padding: 0.9rem 1rem; background: var(--paper); border: 1px solid var(--rule); font: 0.84rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
-.reach-code mark { color: var(--ink); background: color-mix(in srgb, var(--critical) 16%, transparent); box-shadow: inset 0 -2px var(--critical); box-decoration-break: clone; }
-.reach-steps { counter-reset: reach; display: grid; gap: 0.6rem; margin-top: 1.25rem; }
-.reach-steps li { counter-increment: reach; display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.75rem; color: var(--ink-2); }
-.reach-steps li::before { content: counter(reach); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--critical); color: var(--paper); font: 600 0.82rem/1 var(--sans); }
-.reach-tell { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--ink-2); }
-.reach-tell strong { color: var(--ink); }
-.reach-tell code { overflow-wrap: anywhere; }
+.reach-place.is-enemy.is-reached rect, .reach-place.is-enemy.is-reached g { stroke: var(--critical); }
+.reach-step line { stroke: var(--critical); stroke-width: 2.5; stroke-dasharray: 1; animation: reach-draw 0.55s cubic-bezier(0.5, 0, 0.2, 1) both; }
+.reach-tip { fill: var(--critical); animation: reach-show 0.15s linear 0.42s both; }
+.reach-number { animation: reach-show 0.2s linear 0.2s both; }
+.reach-number circle { fill: var(--critical); stroke: var(--wash); stroke-width: 3; }
+.reach-number text { font: 600 13px var(--sans); fill: var(--paper); text-anchor: middle; }
+@keyframes reach-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes reach-show { from { opacity: 0; } }
+.reach-title { font: 400 1.75rem/1.15 var(--serif); letter-spacing: -0.012em; text-wrap: balance; }
+.reach-file { margin-top: 1.25rem; font: 0.82rem/1.5 var(--mono); color: var(--ink-3); }
+.reach-code { margin-top: 0.3rem; padding: 0.9rem 1rem; background: var(--paper); font: 0.84rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-3); }
+.reach-code mark { color: var(--ink); background: color-mix(in srgb, var(--critical) 14%, transparent); box-shadow: inset 0 -2px var(--critical); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.reach-steps { counter-reset: reach; display: grid; gap: 0.6rem; margin-top: 1.4rem; }
+.reach-steps li { counter-increment: reach; display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.75rem; color: var(--ink-3); transition: color 0.3s ease; }
+.reach-steps li::before { content: counter(reach); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--edge); font: 600 0.82rem/1 var(--sans); transition: background-color 0.3s ease, color 0.3s ease; }
+.reach-steps [data-done="true"] { color: var(--ink); }
+.reach-steps [data-done="true"]::before { background: var(--critical); color: var(--paper); box-shadow: none; }
+.reach-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-top: auto; padding-top: 1.5rem; font-size: 0.88rem; color: var(--ink-3); }
+.reach-foot p { min-width: 0; }
+.reach-foot code { overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- how often it is right */
 
-.hundreds-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 1.25rem; }
-.field { display: block; width: 100%; max-width: 34rem; margin: 1.5rem 0 1rem; }
+.numbers { display: grid; gap: 3rem 4.5rem; }
+.numbers > * { min-width: 0; }
+@media (width >= 60rem) { .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stop-at { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.stop-at > span { margin-right: 0.35rem; }
+.stop-at button { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.7rem; font: 600 0.8rem/1.4 var(--mono); background: none; border: 1px solid var(--edge); border-radius: 2px; cursor: pointer; }
+.stop-at button:hover { background: var(--wash); }
+.stop-at button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.stop-means { margin-top: 0.7rem; color: var(--ink-2); }
+.numbers .hundred { display: flex; flex-direction: column; }
+.numbers .hundred figcaption { margin: 0 0 0.9rem; flex: 1; }
+.numbers .hundred figcaption strong { font-size: clamp(2.2rem, 1.6rem + 2vw, 3.2rem); line-height: 1; letter-spacing: -0.02em; margin-bottom: 0.3rem; font-variant-numeric: lining-nums; }
+.numbers .hundred rect { transition: fill-opacity 0.25s ease, stroke-opacity 0.25s ease; stroke: var(--tone); stroke-width: 0.7; stroke-opacity: 0; }
+.numbers .hundred .is-let-through { fill-opacity: 0; stroke: var(--rule-strong); stroke-opacity: 1; }
+.numbers .hint { margin-top: 1.25rem; }
+.numbers-title { font: 400 1.5rem/1.2 var(--serif); margin-bottom: 0.9rem; }
+.field { display: block; width: 100%; margin-top: 1rem; }
 .field text { font: 13px var(--sans); fill: var(--ink); }
 .field .field-tick, .field .field-words { fill: var(--ink-3); }
 .field-good { fill: var(--clean); fill-opacity: 0.14; }
 .field-line { stroke: var(--rule-strong); }
+.field-range { stroke: var(--rule-strong); stroke-width: 1.5; fill: none; }
+.is-ours .field-range { stroke: var(--ink-3); }
+.field-dot { transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
 .field-dot rect { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
 .field-dot.is-ours rect { fill: var(--ink); }
 .field .is-ours text { font-weight: 600; }
-@media (forced-colors: active) { .field-dot rect, .field-good, .reach-step circle { forced-color-adjust: none; } }
+
+/* ---------------------------------------------------------------- where the files go */
+
+.journey { max-width: 60rem; }
+.journey svg { display: block; width: 100%; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.journey text { font: 14px var(--sans); fill: var(--ink-2); stroke: none; text-anchor: middle; }
+.journey-tab { fill: var(--wash); }
+.journey-sheet { fill: var(--sheet); }
+.journey-shield { fill: var(--ink); }
+.journey-ray { stroke: var(--paper); stroke-width: 2.5; }
+.journey-marks { stroke: var(--critical); stroke-width: 3; }
+.journey-tip { fill: var(--ink); stroke: none; }
+.journey-server { stroke: var(--rule-strong); }
+.journey-cut { stroke: var(--critical); stroke-width: 2; }
+@media (width < 40rem) { .journey { overflow-x: clip; } .journey text { font-size: 19px; } }
+
+@media (forced-colors: active) { .xray-page, .xray-edge, .field-dot rect, .field-good, .reach-number circle, .journey-shield, .specimen-mark { forced-color-adjust: none; } }

@@ -154,7 +154,8 @@ test("an archive with nothing in it is not called clean, although nothing was fo
 test("a download that fails is explained, and trying again works", async ({ page }) => {
   await page.route("**/*.wasm", (route) => route.abort());
   await page.goto("/");
-  await page.getByLabel("Or paste a SKILL.md").fill("---\nname: pasted\ndescription: Tidies notes.\n---\nTidy the notes.\n");
+  await page.getByText("Or paste a SKILL.md").click();
+  await page.getByLabel("Your SKILL.md").fill("---\nname: pasted\ndescription: Tidies notes.\n---\nTidy the notes.\n");
   await page.getByRole("button", { name: "Scan this text" }).click();
   const problem = page.getByRole("group", { name: "The scanner could not be loaded." });
   await expect(problem).toBeFocused({ timeout: 60_000 });

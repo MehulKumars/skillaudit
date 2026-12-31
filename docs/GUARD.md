@@ -86,7 +86,9 @@ it has run yet.
   project's `.claude/settings.json` can do this and can set environment variables, so look at it before you trust a folder.
 - **What the scanner misses.** A clean result is not proof: see [how far to trust a verdict](ASSURANCE.md).
 
-**Not tested by us:** the hooks in a live session of Claude Code, the hooks on Windows, the installation of the tag `v1`
+**Tried in a live session** on 31 December 2026, with Claude Code 2.1.358 on Linux: a harmful demo skill was blocked, a clean one loaded.
+
+**Not tested by us:** the hooks on Windows, the installation of the tag `v1`
 from GitHub, and whether the question appears in every permission mode (the documentation says that a denial holds in all
 of them). Tested: the installation from a local copy, and the hook commands of the installed plugin with sample input.
 

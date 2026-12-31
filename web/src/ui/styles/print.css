@@ -9,17 +9,17 @@
   html { font-size: 10pt; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; animation: none !important; }
   .frame { max-width: none; padding: 0; }
-  .masthead-links, .skip-link, .crumb, .contents, .show-more button, .text-button, .actions, .fields, .more summary,
+  .masthead-links, .skip-link, .crumb, .contents, .show-more button, .text-button, .actions, .fields, .more:not(.limits) summary,
   .download-status, .drop-veil, .section:has(#downloads) { display: none; }
   .report-head { padding: 1.5rem 0; }
   .report-headline { font-size: 34pt; }
   .report-summary { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; }
-  .section { display: block; padding: 1.5rem 0; }
-  .section-label { position: static; margin-bottom: 1rem; break-after: avoid; }
+  .section, .report .section { display: block; padding: 1.5rem 0; }
+  .section-label, .report .section-label { position: static; margin-bottom: 1rem; break-after: avoid; }
   .group-title, .chain-head, .finding-title, .subheading, .gap h3 { break-after: avoid; }
   .finding, .chain-steps li, .table tr, .pairs > div, .snippet, .warning { break-inside: avoid; }
   .group-by-severity { display: block; }
-  .group-by-severity .group-title { position: static; display: flex; }
+  .group-by-severity .group-title { display: flex; }
   /* A page can start in the middle of a group, so on paper every finding states its severity. */
   .group .finding { content-visibility: visible; grid-template-columns: 6.25rem minmax(0, 1fr); border-top: 1px solid var(--rule); }
   .group-by-severity .finding > .severity { display: inline-flex; }

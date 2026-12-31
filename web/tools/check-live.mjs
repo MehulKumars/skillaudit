@@ -32,7 +32,9 @@ try {
   const refusal = page.locator(".problem");
   if (await refusal.count()) {
     const why = await refusal.innerText();
-    if (why.includes("60 of these questions")) console.log("By address: not tried, GitHub's hourly limit is used up.");
+    // The same question from outside the browser: when GitHub does not answer this machine either, the site is not at fault.
+    const answers = await fetch("https://api.github.com/repos/anthropics/skills").then(({ ok }) => ok, () => false);
+    if (why.includes("60 of these questions") || !answers) console.log("By address: not tried, GitHub does not answer this machine.");
     else problems.push(`by address: ${why}`);
   } else console.log("By address:", (await page.locator("h1").first().innerText()).replaceAll("\n", " "));
   byLink = false;

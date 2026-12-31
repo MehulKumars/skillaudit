@@ -151,7 +151,8 @@ Attackers, promises and known gaps: [Security model](docs/SECURITY-MODEL.md). Fo
 
 ## How good is it?
 
-Measured on 1,647 public skills. None of them was read to write a rule.
+Measured on 1,647 public skills. None of them was read to write a rule. One check was improved for a
+kind of malware that is also among them, and later versions were compared on the same skills, so they are not a fresh test any more.
 
 | Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 | 1.2.0 |
 |---|---|---|---|
@@ -168,7 +169,8 @@ Measured on 1,647 public skills. None of them was read to write a rule.
 | NVIDIA SkillSpector, its risk score | 42% | 17% |
 | SkillFortify | 77% | 85% |
 
-With so few samples each number can be off by about 8 points, so the first two are level.
+With so few samples each number can be off by about 8 points, so the first two are level. At MEDIUM or worse, Cisco's scanner without the packs is ahead: 16% false
+alarms against our 41%.
 [All settings, and how to repeat it](benchmark/results/scoreboard-2026-12.md).
 
 **So a pass is not a proof.** About 4 of 10 malicious skills get no HIGH, and 1 of 10 is rated CLEAN. Many of those attack in

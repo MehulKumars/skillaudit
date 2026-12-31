@@ -20,8 +20,8 @@ other scanners, and put into a new order the same day after a review: people fir
 
 | Question | Answer, 31 December 2026 |
 |---|---|
-| How much does it catch? | 61% of 1,000 malicious skills are rated HIGH or CRITICAL, with 6.5% false alarms on 647 ordinary ones. That is [level with Cisco's scanner](../benchmark/results/scoreboard-2026-12.md) and ahead of two others. On the hardest public test, the [Source-Disjoint set](https://github.com/protectskills/MaliciousSkillBench) of 839 malicious skills, it was **30%** before 1.2.0. The published results of three other scanners there are 25%, 2.5% and 0% |
-| What gets past it? | Attacks written as ordinary words (20% caught in SkillHarm, the largest part of that set), data that passes through several files, text inside pictures, and most sentences that are not English |
+| How much does it catch? | 61% of 1,000 malicious skills are rated HIGH or CRITICAL, with 6.5% false alarms on 647 ordinary ones. That is [level with Cisco's scanner](../benchmark/results/scoreboard-2026-12.md) and ahead of two others. At MEDIUM or worse it is behind Cisco's: 41% false alarms against 16% |
+| What gets past it? | Attacks written as ordinary words, data that passes through several files, text inside pictures, and most sentences that are not English |
 | How do people reach it? | A download, a GitHub Action and a website. Since 1.2.0 also one command, a pasted link, and a Claude Code plugin |
 | What is the website like? | It works and nothing leaves the page. It fits a phone, but a first scan takes 17 to 26 seconds on a simulated mid-range phone |
 | Who else does this? | About ten GitHub projects have the same or nearly the same name. Large vendors (Cisco, Snyk, NVIDIA) have scanners too. [SkillTotal](https://www.skilltotal.ai/agent-skill-security) has a website, a guard and a GitHub Action as well, and takes the files on its server. [All eight open scanners in one test](https://adversa.ai/blog/agent-skill-scanners-bypass-eight-tested/) could be bypassed |
@@ -113,7 +113,7 @@ A scanner that nobody knows protects nobody. Before anybody is asked to try it:
 - [x] It can be tried in one click, without an account: the website.
 - [x] It is useful to people who have no suspicious skill at hand: the page for writing one, the course, the attack map.
 - [x] False alarms and missed attacks can be reported with a form, and security problems in private.
-- [x] The known ways round scanners are a test.
+- [x] The known ways round scanners are a test. One repair from it reaches users with 1.3.0, not before.
 - [ ] Release 1.3.0, with fewer false alarms. The first people to come will scan their own skills.
 - [ ] The name is decided, and the package is on the Python Package Index.
 - [ ] The guard is in a folder of its own, with an icon and a README. The Claude plugin directory

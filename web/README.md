@@ -85,7 +85,7 @@ Built with TypeScript, React and Vite; tested with Vitest and Playwright.
 Three layers, each tested on its own by counting what arrives at a second server that plays the attacker:
 
 1. **No request is needed.** Python, the scanner and the page come from the site itself. Once they are loaded, a scan works with the network cut.
-2. **The browser forbids it.** The page's Content-Security-Policy allows connections to the site itself only, and the browser enforces it. The scan runs in a Web Worker started in a way that inherits this policy. A worker started from its own address would escape a policy that stands in the page. This layer carries the promise, because the browser, not our code, keeps it.
+2. **The browser forbids it.** The page's Content-Security-Policy allows requests to the site itself only, and the browser enforces it. It does not cover everything a page could do, such as opening another address, so the scan does not run in the page. The scan runs in a Web Worker started in a way that inherits this policy. A worker started from its own address would escape a policy that stands in the page. This layer carries the promise, because the browser, not our code, keeps it.
 3. **The worker gives up its network and lasting-storage functions** after loading and before it gets a single file of yours. This closes what the policy leaves open: requests back to the site itself, and storage that outlives the tab. It cannot be proven complete in JavaScript, so it is a second layer, not the promise; the test tries every known way out in the real worker, with the policy and without it.
 
 **A skill given by its address** has to be fetched from GitHub first. The page itself still cannot do that. A second, tiny page in a sealed frame does it, may reach GitHub and nothing else, is told the address and nothing else, and is removed before the scan starts. So GitHub learns which public skill you asked for, and nobody learns anything about your own files. A file that is missing, cut off or different from GitHub's list stops the scan, so a failed download never looks like a clean result ([decision 0006](docs/decisions/0006-fetching-a-skill-by-its-address.md)).
@@ -109,7 +109,7 @@ The page tells every visitor the first four. The differences a skill author coul
 
 10 MB and 5,000 files at once. By address: public repositories only, and GitHub answers 60 lookups an hour for one connection; most skills take one, a branch with a slash in its name takes more. Python in a browser needs its time: a typical skill with 100 KB of text takes about 2 s once Python is loaded, 10 MB of source code three minutes (Chrome, one Linux machine). The first scan downloads about 14 MB of files, roughly 6 MB over a connection that compresses them; they are then kept, so later scans add nothing. Larger skills are a job for the command line.
 
-Tested in Chrome, Firefox and WebKit, Safari's engine, on every push.
+Tested in Chrome, Firefox and WebKit, Safari's engine, on every change to the website.
 
 ## Run it
 

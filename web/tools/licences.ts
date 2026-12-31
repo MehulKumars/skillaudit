@@ -17,6 +17,7 @@ export function licences(): string {
         "The parts it is built from, and their licences, are listed there.\n\n" +
         read("vendor/licences/pyodide.txt"),
     ],
+    ["Newsreader, the typeface of the headings", "Reduced to one weight and the letters this site uses.\n\n" + read("vendor/licences/newsreader.txt")],
     ["Python 3.14 and its standard library, inside Pyodide", read("vendor/licences/python-3.14.txt")],
   ];
   return parts.map(([title, text]) => `${title}\n${"=".repeat(title.length)}\n\n${text}\n`).join("\n\n");

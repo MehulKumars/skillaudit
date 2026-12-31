@@ -1,6 +1,5 @@
-import { useEffect, useRef, type FormEvent, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type SyntheticEvent } from "react";
 import { LIMITS } from "../../input/types";
-import type { Example } from "../ports";
 import type { Problem, Source } from "../run";
 import { ProblemBox } from "./ProblemBox";
 
@@ -53,7 +52,6 @@ function FilePicker({ label, className, folder = false, onFiles, onIntent }: Fil
 }
 
 interface IntakeProps {
-  examples: readonly Example[];
   scannerBytes: number;
   draft: string;
   onDraft: (text: string) => void;
@@ -62,16 +60,14 @@ interface IntakeProps {
   onLinkText: (text: string) => void;
   onLink: () => void;
   onPaste: () => void;
-  onExample: (id: string) => void;
   /** Called when the visitor shows intent to scan, so the scanner can start downloading early. */
   onIntent: () => void;
   notice: "cancelled" | null;
   problem: Problem | null;
 }
 
-/** The form a skill is handed over on: drop or choose, paste, or take an example. */
+/** The form a skill is handed over on: drop or choose, give an address, or paste. */
 export function Intake({
-  examples,
   scannerBytes,
   draft,
   onDraft,
@@ -80,7 +76,6 @@ export function Intake({
   onLinkText,
   onLink,
   onPaste,
-  onExample,
   onIntent,
   notice,
   problem,
@@ -96,6 +91,7 @@ export function Intake({
     event.preventDefault();
     onPaste();
   };
+  const [pasting, setPasting] = useState(draft !== "");
   const nearLimit = draft.length > LIMITS.pastedChars * 0.9;
 
   // A mouse moving onto a control, or the keyboard reaching one, is the first sign of a scan. Once is
@@ -130,10 +126,8 @@ export function Intake({
             />
           </div>
           <p className="hint">
-            Up to {LIMITS.totalBytes / MB} MB and {number(LIMITS.files)} files.
-            <span className="for-touch"> A phone cannot hand over a folder: zip it first, or give its address.</span> The first
-            scan downloads the scanner, about {Math.round(scannerBytes / MB)}&nbsp;MB of files, roughly half that over a
-            connection that compresses them.
+            <span className="for-touch">A phone cannot hand over a folder: zip it, or give its address. </span>
+            Up to {LIMITS.totalBytes / MB} MB and {number(LIMITS.files)} files. The first scan loads the scanner, {Math.round(scannerBytes / MB)}&nbsp;MB.
           </p>
           {problemFor("files")}
         </section>
@@ -168,59 +162,45 @@ export function Intake({
             </button>
           </div>
           <p className="hint" id="link-hint">
-            A skill on GitHub or skills.sh. GitHub then learns which skill you ask for, and nothing else.
+            On GitHub or skills.sh. GitHub sees that request, and none of your files.
           </p>
           {problemFor("link")}
         </form>
       </div>
 
-      <form className="intake-part intake-paste" onSubmit={submit}>
-        <label className="intake-title" htmlFor="paste">
-          Or paste a SKILL.md
-        </label>
-        <textarea
-          id="paste"
-          rows={4}
-          value={draft}
-          onFocus={onIntent}
-          onChange={(event) => onDraft(event.target.value)}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          autoComplete="off"
-          aria-describedby="paste-hint"
-        />
-        <div className="actions">
-          <button type="submit" className="button button-quiet">
-            Scan this text
-          </button>
-          <p className="hint" id="paste-hint">
-            {nearLimit
-              ? `${number(draft.length)} of ${number(LIMITS.pastedChars)} characters`
-              : `Up to ${number(LIMITS.pastedChars)} characters.`}
-          </p>
-        </div>
-        {problemFor("paste")}
-      </form>
+      {/* Open when the visitor comes back to a draft: it must not be out of sight. */}
+      <details className="intake-part intake-paste" open={pasting || problem?.source === "paste"} onToggle={(event) => setPasting(event.currentTarget.open)}>
+        <summary>Or paste a SKILL.md</summary>
+        <form onSubmit={submit}>
+          <label className="visually-hidden" htmlFor="paste">
+            Your SKILL.md
+          </label>
+          <textarea
+            id="paste"
+            rows={4}
+            value={draft}
+            onFocus={onIntent}
+            onChange={(event) => onDraft(event.target.value)}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            aria-describedby="paste-hint"
+          />
+          <div className="actions">
+            <button type="submit" className="button button-quiet">
+              Scan this text
+            </button>
+            <p className="hint" id="paste-hint">
+              {nearLimit
+                ? `${number(draft.length)} of ${number(LIMITS.pastedChars)} characters`
+                : `Up to ${number(LIMITS.pastedChars)} characters.`}
+            </p>
+          </div>
+          {problemFor("paste")}
+        </form>
+      </details>
 
-      {examples.length > 0 && (
-        <section className="intake-part intake-examples" aria-labelledby="examples-title">
-          <h2 id="examples-title" className="intake-title">
-            Or try an example
-          </h2>
-          <ul className="examples">
-            {examples.map((example) => (
-              <li key={example.id}>
-                <button type="button" className="example" onClick={() => onExample(example.id)}>
-                  <span className="example-title">{example.title}</span>
-                  <span className="example-text">{example.description}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {problemFor("example")}
-        </section>
-      )}
     </div>
   );
 }

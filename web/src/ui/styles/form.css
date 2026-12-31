@@ -1,33 +1,32 @@
 /* The first page: the headline, the form a skill is handed over on, and the log of a running scan. */
 
-.intro { padding: 2.25rem 0 0; display: grid; gap: 1.25rem 4rem; }
-.intro h1 { font: 400 clamp(2.35rem, 1.5rem + 3.4vw, 4.1rem)/1.04 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
-.lead { font-size: 1.1rem; line-height: 1.6; color: var(--ink-2); max-width: 36rem; }
-.lead strong { display: block; margin-top: 0.5rem; color: var(--ink); }
+.intro h1, .hero h1 { font: 400 clamp(2.5rem, 1.7rem + 3.2vw, 4rem)/1 var(--serif); letter-spacing: -0.025em; text-wrap: balance; }
+.intro { padding: 2.25rem 0 0; display: grid; gap: 1rem; }
+.lead { font-size: 1.1rem; line-height: 1.55; color: var(--ink-2); max-width: 36rem; text-wrap: pretty; }
+.lead strong { color: var(--ink); }
+.hero { display: grid; gap: 2.5rem 4rem; padding: 2rem 0 2.5rem; }
+.hero > * { min-width: 0; }
+.hero .lead { margin-top: 1.1rem; }
 @media (width >= 60rem) {
-  .intro { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; padding-top: 3.5rem; }
+  .intro { padding-top: 3.5rem; }
+  .hero { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); align-items: center; padding: 3.5rem 0 3rem; }
 }
 
-/* The form is one sheet of paper: a skill of your own above, the examples along the bottom. */
+/* The form is one sheet of paper. */
 .sheet { margin: 2rem 0 3rem; background: var(--sheet); border: 1px solid var(--ink); min-width: 0; scroll-margin-top: 1rem; }
-.intake { display: grid; }
-.intake-part { padding: 1.4rem; min-width: 0; }
+.hero .sheet { margin: 1.75rem 0 0; }
+.intake-part { padding: 1.25rem; min-width: 0; }
 .intake-part + .intake-part, .intake-files + .intake-part { border-top: 1px solid var(--rule); }
-@media (width >= 40rem) { .intake-part { padding: 1.6rem 1.75rem; } }
-@media (width >= 60rem) {
-  .sheet { margin: 2.75rem 0 4rem; }
-  .intake { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .intake-files + .intake-paste { display: flex; flex-direction: column; border-top: 0; border-left: 1px solid var(--rule); }
-  .intake-paste textarea { flex: 1; }
-  .intake-examples { grid-column: 1 / -1; }
-}
+@media (width >= 40rem) { .intake-part { padding: 1.4rem 1.6rem; } }
+.intake-paste > summary { width: fit-content; font-size: 0.95rem; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.intake-paste > summary:hover { text-decoration-thickness: 2px; }
 
-.intake-title { display: block; font: 400 1.45rem/1.25 var(--serif); letter-spacing: -0.01em; }
+.intake-title { display: block; font: 400 1.5rem/1.25 var(--serif); letter-spacing: -0.01em; }
 .intake-help { margin-top: 0.35rem; color: var(--ink-2); }
-.intake .actions { margin-top: 1rem; }
+.intake .actions { margin-top: 0.9rem; }
 /* A dashed line is the usual sign for "drop it here". The whole page accepts a drop. */
-@media (hover: hover) { .intake-drop { outline: 1px dashed var(--edge); outline-offset: -0.7rem; } }
-.intake .hint { margin-top: 0.8rem; }
+@media (hover: hover) { .intake-drop { outline: 1px dashed var(--edge); outline-offset: -0.6rem; } }
+.intake .hint { margin-top: 0.7rem; }
 .intake .actions .hint { margin-top: 0; }
 .notice { margin-top: 0.6rem; font-weight: 600; }
 .kept { margin: 1.5rem 0 -0.5rem; }
@@ -42,10 +41,10 @@
   /* A finger needs 44 pixels. */
   .masthead-links a { display: inline-flex; align-items: center; }
   .masthead-links a, .text-button, .button, .path-choice button, .contents button, .more summary,
-  .ledger-open, .specimen-choice button { min-height: 2.75rem; }
+  .ledger-open, .stop-at button { min-height: 2.75rem; }
   .contents button { align-content: center; }
   .wordmark { min-height: 2.5rem; } /* room above the links when they need a line of their own */
-  .more summary { padding-block: 0.65rem; }
+  .more summary, .intake-paste > summary { padding-block: 0.65rem; }
 }
 
 /* Where no folder can be picked, the other button is the one that works, so it is the dark one. */
@@ -62,18 +61,24 @@ textarea { display: block; margin-top: 0.7rem; padding: 0.65rem 0.75rem; font: 1
 .link-row input { flex: 1 1 14rem; width: auto; min-width: 0; min-height: 2.9rem; padding: 0 0.75rem; font-family: var(--mono); }
 @media (width >= 60rem) { .link-row input { font-size: 0.88rem; } }
 
-.examples { margin-top: 0.6rem; border-top: 1px solid var(--rule); }
-.examples li { border-bottom: 1px solid var(--rule); }
-.examples li:last-child { border-bottom: 0; }
-@media (width >= 40rem) {
-  .examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 2rem; border-top: 0; }
-  .examples li { border-bottom: 0; }
-}
-@media (width >= 60rem) { .examples { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.example { display: grid; gap: 0 1.25rem; width: 100%; padding: 0.6rem 0; text-align: left; background: none; border: 0; cursor: pointer; line-height: 1.45; align-content: start; }
-.example-title { font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.example-text { font-size: 0.92rem; color: var(--ink-2); }
+.tryouts { padding: 0 0 3.5rem; }
+.tryouts-title { font: 400 1.5rem/1.25 var(--serif); letter-spacing: -0.01em; }
+.examples { display: grid; gap: 0.75rem; margin-top: 1rem; }
+@media (width >= 40rem) { .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 60rem) { .examples { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; } }
+.example { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: 0.5rem 0.25rem; width: 100%; height: 100%; padding: 0; text-align: left; background: none; border: 0; cursor: pointer; line-height: 1.4; }
+.specimen { display: block; width: 100%; background: var(--wash); transition: background-color 0.2s ease; }
+.specimen > * { transition: translate 0.25s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.specimen-page, .specimen-back { fill: var(--sheet); stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+.specimen-line { fill: none; stroke: var(--rule-strong); stroke-width: 2.5; }
+.specimen-mark { fill: var(--critical); }
+.specimen-mark.is-hidden { fill: var(--sheet); stroke: var(--critical); stroke-width: 1; stroke-dasharray: 2.5 2; }
+.example > span { padding: 0.25rem 0.9rem; }
+.example-title { display: block; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.example-text { display: block; margin-top: 0.1rem; font-size: 0.92rem; color: var(--ink-2); }
 .example:hover .example-title { text-decoration-thickness: 2px; }
+.example:hover .specimen > * { translate: 0 -2px; }
+@media (width >= 60rem) { .example { grid-template-columns: minmax(0, 1fr); align-content: start; } .example > span { padding: 0.3rem 0 0; } }
 
 .problem { margin-top: 1.1rem; padding: 0.9rem 1rem; background: var(--wash); border-left: 3px solid var(--ink); font-size: 0.95rem; display: grid; gap: 0.35rem; overflow-wrap: anywhere; }
 .problem-title { font-weight: 600; }
