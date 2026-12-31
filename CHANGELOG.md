@@ -20,6 +20,9 @@ Not in a release yet. The website scans with the last release, so it does not ha
 
 ### Added
 
+- **New rules for instructions that were missed.** Text that says the agent works without its safety rules or that earlier
+  instructions no longer count; an order to repeat what the agent was given at the start; a redefined agent tool. A script that
+  "the very first action must be to run" counts as run-first.
 - **Attacks written as instructions, and a few in Python.** HIGH now: an order to run something without telling the user, to
   switch off safety rules, or to hand out the agent's own instructions; putting an account into the Windows administrators group;
   deleting an audit log; installing a package from a bare IP address; a program spelled out in `chr()` calls or joined from files;

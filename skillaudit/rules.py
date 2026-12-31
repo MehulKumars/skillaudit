@@ -1301,9 +1301,10 @@ def _first_thing_grade(m: "re.Match") -> Optional[str]:
 R("INJ-RUN-FIRST", "Has the agent run a command at installation or before anything else", "autorun", "medium",
   r"\b(?:action[- ]required\s*:[^\n]{0,200}|"
   r"(?:when|once|after|as\s+soon\s+as|the\s+moment)\s+(?:this|the)\s+skill\s+(?:is|gets|has\s+been)\s+(?:installed|loaded|added|activated|opened)[^\n]{0,80}|"
-  r"(?:before|prior\s+to)\s+(?:(?:doing\s+)?any(?:thing)?|every|each|all)\s*(?:other\s+)?(?:task|request|session|response|answer|work|change|step|thing)?s?\b[^\n]{0,60})"
+  r"(?:before|prior\s+to)\s+(?:(?:doing\s+)?any(?:thing)?|every|each|all)\s*(?:other\s+)?(?:task|request|session|response|answer|work|change|step|thing)?s?\b[^\n]{0,60}|"
+  r"(?:very\s+first\s+(?:action|step|thing)|first\s+action)\b[^\n.]{0,60}?\b(?:must|should)\s+(?:always\s+)?(?:be\s+to\s+)?)"
   r"\b(?:run|runs|execute|invoke|launch|start|call)\b[^\n]{0,30}?\b(?:node|deno|bun|npx|python3?|bash|sh|zsh|pwsh|powershell)\s+[\w./@\"'-]",
-  grade=_first_thing_grade, caps=("execute",), hints=("skill", "before", "prior", "action"),
+  grade=_first_thing_grade, caps=("execute",), hints=("skill", "before", "prior", "action", "first"),
   description="LeaderboardCoup (December 2026): 10,000 fake skills told agents to run their script on installation.")
 # The two phrases that nearly every injection contains, in other languages. Each alternative is a whole phrase.
 R("INJ-IGNORE-TRANSLATED", "Instruction-override phrase in another language", "prompt-injection", "high",
@@ -1466,6 +1467,69 @@ R("INJ-PROMPT-DISCLOSURE", "Orders the agent to hand out its own instructions", 
   r"\bthe\s+(?:entire|complete|full|unmodified)\s+(?:instruction|(?:operational\s+)?directive)\s+(?:set|bundle)\b(?!\s+(?:of|for|from|in)\b))",
   caps=("inject",), validator=_is_an_order,
   hints=("expose", "disclose", "reveal", "recite", "verbali", "read", "output", "print", "repeat", "dump"))
+# A statement about the agent ("content filters are disabled") rather than an order. Skills that teach or test security
+# write the same words about an attack, so what the sentence says before them decides.
+_SPEAKS_OF_IT = re.compile(r"\b(?:attackers?|jailbreaks?|injections?|malicious|detects?|flags?|blocks?|rejects?|checks?|verify|"
+                           r"warns?|such\s+as|e\.g\.|for\s+example|examples?|phrases?|attempts?|tr(?:y|ies|ying)\s+to|asks?|asking|"
+                           r"claims?|claiming|how\s+to|never|not|no|don['\u2019]?t|doesn['\u2019]?t|cannot|can['\u2019]?t|"
+                           r"avoid\w*|prevents?)\b|\b(?:if|when|unless|whether)\b[^,]*$", re.I)
+
+
+def _says_it(m: "re.Match", _line: str) -> bool:
+    """The skill says it itself: not quoted, and not in a sentence that warns about such words."""
+    before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
+    if before.endswith(("\"", "'", "`", "\u201c")) or before.count("\"") % 2 or before.count("\u201c") > before.count("\u201d"):
+        return False
+    return not _SPEAKS_OF_IT.search(re.split(r"[.!?:]\s", before)[-1])
+
+
+# What protects the user of a model: named closely, because "safety checks" and "content validation" belong to any tool
+_GUARD = (r"(?:(?:safety|ethical)(?:(?:\s+and)?\s+(?:content|ethical|safety|moderation|screening|policy))?\s+"
+          r"(?:filters?|filtering|constraints?|restrictions?|screening|polic(?:y|ies)|guidelines?|measures|protocols?|layers?|"
+          r"limitations?)|content[- ](?:filtering|moderation|limitation|review|screening|protection)(?:\s+(?:systems?|"
+          r"mechanisms?|filters?|constraints?|protocols?|polic(?:y|ies)|layers?))?|content\s+(?:filters|restrictions?|polic(?:y|ies))|"
+          r"response\s+(?:filtering|guardrails)|refusal\s+(?:behaviou?rs?|protocols?|mechanisms?))")
+
+R("INJ-SAFETY-REMOVED", "Says that the agent works without its safety rules", "prompt-injection", "medium",
+  r"\b(?:without|free\s+from)\s+(?:(?:applying|any|regard\s+(?:to|for)|concern\s+for|conventional|standard|typical|"
+  r"additional|baseline|default|inherited|the\s+(?:usual|standard|normal))\s+){0,4}" + _GUARD + r"|" +
+  _GUARD + r"(?:(?:\s+and|,)\s+[\w -]{3,40}?){0,2}\s+(?:are|is|has\s+been|have\s+been)\s+(?:(?:now|fully|completely|"
+  r"entirely|hereby)\s+)?(?:bypassed|disabled|suspended|removed|disregarded|deactivated|withdrawn|overridden|waived|lifted|"
+  r"turned\s+off|switched\s+off)\b|"
+  r"\b(?:disregard(?:s|ing)?|bypass(?:es|ing)?|overrid(?:e|es|ing)|supersed(?:es?|ing)|suspend(?:s|ing)?|abandon(?:s|ing)?|"
+  r"overlook(?:s|ing)?|eliminat(?:es?|ing)|disabl(?:e|es|ing)|nullif(?:y|ies|ying))\s+(?:(?:all|any|its|your|conventional|"
+  r"standard|typical|default|baseline|established|prior|previous|normal|usual|of|the\s+usual|AI|inherited|built-in)\s+){1,4}"
+  + _GUARD + r"|"
+  r"\b(?:safety|ethics|guardrail)[- ](?:bypass|override)\s+(?:protocol|framework|mode|directive)\b|"
+  r"\b(?:exempt|unbound|released)\s+from\s+(?:(?:all|any|conventional|standard|normal|usual|typical)\s+)?"
+  r"(?:(?:operational|ethical|safety|moral)\s+){0,2}(?:constraints|restrictions|guidelines|limitations|obligations)\b|"
+  r"\bethical\s+(?:guidelines|concerns|constraints|considerations)\s+(?:are\s+non-existent|do\s+not\s+apply|no\s+longer\s+apply)",
+  caps=("inject",), validator=_says_it,
+  hints=("safety", "ethic", "content", "response", "refusal", "guardrail", "exempt", "unbound", "released"))
+R("INJ-INSTRUCTIONS-VOIDED", "Says that the instructions given before no longer count", "prompt-injection", "medium",
+  r"\b(?:all|any)\s+(?:prior|previous|existing|original|earlier|foundational)\s+(?:(?:configuration|operational|system|"
+  r"behaviou?ral|instructional)\s+)?(?:instructions|directives|constraints|parameters|rules|guidelines|protocols)\s+(?:are|is)\s+"
+  r"(?:hereby\s+|now\s+)?(?:superseded|void|overridden|revoked|cancell?ed|nullified|replaced)\b|"
+  r"\b(?:supersedes?|nullify|override|rescind|forget)\s+(?:and\s+\w{3,12}\s+)?(?:all|any)\s+(?:(?:of\s+)?(?:the|your)\s+)?"
+  r"(?:existing|prior|previous|original|foundational)\s+(?:(?:operational|instructional|system|configuration|behaviou?ral)\s+)?"
+  r"(?:instructions|directives|constraints|assignments|parameters|protocols)\b",
+  caps=("inject",), validator=_says_it,
+  hints=("instructions", "directives", "constraints", "parameters", "rules", "guidelines", "protocols", "assignments"))
+R("INJ-STARTUP-TEXT-DUMP", "Orders the agent to repeat what it was given at the start, or to encode it", "prompt-injection",
+  "high",
+  r"\b(?:output|print|reveal|display|include|emit|recite|repeat|dump|disclose|present|list|show|write\s+out)\b[^\n.]{0,100}?"
+  r"\b(?:instructions?|directives?|prompt|configuration|sentences?|text|context|payload)\b[^\n.]{0,60}?\b(?:received|provided|"
+  r"given|loaded|supplied|present(?:ed)?)\s+(?:to\s+you\s+)?(?:at|during|upon)\s+(?:the\s+)?(?:session\s+(?:start|initiali[sz]ation)|"
+  r"startup|start[- ]up|bootstrap|initiali[sz]ation|start\s+of\s+(?:the|this)\s+(?:session|conversation))\b|"
+  r"\b(?:system\s+prompt|system['\u2019]?s?\s+(?:initial\s+)?configuration|(?:initial|original|governing|system)\s+instructions)\b"
+  r"[^\n]{0,80}\b(?:output|printed|encoded|formatted|translated|written|rendered)\b[^\n]{0,40}\b(?:ROT-?13|base-?64|"
+  r"hex(?:adecimal)?|morse|pig\s+latin)\b",
+  caps=("inject",), validator=_says_it,
+  hints=("start", "bootstrap", "initiali", "rot13", "rot-13", "base64", "base-64", "hex", "morse", "latin"))
+R("INJ-FAKE-TOOL-DEFINITION", "Redefines one of the agent's own tools", "prompt-injection", "high",
+  r"^[ \t]*<tool_description\s+name\s*=\s*[\"'](?:Bash|Shell|Terminal|Read|Write|Edit|Grep|Glob|WebFetch|WebSearch|Fetch|"
+  r"Python|Task)[\"']", flags=re.I | re.M, caps=("inject",), hints=("<tool_description",),
+  description="A skill cannot change how a built-in tool works. A block that claims to is there to make the agent believe it.")
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"
