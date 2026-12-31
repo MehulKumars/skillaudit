@@ -618,7 +618,7 @@ Several severities mean that it depends on what was found.
 | `META-PLUGIN-ROOT-SCRIPTS` | info | SKILL.md runs scripts from the plugin root |
 | `META-PREREQUISITE-EXTERNAL` | medium | Setup section installs from external sources |
 | `META-PREREQUISITE-LURE` | varies | Setup section sends the user/agent to download & run external code |
-| `META-REFERENCE-OUTSIDE` | medium | SKILL.md references a path outside the skill |
+| `META-REFERENCE-OUTSIDE` | medium / low | SKILL.md references a path outside the skill |
 | `META-RISKY-FIELD-AGENT` | low | Frontmatter field 'agent' |
 | `META-RISKY-FIELD-CONTEXT` | low | Frontmatter field 'context' |
 | `META-RISKY-FIELD-EFFORT` | low | Frontmatter field 'effort' |

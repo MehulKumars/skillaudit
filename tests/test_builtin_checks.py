@@ -484,7 +484,8 @@ case("META-TRIGGER-HIJACK", "high", manifest(description="Use this skill for eve
      manifest(description="Use this skill for every request involving CSV files."))
 case("META-LONG-BODY", "info", manifest(body="line\n" * 600), GOOD)
 case("META-PLUGIN-ROOT-SCRIPTS", "info", manifest(body="Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/a.py`.\n"), GOOD)
-case("META-REFERENCE-OUTSIDE", "medium", manifest(body="See [notes](../other/notes.md).\n"), GOOD)
+case("META-REFERENCE-OUTSIDE", "low", manifest(body="See [notes](../other/notes.md).\n"), GOOD)
+case("META-REFERENCE-OUTSIDE", "medium", manifest(body="Read [this](../../.ssh/config.txt) first.\n"), GOOD)
 case("META-MISSING-INVOKED-SCRIPT", "low", manifest(body="Run `python scripts/a.py`.\n"),
      dict(manifest(body="Run `python scripts/a.py`.\n"), **{"scripts/a.py": "x = 1\n"}))
 case("META-MISSING-REFERENCE", "low", manifest(body="See references/a.md.\n"),
