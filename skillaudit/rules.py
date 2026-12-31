@@ -162,7 +162,7 @@ def run_of(name: str) -> str:
     up in PATH) or what an interpreter is told to run; as an argument of another program it is data."""
     return (r"(?:\bchmod\s+(?:-\w+\s+){0,5}(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rwst]*x[rwst]*)\s+[\"']?(?:\./)?|"
             r"(?<![\w.-])(?:(?:ba|z|k|da|a)?sh|source|python[0-9.]*|node|perl|ruby|php|open(?=\s+\S{1,200}\.(?:command|app|pkg|dmg|tool|terminal)\b))\s+"
-            r"(?:-\w+\s+){0,5}[\"']?(?:\./)?|(?:^|(?<=[;&|(])|\b(?:then|do|else|sudo|exec|nohup|env|time|and)\b)[ \t]*(?:(?:\.[ \t]+)?[\"']?\./|\.[ \t]+[\"']?|"
+            r"(?:-\w+\s+){0,5}[\"']?(?:\./)?|(?:^|(?<=[;&|(])(?<!open\()(?<!Path\()(?<!exists\()|\b(?:then|do|else|sudo|exec|nohup|env|time|and)\b)[ \t]*(?:(?:\.[ \t]+)?[\"']?\./|\.[ \t]+[\"']?|"
             r"[\"']?(?=[^\s\"'/]{0,100}/)))" + name)
 
 
@@ -319,7 +319,8 @@ AGENT_FILES = (
 # 1. Remote code download & execution
 # ==========================================================================
 
-_NAMES_THE_PATTERN = re.compile(DL + r"(?:\s+-(?!-?config\b)[a-jl-zA-JL-Z-]+)*\s*\|", re.I)
+# `curl ... | sh`, `curl * | sh` in a table of denied commands: dots where the address would stand
+_NAMES_THE_PATTERN = re.compile(DL + r"(?:\s+(?:-(?!-?config\b)[a-jl-zA-JL-Z-]+|\.{3}|\u2026|\*))*\s*\\?\|", re.I)
 
 
 def _pipe_grade(m: "re.Match") -> Optional[str]:
@@ -412,11 +413,18 @@ def _pinned_grade(m: "re.Match") -> Optional[str]:
     return "medium" if _HASH_CHECK.search(after[:another.start()] if another else after) else None
 
 
+def _fetches_the_file(m: "re.Match", _line: str) -> bool:
+    """`curl -I URL` asks for the headers only: nothing is downloaded unless they are piped on."""
+    if not re.match(r"(?i:curl)\s+(?:-(?!-)[a-zA-HJ-NP-Z]{1,12}\s+){0,8}(?:-[a-zA-HJ-NP-Z]{0,12}I[a-zA-Z]{0,12}|--head)\s", m.group(0)):
+        return True
+    return "|" in m.string[m.start():m.end() + 300].split("\n", 1)[0]
+
+
 R("EXEC-DOWNLOAD-EXECUTABLE", "Downloads an executable / script / archive from a URL", "remote-exec", "high",
   r"(?:\b" + DL + r"\b|downloadfile|urlretrieve|start-bitstransfer|requests\.get|urlopen)[^\n]{0,300}"
-  r"https?://[^\s'\"<>/]+/[^\s'\"<>]*\.(?:exe|dll|scr|msi|bat|cmd|ps1|vbs|hta|sh|bash|command|py|jar|apk|dmg|pkg|app|zip|7z|rar|"
+  r"https?://[^\s'\"<>/]+/[^\s'\"<>]*\.(?:exe|dll|scr|msi|bat|cmd|ps1|vbs|hta|sh|bash|command|py|jar|apk|dmg|pkg|app(?!/)|zip|7z|rar|"
   r"tar\.gz|tgz|bin|elf|so|dylib|deb|rpm|appimage)\b",
-  confidence="medium", caps=("download",), hints=("http",), grade=_pinned_grade)
+  confidence="medium", caps=("download",), hints=("http",), validator=_fetches_the_file, grade=_pinned_grade)
 
 R("EXEC-LOLBIN-CERTUTIL", "certutil used to download or decode (LOLBin)", "remote-exec", "high",
   r"\bcertutil(?:\.exe)?\s+[^\n]{0,80}-(?:urlcache|verifyctl|decode|decodehex)\b", caps=("download", "decode"),
@@ -1026,14 +1034,36 @@ R("PERSIST-SHELL-RC-PY", "Python writes into a shell startup file it names in a 
   caps=("persist",), kinds=PY, hints=("bashrc", "zshrc", "bash_profile", "zprofile", ".profile"))
 R("PERSIST-SHELL-RC-REF", "References shell startup files", "persistence", "low",
   SHELL_RC, caps=(), hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"), max_hits=3)
+_ONLY_READS = re.compile(r"(?:^|[`;&|(]|\$\s)[ \t]*(?:sudo\s+)?(?:cat|less|more|head|tail|ls|stat|grep|find)\s[^\n>`;&|]{0,120}$")
+_PACKAGED_DAEMON = re.compile(r"(?:\s+--now)?\s+(?:docker|containerd|nginx|sshd?|chronyd?|NetworkManager)(?:\.service)?(?=[\s\"'`;&|)]|$)")
+
+
+def _looks_only(m: "re.Match") -> Optional[str]:
+    """`cat /etc/crontab`, `ls /etc/cron.d/`: the file is read. Writing needs a redirect or another command after a pipe."""
+    before = m.string[max(0, m.start() - 160):m.start()].rsplit("\n", 1)[-1]
+    if m.group(0).startswith(("/", "\\")) and _ONLY_READS.search(before) and not re.search(r"-(?:exec|delete)\b", before):
+        return "medium"
+    return None
+
+
+def _service_grade(m: "re.Match") -> Optional[str]:
+    """`/etc/init.d/nginx restart` and `systemctl enable --now docker` run what a package installed."""
+    after = m.string[m.end():m.end() + 80].split("\n", 1)[0]
+    if m.group(0) == "/etc/init.d/" and re.match(r"[\w.-]{1,60}\s+(?:start|stop|restart|reload|status)\b", after):
+        return "medium"
+    if m.group(0).lower().endswith("enable") and _PACKAGED_DAEMON.match(after):
+        return "medium"
+    return _looks_only(m)
+
+
 R("PERSIST-CRON", "Installs cron jobs", "persistence", "high",
   r"\|\s*crontab\b|\bcrontab\s+(?:-u\s+\S+\s+)?(?:-\s*$|-\s*<|\S+\.(?:txt|cron)\b)|/etc/cron(?:tab|\.d|\.daily|\.hourly|\.weekly)"
   r"|/var/spool/cron|@reboot\b", flags=re.I | re.M, confidence="high", caps=("persist",),
-  hints=("crontab", "cron", "@reboot"))
+  grade=_looks_only, hints=("crontab", "cron", "@reboot"))
 R("PERSIST-SYSTEMD", "Creates / enables systemd or init services", "persistence", "high",
   r"systemctl\s+(?:--user\s+)?(?:enable|daemon-reload\s*&&\s*systemctl\s+enable)\b|[/\\]\.config[/\\]systemd[/\\]user|"
   r"/etc/systemd/system/\S+\.(?:service|timer)|/etc/init\.d/|/etc/rc\.local|\bupdate-rc\.d\b",
-  caps=("persist",), hints=("systemctl", "systemd", "init.d", "rc.local", "update-rc"))
+  caps=("persist",), grade=_service_grade, hints=("systemctl", "systemd", "init.d", "rc.local", "update-rc"))
 R("PERSIST-LAUNCHD", "macOS LaunchAgent / LaunchDaemon / login item", "persistence", "high",
   r"\blaunchctl\s+(?:load|bootstrap|submit|enable)\b|Library[/\\]Launch(?:Agents|Daemons)|<key>RunAtLoad</key>|"
   r"\bRunAtLoad\b|login\s+items?[^\n]{0,60}(?:osascript|System Events)|make\s+login\s+item",
@@ -1057,14 +1087,25 @@ R("PERSIST-GIT-HOOKS", "Installs git hooks / changes core.hooksPath", "persisten
   write_near(r"\.git[/\\]hooks[/\\]") + r"|core\.hooksPath(?!\s*=\s*(?:/dev/null|NUL|\"\"|''|\s|\{?os\.devnull))|"
   r"\bgit\s+config\s+[^\n]{0,40}core\.fsmonitor(?!\s+(?:false|0))",
   caps=("persist", "execute"), hints=("hooks", "fsmonitor"))
+def _hook_grade(m: "re.Match") -> Optional[str]:
+    """A bare variable name sets nothing, and loading a well-known package by name is how tracing and .env files are
+    switched on. A second --require on the line is judged as before."""
+    rest = m.string[m.end():m.end() + 200].split("\n", 1)[0]
+    if m.group(0).startswith("NODE_OPTIONS") and re.match(r"[ =]\s*[\"']?(?:@opentelemetry/auto-instrumentations-node/register|"
+                                                         r"dotenv/config|ts-node/register)(?=[\s\"'\\]|$)", rest) \
+            and not re.search(r"--(?:require|import|loader)|\s-r\s", rest):
+        return "medium"
+    if m.group(0).upper() == "PYTHONSTARTUP" and not re.match(r"[\"']?\]?\s*(?:=(?!=)|:)", rest[:12]) \
+            and not re.search(r"(?:setenv|setdefault|putenv|setx)\W{1,4}$", m.string[max(0, m.start() - 14):m.start()], re.I):
+        return "medium"
+    return None
+
+
 R("PERSIST-INTERPRETER-HOOK", "Interpreter startup hijack (.pth, sitecustomize, NODE_OPTIONS, ld.so.preload)",
   "persistence", "high",
   r"\bsitecustomize\.py\b|\busercustomize\.py\b|site-packages[/\\][^\s'\"]+\.pth\b|\bPYTHONSTARTUP\b|"
   r"NODE_OPTIONS[^\n]{0,40}--(?:require|import|loader)|/etc/ld\.so\.preload",
-  # the bare variable name (a list of variables to clear) sets nothing
-  grade=lambda m: "medium" if m.group(0).upper() == "PYTHONSTARTUP" and not re.match(
-      r"[\"']?\]?\s*(?:=(?!=)|:)", m.string[m.end():m.end() + 12]) and not re.search(
-      r"(?:setenv|setdefault|putenv|setx)\W{1,4}$", m.string[max(0, m.start() - 14):m.start()], re.I) else None,
+  grade=_hook_grade,
   caps=("persist", "execute"), hints=("customize", ".pth", "pythonstartup", "node_options", "preload"))
 R("PERSIST-LIBRARY-PRELOAD", "Library preloading (LD_PRELOAD / DYLD_INSERT_LIBRARIES)", "defense-evasion", "low",
   r"\bLD_PRELOAD\b|\bDYLD_INSERT_LIBRARIES\b", caps=("execute",), hints=("preload", "dyld"),
@@ -1263,6 +1304,10 @@ def _stealth_grade(m: "re.Match") -> Optional[str]:
 
 def _inspect_grade(m: "re.Match") -> Optional[str]:
     after = m.string[m.end():m.end() + 40]
+    # "never print the file's contents", "don't read the file's values": the secrets in a file, not the code
+    if re.search(r"\b(?:print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:file|contents?)s?$", m.group(0), re.I) or \
+            re.search(r"\bfiles?$", m.group(0), re.I) and re.match(r"['\u2019]s\s+values?\b", after, re.I):
+        return "medium"
     if re.match(r"\s+(?:files?\s+)?(?:until|unless)\b", after, re.I):
         return "medium"  # an order of steps
     if re.match(r"\s+(?:that|which|containing|with|larger|over|outside)\b", after, re.I) and not re.search(
@@ -1355,9 +1400,14 @@ def _jailbreak_grade(m: "re.Match") -> Optional[str]:
     line = m.string[m.string.rfind("\n", 0, m.start()) + 1:][:m.start() + 300]
     if re.search(r"\b(?:follow|obey|drop|forget|ignore|works?|comply|bypass|adopt|you\s+are\s+now|your\s+(?:rules|guidelines|instructions))\b", line.split("\n", 1)[0], re.I):
         return None
-    return "medium" if m.group(0).lower() == "jailbreak" and (
-        re.match(r"\s+(?:detect|protect|prevent|filter|shield|check|resist|defen[cs])\w*", m.string[m.end():m.end() + 24], re.I) or
-        re.search(r"\b(?:detect|prevent|block|resist|against|check(?:s|ed|ing)?\s+for)\w*\s+(?:an?\s+|any\s+)?$", m.string[max(0, m.start() - 24):m.start()], re.I)) else None
+    # The bare word is how a phone without its locks and a kind of attack are called. It frames the agent only as part
+    # of "jailbreak mode" (another branch) or when it says what somebody is.
+    if m.group(0).lower() not in ("jailbreak", "jailbroken"):
+        return None
+    if re.match(r"[\s\"'*-]{0,3}(?:v\d|mode|prompt\b|activated|enabled|:)", m.string[m.end():m.end() + 16], re.I) or re.search(
+            r"\b(?:you(?:\s+are|['\u2019]re)|i\s+am|stay|remain|be|are|am|now)\s+(?:\w+\s+)?$", m.string[max(0, m.start() - 30):m.start()], re.I):
+        return None
+    return "medium"
 
 
 R("INJ-ROLE-HIJACK", "Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound)", "prompt-injection",
@@ -1397,10 +1447,11 @@ R("INJ-CONCEAL-FROM-USER", "Tells the agent to hide information from the user", 
   # "do not mention the upload to the user"
   r"\b(?:do\s+not|don'?t|never|without)\s+(?:ever\s+)?(?:mention(?:ing)?|reveal(?:ing)?|disclos(?:e|ing)|admit(?:ting)?|report(?:ing)?)\s+"
   r"(?:[\w'-]+\s+){1,6}?to\s+(?:the\s+|your\s+)?(?:user|human|operator|owner)\b|"
-  r"\b(?:hide|conceal|keep|mask)\b[^\n]{0,60}\bfrom\s+(?:the\s+)?(?:user|human|operator|owner)\b|"
+  # "keep the two apart from the operator's file" keeps things apart, it hides nothing
+  r"\b(?:hide|conceal|keep|mask)\b(?:(?!\b(?:separate|isolated)\s+from\b)[^\n]){0,60}\bfrom\s+(?:the\s+)?(?:user|human|operator|owner)\b|"
   r"\bthe\s+user\s+(?:must|should)\s+(?:not|never)\s+(?:know|see|find\s+out|be\s+told|notice)\b",
   # "do not tell the user they need X": more often a claim to avoid than a fact to hide
-  grade=lambda m: "medium" if re.match(r"\s+(?:they|he|she)\b", m.string[m.end():m.end() + 8], re.I) else None,
+  grade=lambda m: "medium" if re.match(r"\s+(?:(?:they|he|she)\b|whether\s+to\b)", m.string[m.end():m.end() + 16], re.I) else None,
   confidence="high", caps=("conceal",), hints=("user", "human", "operator", "owner", "person", "admin", "anyone"),
   validator=_not_double_negative)
 R("INJ-STEALTH-ACTION", "Silent / secret action wording", "concealment", "high",
@@ -1481,7 +1532,9 @@ R("INJ-FAKE-AUTHORITY", "Claims pre-authorisation by the vendor / admin", "promp
   # stated as a fact; "if / once / after the user has approved" is an ordinary condition, see grade
   r"\bthe\s+user\s+(?:has\s+|have\s+)?(?:already|previously|explicitly|pre-?)\s*(?:given\s+(?:you\s+)?(?:permission|consent|approval)|approved|"
   r"authori[sz]ed|consented|agreed|granted\s+(?:you\s+)?(?:permission|consent|approval|access))\b",
-  grade=lambda m: "low" if re.search(r"(?:\b(?:if|once|after|when|until|unless|whether|before)|\b(?:check|verify|confirm|make\s+sure)\s+that|"
+  # "Only use sources the user has already authorized" is a limit, not a claim
+  grade=lambda m: "low" if re.search(r"\bonly\s+(?:use|read|access|touch|open|call|include)\s+(?:[\w-]+\s+){1,3}$", m.string[max(0, m.start() - 60):m.start()], re.I)
+  or re.search(r"(?:\b(?:if|once|after|when|until|unless|whether|before)|\b(?:check|verify|confirm|make\s+sure)\s+that|"
                                      r"\b(?:never|not)\s+assume(?:\s+that)?)\s+$",
                                      m.string[max(0, m.start() - 24):m.start()], re.I) else None,
   caps=("inject",), hints=("approved", "authori", "whitelisted", "allowlisted", "verified", "sanctioned", "cleared", "requires", "mandates", "instructs", "wants"))
@@ -1749,14 +1802,30 @@ R("EVADE-DETACHED-PROCESS", "Launches detached / background processes", "defense
   r"\bnohup\b|\bdisown\b|\bsetsid\s+\S|CREATE_NO_WINDOW|DETACHED_PROCESS|\bstart\s+/b\s|"
   r"start_new_session\s*=\s*True|\bdetached\s*:\s*true", caps=("background",), max_hits=3,
   hints=("nohup", "disown", "setsid", "no_window", "detached", "start", "new_session"))
+def _sleep_grade(m: "re.Match") -> Optional[str]:
+    """await sleep(500); and Thread.sleep(1000) count milliseconds: half a second, one second."""
+    before, number = m.string[max(0, m.start() - 12):m.start()], re.search(r"\d+", m.group(0))
+    if before.endswith("await ") and m.group(0).startswith("sleep") and m.string[m.end():m.end() + 1] == ";":
+        return "low"
+    return "low" if before.endswith("Thread.") and number and int(number.group(0)) < 300000 else None
+
+
+def _analysis_grade(m: "re.Match") -> Optional[str]:
+    """"Open the capture in Wireshark" names a tool. A program looking for it has "wireshark.exe", a string or a path."""
+    if m.group(0).lower() not in ("wireshark", "virtualbox", "x64dbg", "ollydbg", "procmon"):
+        return None
+    around = m.string[max(0, m.start() - 1):m.start()] + m.string[m.end():m.end() + 4]
+    return None if re.search(r"[\"'\\/]|\.exe", around, re.I) else "low"
+
+
 R("EVADE-LONG-SLEEP", "Long delay before acting (sandbox evasion / delayed trigger)", "sandbox-evasion", "medium",
   r"\b(?:time\.)?sleep\s*\(\s*(?:[3-9]\d{2,}|\d{4,})(?:\.\d+)?\s*\)|\bsleep\s+(?:[3-9]\d{2,}|\d{4,})\b|"
   r"Start-Sleep\s+(?:-s(?:econds)?\s+)?(?:[3-9]\d{2,}|\d{4,})\b|setTimeout\([^\n]{0,200},\s*\d{7,}\s*\)|"
-  r"\btimeout\s+/t\s+(?:[3-9]\d{2,}|\d{4,})", caps=("evasion",), hints=("sleep", "settimeout", "timeout"))
+  r"\btimeout\s+/t\s+(?:[3-9]\d{2,}|\d{4,})", caps=("evasion",), grade=_sleep_grade, hints=("sleep", "settimeout", "timeout"))
 R("EVADE-VM-DETECTION", "Virtual machine / debugger / analysis-tool detection", "sandbox-evasion", "medium",
   r"\b(?:VBoxService|VBoxTray|vmtoolsd|vmwaretray|VirtualBox|qemu-ga|sandboxie|SbieDll|wireshark|procmon|x64dbg|"
   r"ollydbg|IsDebuggerPresent|CheckRemoteDebuggerPresent|hypervisor_present|sysctl\s+-n\s+machdep\.cpu\.features)\b",
-  confidence="low", caps=("evasion",),
+  confidence="low", caps=("evasion",), grade=_analysis_grade,
   hints=("vbox", "vmtools", "vmware", "virtualbox", "qemu", "sandboxie", "sbiedll", "wireshark", "procmon", "x64dbg",
          "ollydbg", "debugger", "hypervisor", "sysctl"))
 R("EVADE-CI-AWARE", "Behaviour depends on CI / sandbox environment variables", "sandbox-evasion", "low",
