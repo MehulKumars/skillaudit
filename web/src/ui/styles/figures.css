@@ -116,3 +116,49 @@
 [data-weight="weak"] .weighed-span, [data-weight="unknown"] .weighed-span { background: var(--rule-strong); }
 
 @media (forced-colors: active) { .hundred rect, .weighed-line > span, .key-ordinary, .key-malicious { forced-color-adjust: none; } }
+
+/* ---------------------------------------------------------------- what one skill can reach */
+
+.reach-choice { margin: 1.5rem 0 0; }
+.reach-sheet { display: grid; gap: 1.75rem 2.75rem; margin-top: 1.25rem; padding: 1rem; background: var(--sheet); border: 1px solid var(--ink); }
+.reach-sheet > * { min-width: 0; }
+@media (width >= 40rem) { .reach-sheet { padding: 1.75rem; } }
+@media (width >= 68rem) { .reach-sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+.reach-map { display: block; width: 100%; max-width: 32rem; margin-inline: auto; }
+.reach-map text { text-anchor: middle; fill: var(--ink); }
+.reach-home { fill: var(--wash); stroke: var(--rule-strong); }
+.reach-home-name { font: 13px var(--sans); }
+.reach-place rect { fill: var(--sheet); stroke: var(--rule-strong); }
+.reach-place.is-used rect { stroke: var(--ink); stroke-width: 1.5; }
+.reach-place.is-enemy rect { stroke-dasharray: 4 3; }
+.reach-name { font: 18px var(--serif); }
+.reach-what { font: 13px var(--sans); }
+.reach-map .reach-what { fill: var(--ink-3); }
+.reach-step { animation: appear 0.4s ease both; }
+.reach-step line { stroke: var(--critical); stroke-width: 2.5; }
+.reach-map marker path { fill: var(--critical); }
+.reach-step circle { fill: var(--critical); stroke: var(--sheet); stroke-width: 2; }
+.reach-map .reach-step text { font: 600 13px var(--sans); fill: var(--paper); }
+.reach-title { font: 400 1.6rem/1.2 var(--serif); text-wrap: balance; }
+.reach-file { margin-top: 1rem; font: 0.82rem/1.5 var(--mono); color: var(--ink-3); }
+.reach-code { margin-top: 0.3rem; padding: 0.9rem 1rem; background: var(--paper); border: 1px solid var(--rule); font: 0.84rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
+.reach-code mark { color: var(--ink); background: color-mix(in srgb, var(--critical) 16%, transparent); box-shadow: inset 0 -2px var(--critical); box-decoration-break: clone; }
+.reach-steps { counter-reset: reach; display: grid; gap: 0.6rem; margin-top: 1.25rem; }
+.reach-steps li { counter-increment: reach; display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); gap: 0.75rem; color: var(--ink-2); }
+.reach-steps li::before { content: counter(reach); display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--critical); color: var(--paper); font: 600 0.82rem/1 var(--sans); }
+.reach-tell { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--rule); color: var(--ink-2); }
+.reach-tell strong { color: var(--ink); }
+.reach-tell code { overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- how often it is right */
+
+.hundreds-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 1.25rem; }
+.field { display: block; width: 100%; max-width: 34rem; margin: 1.5rem 0 1rem; }
+.field text { font: 13px var(--sans); fill: var(--ink); }
+.field .field-tick, .field .field-words { fill: var(--ink-3); }
+.field-good { fill: var(--clean); fill-opacity: 0.14; }
+.field-line { stroke: var(--rule-strong); }
+.field-dot rect { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
+.field-dot.is-ours rect { fill: var(--ink); }
+.field .is-ours text { font-weight: 600; }
+@media (forced-colors: active) { .field-dot rect, .field-good, .reach-step circle { forced-color-adjust: none; } }

@@ -1,6 +1,6 @@
 /* The course uses the paper, ink and marks of base.css. Here is only what is its own. */
 
-#count { color: var(--ink-3); }
+#count { padding-top: 0.75rem; font-size: 0.9rem; color: var(--ink-3); }
 #progress { height: 4px; background: var(--rule); }
 #progress > i { display: block; height: 100%; width: 0; background: var(--critical); transition: width 0.4s; }
 

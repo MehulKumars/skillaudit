@@ -70,14 +70,12 @@ test("answers, progress and notes work and are still there after a reload", asyn
   await expect(page.getByLabel(/It stays in this browser/)).toHaveValue("A skill is a file that an agent obeys.");
 });
 
-test("the scanner page leads to the course", async ({ page }) => {
+test("the scanner page leads to the course and to the editor, and both lead back", async ({ page }) => {
   await page.goto("/");
-  const [course] = await Promise.all([
-    page.waitForEvent("popup"),
-    page
-      .getByRole("link", { name: /How it works/ })
-      .first()
-      .click(),
-  ]);
-  await expect(course.locator(".part")).toContainText("chapter 1 of");
+  await page.getByRole("link", { name: "Learn" }).click();
+  await expect(page.locator(".part")).toContainText("chapter 1 of");
+  await page.getByRole("link", { name: "Write", exact: true }).click();
+  await expect(page.getByLabel("Your SKILL.md")).toBeVisible();
+  await page.getByRole("link", { name: "Check", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Choose a folder" })).toBeVisible();
 });

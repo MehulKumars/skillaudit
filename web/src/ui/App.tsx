@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ScanInput } from "../engine/types";
 import { About } from "./components/About";
 import { Intake } from "./components/Intake";
-import { OutsideLink, Shield } from "./components/Marks";
+import { OutsideLink } from "./components/Marks";
+import { Masthead } from "./components/Masthead";
 import { Overview } from "./components/Overview";
 import { ReportView } from "./components/ReportView";
 import { FailedSheet, RunningSheet } from "./components/ScanSheet";
@@ -135,25 +136,13 @@ export function App({ engine, inputs, scannerBytes }: Ports) {
       >
         Skip to the content
       </a>
-      <header className="masthead">
-        <div className="frame masthead-inner">
-          <p className="wordmark">
-            <Shield />
-            <span>
-              skillaudit<span className="wordmark-web">/web</span>
-            </span>
-          </p>
-          <nav className="masthead-links" aria-label="Page">
-            {state.phase === "done" && (
-              <button type="button" className="text-button" onClick={newScan}>
-                Scan another
-              </button>
-            )}
-            <OutsideLink href="./course.html">How it works</OutsideLink>
-            <OutsideLink href={SOURCE_URL}>Source code</OutsideLink>
-          </nav>
-        </div>
-      </header>
+      <Masthead here="check" beside={state.phase !== "idle"}>
+        {state.phase === "done" && (
+          <button type="button" className="text-button" onClick={newScan}>
+            Scan another
+          </button>
+        )}
+      </Masthead>
 
       <main className="frame" id="main" tabIndex={-1}>
         {state.phase === "done" ? (

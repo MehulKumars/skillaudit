@@ -80,6 +80,17 @@ test("a scan that failed fits the screen", async ({ page }) => {
   await expectFits(page, "failed scan");
 });
 
+test("the editor fits the screen, and so does each attack on the front page", async ({ page }) => {
+  await page.goto("/write.html");
+  await page.getByRole("button", { name: "One to repair" }).click();
+  await expectFits(page, "editor");
+  await page.goto("/");
+  for (const attack of await page.getByRole("group", { name: "Kind of attack" }).getByRole("button").all()) {
+    await attack.click();
+    await expectFits(page, (await attack.textContent()) ?? "");
+  }
+});
+
 test("every chapter of the course fits the screen", async ({ page }) => {
   await page.goto("/course.html");
   for (const [index, { title }] of CHAPTERS.entries()) {

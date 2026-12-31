@@ -34,9 +34,24 @@ Drop a skill folder or a `.zip`, `.skill` or `.tar.gz` on the page, give the add
   <img alt="Two grids of a hundred squares: 4 of 100 ordinary skills and 37 of 100 malicious ones got this verdict. Below, for each finding, how often ordinary and malicious skills have it" src="docs/images/sure-light.png">
 </picture>
 
+## The page for writing a skill
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/write-dark.png">
+  <img alt="The editor: a SKILL.md on the left, and on the right the list an agent chooses from, how much it loads, and what can be better" src="docs/images/write-light.png">
+</picture>
+
+"Write" at the top opens an editor for a `SKILL.md`. Beside the text it shows, while you type:
+
+- **What an agent sees:** the one line it chooses by, and how much it loads once it has chosen.
+- **Will it work well?** The limits of the [Agent Skills specification](https://agentskills.io/specification), and advice such as saying when to use the skill.
+- **Will it be flagged?** The real scanner reads the page again after each change. It loads only when you start it. Files the page names are not there, so check the whole folder before you publish.
+
+Below it is how often each risky habit got ordinary and malicious skills flagged, and what to write instead. The code is in [src/write](src/write). The text stays in the browser, also after a reload.
+
 ## The course
 
-"How it works" at the top of the page opens a course of 24 short chapters: how a malicious skill attacks, how the scanner finds it, how Python runs in a browser, and how all of it was tested and measured. Most chapters have a live part to try, such as a small copy of the scanner with 10 rules, which gives the same results as the real one for its examples (a test compares them). It is a page of its own in [src/course](src/course), so the scanner page does not get heavier. The same texts are also [one document](../docs/COURSE.md), written by `node tools/course-markdown.ts`.
+"Learn" at the top of the page opens a course of 24 short chapters: how a malicious skill attacks, how the scanner finds it, how Python runs in a browser, and how all of it was tested and measured. Most chapters have a live part to try, such as a small copy of the scanner with 10 rules, which gives the same results as the real one for its examples (a test compares them). It is a page of its own in [src/course](src/course), so the scanner page does not get heavier. The same texts are also [one document](../docs/COURSE.md), written by `node tools/course-markdown.ts`.
 
 ## Architecture
 
@@ -57,6 +72,7 @@ Drop a skill folder or a `.zip`, `.skill` or `.tar.gz` on the page, give the add
 | [src/input/](src/input/) | Folders, archives, pasted text, limits, examples |
 | [src/github/](src/github/) | Fetching a skill by its address, in a sealed frame |
 | [src/ui/](src/ui/) | The page |
+| [src/write/](src/write/) | The editor for skill authors |
 | [tests/](tests/) | Unit tests, the comparison with the command line, browser tests |
 | [tools/](tools/) | Build steps: engine files, the policy, headers for the host, reference reports |
 | [vendor/skillaudit/](vendor/skillaudit/) | The pinned skillaudit file and its checksum |
