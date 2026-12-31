@@ -381,8 +381,10 @@ def analyze_skill_md(unit: TextUnit, skill_dir: str, dir_name: str, all_paths: S
     for r in sorted(refs | set(invoked)):
         rr = r[2:] if r.startswith("./") else r
         if rr.startswith("../"):
-            out.append(_F("META-REFERENCE-OUTSIDE", "SKILL.md references a path outside the skill", "medium", "manifest",
-                          path, 0, visible(r)))
+            # Shared notes next door are normal: this alone made 23 of 430 ordinary practice skills MEDIUM, and one of 500
+            # malicious ones. A hidden file or folder (../../.env, ../../.ssh/config) is not shared notes.
+            out.append(_F("META-REFERENCE-OUTSIDE", "SKILL.md references a path outside the skill",
+                          "medium" if re.search(r"/\.(?!\.?(?:/|$))", rr) else "low", "manifest", path, 0, visible(r)))
             continue
         full = posixpath.normpath(posixpath.join(skill_dir, rr)) if skill_dir else posixpath.normpath(rr)
         resolved_refs.append(full)

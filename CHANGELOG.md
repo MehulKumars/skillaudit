@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- **Fewer false alarms.** A link from SKILL.md to a file outside the skill is LOW now. Shared notes next to the skill are normal,
+  and this alone made 23 of 430 ordinary practice skills MEDIUM. A link to a hidden file or folder, such as `../../.ssh`, is
+  still MEDIUM.
+
 ## [1.2.0] - 2026-12-31
 
 It checks a skill at the moment Claude Code uses it, installs with one command, follows a secret from file to file, and takes less
