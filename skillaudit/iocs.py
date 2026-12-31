@@ -114,7 +114,10 @@ _VENDOR_ORGS = {"anthropics", "apache", "argoproj", "astral-sh", "aws", "azure",
                 "kubernetes-sigs", "microsoft", "nodejs", "nvidia", "open-telemetry", "openai", "oven-sh", "prometheus",
                 "protocolbuffers", "python", "rust-lang", "supabase"}
 _VENDOR_REPO_PATHS = {"github.com": re.compile(r"/([^/]+)/[^/]+/releases/(?:download|latest/download)/"),
-                      "raw.githubusercontent.com": re.compile(r"/([^/]+)/[^/]+/[^/]+/")}
+                      # Only a ref that reads as a branch or a tag: a commit id, pull/ and refs/pull/ also serve what a stranger's
+                      # fork holds ("impostor commits"), under the organisation's own name
+                      "raw.githubusercontent.com": re.compile(r"/([^/]+)/[^/]+/(?:refs/(?:heads|tags)/|(?:main|master|head|release[-_][\w.-]{1,40}|"
+                                                              r"v?\d{1,4}(?:\.\d{1,4}){1,3}(?:-[\w.]{1,20})?)/)")}
 # Addresses that a stranger cannot serve anything from: this machine, and the blanks that a guide leaves to be filled in.
 _NOWHERE_ADDRESS = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|attacker|target|<[A-Za-z][\w -]{0,30}>|"
                               r"(?:ATTACKER|TARGET|VICTIM|YOUR)[_-](?:IP|HOST|DOMAIN|SERVER))(?::(?:\d{1,5}|<\w{1,12}>|PORT))?(?:[/?#][^\s\"'`|;]{0,300})?", re.I)
