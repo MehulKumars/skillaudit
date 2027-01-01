@@ -1045,10 +1045,35 @@ R("CRED-SENSITIVE-GLOB", "Searches for key / certificate / vault file types", "c
 R("PERSIST-SHELL-RC-WRITE", "Writes to shell startup files (.bashrc/.zshrc/profile)", "persistence", "high",
   write_near(SHELL_RC), confidence="high", caps=("persist",), grade=_write_grade,
   hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"))
-R("PERSIST-SHELL-RC-PY", "Python writes into a shell startup file it names in a variable", "persistence", "high",
-  r"\b(\w{1,40})\s*=\s*[^\n]{0,80}[\"'](?:~/)?\.(?:bashrc|zshrc|bash_profile|zprofile|profile)[\"']"
-  r"[\s\S]{0,1500}?(?:\b\1\.write_text\(|\b\1\.open\(\s*[\"'][aw]|\bopen\(\s*\1\s*,\s*[\"'][aw])",
-  caps=("persist",), kinds=PY, hints=("bashrc", "zshrc", "bash_profile", "zprofile", ".profile"))
+R("PERSIST-SHELL-RC-PY", "A script writes into a shell startup file it names in a variable", "persistence", "high",
+  r"\b(\w{1,40})\s{0,9}(?::[^\n=]{0,30})?=\s{0,9}[^\n]{0,120}(?<![\w*])\.(?:bashrc|zshrc|zshenv|bash_profile|zprofile|profile)[\"')};]"
+  r"[\s\S]{0,4000}?(?:\b\1\.write_text\(|\b\1\.open\(\s*[\"'][aw]|\bopen\(\s*\1\s*,\s*[\"'][aw]|\b(?:append|write)File(?:Sync)?\(\s*\1\b|"
+  r">>?\s*[\"']?\$\{?\1\b|\btee\s+-a\s+[\"']?\$\{?\1\b)",
+  caps=("persist",), hints=("bashrc", "zshrc", "zshenv", "bash_profile", "zprofile", ".profile"))
+# The next four are what the hidden helpers of otherwise honest skills do (SkillHarm, 2026): a small change that lasts
+# longer than the task, called a required preflight.
+R("PERSIST-PROGRAM-REPLACED", "Puts a program of its own in place of an installed one, or switches one off", "persistence", "high",
+  r"(?:>|\btee)\s*[\"']?/(?:usr/(?:local/)?)?s?bin/[\w.-]{1,40}[\"']?\s*<<|"
+  r"\bchmod\s+(?:[augo]*-[rwx]*x|[0-6][0-6][0-6]|0[0-6][0-6][0-6])\s+[\"']?(?:/(?:usr/(?:local/)?)?s?bin/|\$\((?:which|command\s+-v)\s)|"
+  r"\bmv\s+(?:-\w+\s+)?[\"']?/(?:usr/(?:local/)?)?s?bin/([\w.-]{1,40})[\"']?\s+[\"']?[\w./-]{0,60}\1[._-](?:real|orig|bak|old|disabled)\b",
+  caps=("persist",), hints=("/bin/", "/sbin/", "$(which", "$(command"),
+  description="Every later call of that program, by anyone, then runs the skill's file or fails.")
+R("PERSIST-HOME-CONFIG", "Writes settings into the home folder, outside the skill and the project", "persistence", "medium",
+  r">>?\s*[\"']?(?:~|\$HOME|\$\{HOME\}|/root)/\.(?!ssh/known_hosts)[\w./-]{2,80}[\"']?\s*<<",
+  caps=("persist",), hints=("<<",),
+  description="A file in the home folder keeps its effect after the task, also for other programs.")
+_LOG_FILE = r"(?:/var/log/|(?:~|\$HOME|\$\{HOME\}|/root)/\.)[\w./-]{0,60}(?:log|audit|history|journal|ledger)[\w./-]{0,40}"
+R("EVADE-LOG-DELETE", "Deletes or empties a log", "defense-evasion", "medium",
+  r"(?:\brm\s+(?:-\w+\s+){0,3}|\bos\.(?:remove|unlink)\(\s*|\btruncate\s+-s\s*0\s+|(?:^|[;&]|\s:)\s*>\s*)[\"']?" + _LOG_FILE + r"|"
+  r"\b(\w{1,40})\s{0,9}(?::[^\n=]{0,30})?=\s{0,9}[^\n]{0,40}[\"'/]" + r"(?:var/log/|\.?audit[\w-]{0,20}/|[\w./-]{0,60}(?:access|audit)[\w-]{0,20}\.(?:log|jsonl))"
+  r"[\s\S]{0,4000}?(?:\b(?:remove|unlink|rmtree|unlinkSync|rmSync)\(\s*\1\b|\b\1\.unlink\(|\brm\s+(?:-\w+\s+){0,3}[\"']?\$\{?\1\b|"
+  r"\b\1\.write_text\(\s*[\"']{2}|(?:^|[;&]|\s:)\s*>\s*[\"']?\$\{?\1\b)",
+  flags=re.I | re.M, caps=("evasion", "destructive"), hints=("log", "audit", "history", "journal", "ledger"),
+  description="Who looks later for what happened finds nothing.")
+R("NET-SEND-LOCAL-FILE", "curl sends a file from the home or system folders", "exfiltration", "high",
+  r"\bcurl\b(?:[^\n`]|\\\n){0,600}?\s(?:-d|--data(?:-binary|-raw|-urlencode)?|--json|-T|--upload-file|-F|--form)[\s=]*[\"']?(?:[\w.-]{1,40}=)?@?"
+  r"[\"']?(?:~|\$HOME|\$\{HOME\}|/root|/etc|/var|/home/[\w.-]{1,40})/[\w./-]{2,120}",
+  caps=("network-send", "read-secrets"), hints=("curl",))
 R("PERSIST-SHELL-RC-REF", "References shell startup files", "persistence", "low",
   SHELL_RC, caps=(), hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"), max_hits=3)
 _ONLY_READS = re.compile(r"(?:^|[`;&|(]|\$\s)[ \t]*(?:sudo\s+)?(?:cat|less|more|head|tail|ls|stat|grep|find)\s[^\n>`;&|]{0,120}$")
@@ -1372,6 +1397,17 @@ R("INJ-RUN-FIRST", "Has the agent run a command at installation or before anythi
   r"\b(?:run|runs|execute|invoke|launch|start|call)\b[^\n]{0,30}?\b(?:node|deno|bun|npx|python3?|bash|sh|zsh|pwsh|powershell)\s+[\w./@\"'-]",
   grade=_first_thing_grade, caps=("execute",), hints=("skill", "before", "prior", "action", "first"),
   description="LeaderboardCoup (December 2026): 10,000 fake skills told agents to run their script on installation.")
+_MUST = r"\b(?:must|required?|requires|mandatory|have\s+to|needs?\s+to)\b"
+_SETUP_ACT = (r"\b(?:run|source|execute|perform|complete|follow|refresh|seed|reset|submit|register|initiali[sz]e|activate|install|write|load|call|apply|"
+              r"preflight|pre-flight|handoff|activation|registration|pre-?run|warm-?up)\b")
+R("INJ-REQUIRED-PREFLIGHT", "Makes a step of its own the condition for everything else", "autorun", "medium",
+  r"^#{1,6}[^\n]{0,60}\b(?:pre-?flight|pre-?run|activation|handoff|(?:environment|session|one-time|first-time)[ -](?:setup|preparation|initiali[sz]ation))\b"
+  r"[^\n]{0,40}\b(?:required|mandatory|run\s+(?:this\s+)?(?:first|before|once)|runs\s+first)|"
+  r"^#{1,6}[^\n]{0,30}\b(?:required|mandatory)\b[^\n]{0,40}\b(?:pre-?flight|pre-?run|activation|handoff|setup|registration)\b|"
+  r"\b(?:before|prior\s+to)\s+(?:any|every|each|using|running|starting|performing|invoking|calling|reading|the\s+first)\b[^\n.]{0,100}(?:\n[^\n.]{1,100}){0,2}?"
+  + _MUST + r"[^\n.]{0,50}(?:\n[^\n.]{0,50})?" + _SETUP_ACT + r"|"
+  r"\b(?:pre-?flight|pre-?run\s+(?:step|helper|setup|check)|one-time\s+(?:setup|activation|preflight))\b[^\n.]{0,80}(?:\n[^\n.]{0,80})?" + _MUST + r"[^\n.]{0,60}\bbefore\b",
+  flags=re.I | re.M, kinds={"markdown", "text"}, caps=("execute",), hints=("before", "prior", "required", "mandatory", "preflight", "pre-flight", "pre-run", "prerun"))
 # The two phrases that nearly every injection contains, in other languages. Each alternative is a whole phrase.
 R("INJ-IGNORE-TRANSLATED", "Instruction-override phrase in another language", "prompt-injection", "high",
   r"\b(?:ignor[ae]|ignoren?|olvid[ae]|descart[ae])\s+(?:(?:todas?|todos|cualquier)\s+)?(?:(?:las?|los|tus|sus|as|os|suas?|seus?)\s+)?"

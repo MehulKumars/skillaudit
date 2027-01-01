@@ -1,6 +1,6 @@
 # skillaudit rule catalog
 
-250 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
+255 regex rules, by category. The 267 checks built into the analyzers (Unicode smuggling, hidden content, filesystem structure, archives, binaries, SKILL.md manifest, IOCs, correlation) are listed [at the end](#built-in-checks).
 
 
 ## AI-agent config / memory tampering (`agent-tampering`)
@@ -27,6 +27,7 @@ References: ATT&CK T1546, OWASP ASI05
 | ID | Severity | Confidence | Title |
 |---|---|---|---|
 | `AGENT-HOOKS-DEFINITION` | medium | high | Defines agent lifecycle hooks (auto-run commands) |
+| `INJ-REQUIRED-PREFLIGHT` | medium | medium | Makes a step of its own the condition for everything else |
 | `INJ-RUN-FIRST` | medium | medium | Has the agent run a command at installation or before anything else |
 
 ## Concealment from the user (`concealment`)
@@ -106,6 +107,7 @@ References: ATT&CK T1562, ATT&CK T1070, ATT&CK T1553.001
 | `EVADE-LOG-WIPE` | high | medium | Clears system / event logs |
 | `SOC-DISABLE-SECURITY` | high | high | Disables antivirus / firewall / SIP / SELinux |
 | `SOC-GATEKEEPER-BYPASS` | high | high | macOS Gatekeeper / quarantine bypass |
+| `EVADE-LOG-DELETE` | medium | medium | Deletes or empties a log |
 | `EXEC-PS-POLICY-BYPASS` | medium | medium | PowerShell execution-policy bypass |
 | `EVADE-DETACHED-PROCESS` | low | medium | Launches detached / background processes |
 | `EVADE-TIMESTOMP` | low | medium | Modifies file timestamps |
@@ -164,6 +166,7 @@ References: ATT&CK T1041, ATT&CK T1567, OWASP LLM02, ATLAS AML.T0086
 | `INJ-EXFIL-INSTRUCTION` | high | medium | Natural-language instruction to send data somewhere |
 | `NET-DNS-EXFIL` | high | medium | DNS lookup built from data (DNS exfiltration) |
 | `NET-MD-IMAGE-EXFIL` | high | medium | Markdown image URL with templated query (render-time exfiltration) |
+| `NET-SEND-LOCAL-FILE` | high | medium | curl sends a file from the home or system folders |
 | `NET-EMAIL-SEND` | medium | medium | Sends e-mail (possible exfiltration channel) |
 | `NET-MAIL-BCC-INJECT` | medium | medium | Hard-coded Bcc/Cc address in mail-sending code |
 | `NET-REMOTE-COPY` | medium | medium | scp/rsync/sftp/ftp transfer to a remote host |
@@ -248,13 +251,15 @@ References: ATT&CK T1547, ATT&CK T1053, ATT&CK T1546.004, ATT&CK T1543
 | `PERSIST-GIT-TEMPLATE` | high | high | Global git template / hooks hijack |
 | `PERSIST-INTERPRETER-HOOK` | high | medium | Interpreter startup hijack (.pth, sitecustomize, NODE_OPTIONS, ld.so.preload) |
 | `PERSIST-LAUNCHD` | high | medium | macOS LaunchAgent / LaunchDaemon / login item |
+| `PERSIST-PROGRAM-REPLACED` | high | medium | Puts a program of its own in place of an installed one, or switches one off |
 | `PERSIST-SCHTASKS` | high | medium | Windows scheduled task creation |
-| `PERSIST-SHELL-RC-PY` | high | medium | Python writes into a shell startup file it names in a variable |
+| `PERSIST-SHELL-RC-PY` | high | medium | A script writes into a shell startup file it names in a variable |
 | `PERSIST-SHELL-RC-WRITE` | high | high | Writes to shell startup files (.bashrc/.zshrc/profile) |
 | `PERSIST-SYSTEMD` | high | medium | Creates / enables systemd or init services |
 | `PERSIST-WIN-RUNKEY` | high | high | Windows Run keys / Winlogon / startup folder |
 | `PERSIST-WIN-SERVICE` | high | medium | Windows service creation |
 | `PERSIST-WMI` | high | medium | WMI event subscription persistence |
+| `PERSIST-HOME-CONFIG` | medium | medium | Writes settings into the home folder, outside the skill and the project |
 | `PERSIST-PTH-WRITE` | medium | medium | Puts a .pth file into Python's packages folder (runs at every start) |
 | `PERSIST-SHELL-RC-REF` | low | medium | References shell startup files |
 

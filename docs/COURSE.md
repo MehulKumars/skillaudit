@@ -181,7 +181,7 @@ In the code such a piece is a **TextUnit**. A file is one. A file inside a zip i
 1. **List.** Write down every file: size, fingerprint, kind. Links are reported, never followed. *logo.png · SKILL.md · tools.zip*
 2. **Identify.** Look at the first bytes, not at the name. *logo.png starts with “MZ”. It is a Windows program. Finding!*
 3. **Unpack.** Open archives in memory. What is inside goes back to step 2. *tools.zip → setup.sh, notes.md*
-4. **Analyse.** Every piece of text: invisible letters, hidden parts, 242 rules, encoded blocks, followed downloads. *notes.md, line 8: a hidden order. Decoded, and scanned again.*
+4. **Analyse.** Every piece of text: invisible letters, hidden parts, 255 rules, encoded blocks, followed downloads. *notes.md, line 8: a hidden order. Decoded, and scanned again.*
 5. **Manifest.** Read the head of SKILL.md: name, description, allowed tools, scripts it wants to run. *It asks for Bash(*). That is every command there is.*
 6. **Join.** Look for findings that belong together. *Reads a key + sends data = attack chain*
 7. **Judge.** Score, verdict, and a report with everything quoted safely. *CRITICAL, 99 of 100. Exit code 1.*
@@ -218,7 +218,7 @@ a) File, archive member, decoded payload: one shape, one engine.
 
 *A pattern, a severity, a confidence, and what it proves.*
 
-There are **242 pattern rules** and **267 built-in checks**. A rule is a **regular expression**: a small language for describing text. This one finds a download that goes straight into a shell, simplified:
+There are **255 pattern rules** and **267 built-in checks**. A rule is a **regular expression**: a small language for describing text. This one finds a download that goes straight into a shell, simplified:
 
 ```text
 curl … | bash      →      (curl|wget)[^|]*\|\s*(ba)?sh
@@ -234,7 +234,7 @@ Every rule has examples in the tests: more than 1,800 texts it must find and abo
 
 **The price.** A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.
 
-**In the code:** [`skillaudit/rules.py`](../skillaudit/rules.py) (all 242 rules) · [`tests/rule_examples.py`](../tests/rule_examples.py) (hits, look-alikes, known gaps, known false alarms)
+**In the code:** [`skillaudit/rules.py`](../skillaudit/rules.py) (all 255 rules) · [`tests/rule_examples.py`](../tests/rule_examples.py) (hits, look-alikes, known gaps, known false alarms)
 
 ### Check yourself
 
