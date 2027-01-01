@@ -18,23 +18,28 @@ check, and it tells you where to look.
 | **MEDIUM** | Risky but often legitimate (pre-approved shell, hooks, dependency installs) | Check that each item fits the skill's purpose. |
 | **LOW / CLEAN** | Nothing significant found by static analysis | Still apply the steps below for anything sensitive. |
 
+A verdict is no list of the worst lines. Honest skills contain serious-looking ones too: a security guide quotes attacks, an install page downloads things. Such
+findings are [weighed by what they meant in thousands of public skills](ARCHITECTURE.md#from-findings-to-a-verdict), so a skill can be MEDIUM although one finding in it is HIGH.
+The report lists the finding all the same, and says why the verdict is milder.
+
 ## Measured results
 
 | Test | Result |
 |---|---|
-| 1,000 malicious skills, drawn at random from [MaliciousSkillBench](https://github.com/protectskills/MaliciousSkillBench) | **61% rated HIGH or CRITICAL**, another 20% MEDIUM. 10% were CLEAN. |
-| 647 ordinary skills from eleven public collections (Microsoft, OpenAI, Stripe, Sentry, Cloudflare, ...) | **6.5% rated HIGH or CRITICAL.** With 1.0.0 it was 13.0%. |
+| 1,000 malicious skills, drawn at random from [MaliciousSkillBench](https://github.com/protectskills/MaliciousSkillBench) | **72% rated HIGH or CRITICAL**, another 10% MEDIUM. 9% were CLEAN. |
+| 647 ordinary skills from eleven public collections (Microsoft, OpenAI, Stripe, Sentry, Cloudflare, ...) | **5.7% rated HIGH or CRITICAL.** With 1.0.0 it was 13.0%. |
+| 95 skills of [SkillHarm](https://huggingface.co/datasets/osunlp/SkillHarm), which hide one harmful helper in honest work, from families never seen before | **44% rated HIGH or CRITICAL**, another 19% MEDIUM |
 | 46 well-known npm and Python packages, rated as if they were skills | 3 CRITICAL (10 with 1.0.0), 28 HIGH. Big programs do what the rules look for, so HIGH says little there. |
 | 10 defanged attack scenarios modelled on real incidents, plus 1 clean control | 9 CRITICAL, 1 HIGH; the control is CLEAN |
 | Speed, on one core of a small cloud machine | 430 ordinary skills took 69 s together, the slowest 9 to 13 s |
 
-None of the first two sets was read to write a rule. The full record has every verdict
-([1.2.0](../benchmark/results/public-1.2.0.md)) and what weakens these numbers ([1.1.0](../benchmark/results/public-1.1.0.md)). [Other
-scanners on the same samples](../benchmark/results/scoreboard-2026-12.md). The ten scenarios have the same author as the rules, so they
+None of the first three sets was read to write a rule or learned from. The full record has every verdict
+and what weakens these numbers ([1.3.0](../benchmark/results/public-1.3.0.md)). [Other
+scanners on the same samples](../benchmark/results/scoreboard-2027-01.md). The ten scenarios have the same author as the rules, so they
 only show that known techniques are covered. An older [baseline of 1.0.0](../benchmark/results/baseline-1.0.0.md) covers
 what one developer had installed.
 
-So a pass is not a proof: about 4 of 10 malicious skills get no HIGH, and published research shows that any static scanner
+So a pass is not a proof: about 3 of 10 malicious skills get no HIGH, more with attacks of a new kind, and published research shows that any static scanner
 can be evaded by a determined attacker (SkillCloak rewriting, ColluSkill split payloads, PyCache tricks).
 
 ## The assurance ladder

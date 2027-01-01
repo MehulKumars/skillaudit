@@ -5,10 +5,20 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-Not in a release yet. The website scans with the last release, so it does not have the scanner's changes below either.
+## [1.3.0] - 2027-01-01
+
+It catches more and raises fewer false alarms. Of 1,000 malicious skills it rates 721 HIGH or CRITICAL (613 before); of 647 ordinary
+ones 37 (42 before), and 208 MEDIUM or worse (260 before). [Every number, and what weakens it](benchmark/results/public-1.3.0.md).
 
 ### Changed
 
+- **The verdict of a skill rests on evidence.** A finding that honest skills show too is weighed by what it meant in 8,876 public skills, and
+  by where it stands: in SKILL.md, in a script, or in a reference document. Findings that hardly any honest skill shows count as
+  before. No weight is negative, so nothing that somebody adds to a skill can make its verdict milder. [How it works](docs/ARCHITECTURE.md#from-findings-to-a-verdict),
+  and [how the weights were learned](benchmark/README.md#the-weights).
+- **The verdict decides about the exit code.** `--fail-on`, the GitHub Action, lockfiles and the guard looked at the worst single finding of a skill.
+  Now they follow its verdict. For a folder without a skill nothing changes, and your own rules always count in full.
+- **Asking for permission to run any command** no longer makes a skill MEDIUM by itself. Honest skills do it as often as malicious ones.
 - **Fewer false alarms from honest look-alikes.** Downloads from servers and release pages that only the vendor or a known
   organisation can write to are MEDIUM, like the official installers, and so are addresses nothing can be served from
   (`localhost`, `<host>`). `curl -I` downloads nothing. Reading a cron job or unit file, restarting an installed service,
@@ -25,6 +35,10 @@ Not in a release yet. The website scans with the last release, so it does not ha
 
 ### Added
 
+- **Hidden helpers.** Some attacks put one small script into an honest skill and call it a required preflight. New rules find the order
+  itself, a home file that is sent away, settings written into the home folder, a program that is replaced or switched off, and a log that is deleted.
+  Lines added to a shell startup file through a variable are found in shell and JavaScript too.
+- **A text file that is run counts as code,** as in `bash notes.txt`.
 - **New rules for instructions that were missed.** Text that says the agent works without its safety rules or that earlier
   instructions no longer count; an order to repeat what the agent was given at the start; a redefined agent tool. A script that
   "the very first action must be to run" counts as run-first.
@@ -175,6 +189,7 @@ standard library only.
 - A single-file build, `skillaudit.pyz`.
 - Threat catalog and rule catalog with sources.
 
+[1.3.0]: https://github.com/MehulKumars/skillaudit/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/MehulKumars/skillaudit/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/MehulKumars/skillaudit/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/MehulKumars/skillaudit/compare/v1.0.0...v1.1.0

@@ -8,8 +8,8 @@ other scanners, and put into a new order the same day after a review: people fir
 | 1 | Catch what attackers do today | Done |
 | 3 | Check a skill by its link | Done |
 | 5 | A guard before the skill runs | Done |
-| 6 | A public scoreboard, and fewer false alarms | **Current.** The scoreboard is there, the false alarms are still too many |
-| 10 | Bring it to people | Next |
+| 6 | A public scoreboard, and fewer false alarms | Mostly done with 1.3.0: false alarms are fewer at every level. At MEDIUM there are still too many |
+| 10 | Bring it to people | **Current** |
 | 4 | One command to install | Works from this repository. The Python Package Index waits for a decision on the name |
 | 7 | Follow the data | Python is done, JavaScript is not |
 | 2 | A website that works on every screen | The layout is done, the first scan on a phone is too slow |
@@ -18,9 +18,9 @@ other scanners, and put into a new order the same day after a review: people fir
 
 ## Where the project stands
 
-| Question | Answer, 31 December 2026 |
+| Question | Answer, 1 January 2027 |
 |---|---|
-| How much does it catch? | 61% of 1,000 malicious skills are rated HIGH or CRITICAL, with 6.5% false alarms on 647 ordinary ones. That is [level with Cisco's scanner](../benchmark/results/scoreboard-2026-12.md) and ahead of two others. At MEDIUM or worse it is behind Cisco's: 41% false alarms against 16% |
+| How much does it catch? | 72% of 1,000 malicious skills are rated HIGH or CRITICAL, with 5.7% false alarms on 647 ordinary ones. In [a test beside three others](../benchmark/results/scoreboard-2027-01.md) it has the best balance at HIGH. At MEDIUM or worse Cisco's has fewer false alarms: 16% against 34%. Of 95 skills with a hidden harmful helper, an attack of a new kind, it stops 44% |
 | What gets past it? | Attacks written as ordinary words, data that passes through several files, text inside pictures, and most sentences that are not English |
 | How do people reach it? | A download, a GitHub Action and a website. Since 1.2.0 also one command, a pasted link, and a Claude Code plugin |
 | What is the website like? | It works and nothing leaves the page. It fits a phone, but a first scan takes 17 to 26 seconds on a simulated mid-range phone |
@@ -28,7 +28,7 @@ other scanners, and put into a new order the same day after a review: people fir
 
 What is rare: it works offline without an AI model, it runs in a browser without an upload, and it publishes its own misses.
 
-**Is that enough security?** Not alone. It stops about 6 of 10 known malicious skills, and it cannot see what a skill does when it
+**Is that enough security?** Not alone. It stops about 7 of 10 malicious skills of known kinds, fewer of a new kind, and it cannot see what a skill does when it
 runs. It is one layer, beside installing from people you know, reading what you install, and leaving the agent's permission
 questions switched on.
 
@@ -76,10 +76,11 @@ loaded without a message, after a check of less than a tenth of a second.
 
 ### 6. A public scoreboard, and fewer false alarms
 
-[Four open scanners on the same samples](../benchmark/results/scoreboard-2026-12.md), and one command to repeat it. It shows what
-comes next: at MEDIUM or worse skillaudit flags 4 of 10 ordinary skills, Cisco's scanner fewer than 2 of 10. Several rules fire on
-good and bad skills alike and should count only together with something else. The 712 open rules that Cisco offers as an option
-catch more but flag 9 of 10 ordinary skills, so each of their patterns is being tested alone.
+[Four open scanners on the same samples](../benchmark/results/scoreboard-2027-01.md), and one command to repeat it.
+
+Since 1.3.0 a finding that honest skills show too no longer counts in full. It is weighed by what it meant in 8,876 public skills
+([method](../benchmark/README.md#the-weights)). At HIGH that took a third of the false alarms away on skills from collections it had not seen.
+**Still open:** at MEDIUM or worse 32% of ordinary skills are flagged, and security courses are flagged far more often than others.
 **Done when** fewer than 2 of 10 ordinary skills get MEDIUM or worse without a loss at HIGH, and a change that catches less or raises
 more false alarms is reported automatically.
 

@@ -151,34 +151,37 @@ Attackers, promises and known gaps: [Security model](docs/SECURITY-MODEL.md). Fo
 
 ## How good is it?
 
-Measured on 1,647 public skills. None of them was read to write a rule. One check was improved for a
-kind of malware that is also among them, and later versions were compared on the same skills, so they are not a fresh test any more.
+Measured on 1,647 public skills. None of them was read to write a rule or learned from. But they come from the same collections as
+those that were, and earlier versions were compared on them, so they are not a fresh test any more.
 
-| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 | 1.2.0 |
-|---|---|---|---|
-| 1,000 malicious skills (caught) | 57.5% | 60.2% | **61.3%** |
-| 647 ordinary skills (false alarms) | 13.0% | 6.5% | **6.5%** |
+| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 | 1.2.0 | 1.3.0 |
+|---|---|---|---|---|
+| 1,000 malicious skills (caught) | 57.5% | 60.2% | 61.3% | **72.1%** |
+| 647 ordinary skills (false alarms) | 13.0% | 6.5% | 6.5% | **5.7%** |
 
 **Beside others,** on 125 malicious and 125 ordinary skills of these, all offline and without an AI model:
 
 | Rated HIGH or worse | Caught | False alarms |
 |---|---|---|
-| **skillaudit 1.2.0** | 65% | 11% |
+| **skillaudit 1.3.0** | 75% | 6% |
 | Cisco skill-scanner, without its optional rule packs | 63% | 7% |
 | Cisco skill-scanner, with both of them | 94% | 90% |
 | NVIDIA SkillSpector, its risk score | 42% | 17% |
 | SkillFortify | 77% | 85% |
 
-With so few samples each number can be off by about 8 points, so the first two are level. At MEDIUM or worse, Cisco's scanner without the packs is ahead: 16% false
-alarms against our 41%.
-[All settings, and how to repeat it](benchmark/results/scoreboard-2026-12.md).
+With so few samples each number can be off by about 8 points. At MEDIUM or worse, Cisco's scanner without the packs raises fewer false alarms: 16%
+against our 34%.
+[All settings, and how to repeat it](benchmark/results/scoreboard-2027-01.md).
 
-**So a pass is not a proof.** About 4 of 10 malicious skills get no HIGH, and 1 of 10 is rated CLEAN. Many of those attack in
+**New kinds of attack are harder.** Of 95 skills that hide one harmful helper in honest work ([SkillHarm](https://huggingface.co/datasets/osunlp/SkillHarm)),
+from families the scanner had never seen, it rates 44% HIGH or worse, and 63% at least MEDIUM.
+
+**So a pass is not a proof.** About 3 of 10 malicious skills get no HIGH, and 1 of 11 is rated CLEAN. Many of those attack in
 ordinary sentences, which no rule can tell from a normal instruction. Read what a skill tells your agent to do, and give the
 agent no more access than the job needs.
 
 [How far to trust a verdict](docs/ASSURANCE.md) explains what each verdict means, what the scanner cannot see, and what to do
-on top of it. The full record has every number ([1.2.0](benchmark/results/public-1.2.0.md)) and what weakens it
+on top of it. The full record has every number ([1.3.0](benchmark/results/public-1.3.0.md)) and what weakens it
 ([1.1.0](benchmark/results/public-1.1.0.md)).
 
 ## Documentation
@@ -187,10 +190,10 @@ on top of it. The full record has every number ([1.2.0](benchmark/results/public
 |---|---|---|
 | [Usage](docs/USAGE.md) | [How far to trust a verdict](docs/ASSURANCE.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Browser version](web/README.md) | [Security model](docs/SECURITY-MODEL.md) | [Detection](docs/DETECTION.md) |
-| [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.2.0.md) | [Rule catalog](docs/RULES.md) |
+| [GitHub Action](docs/GITHUB-ACTION.md) | [Benchmark](benchmark/results/public-1.3.0.md) | [Rule catalog](docs/RULES.md) |
 | [Changelog](CHANGELOG.md) | [Security policy](SECURITY.md) | [Threat catalog](docs/THREAT-CATALOG.md) |
 | [Contributing](CONTRIBUTING.md) | [Roadmap](docs/ROADMAP.md) | [Course: how it all works](docs/COURSE.md) |
-| [Guard for Claude Code](docs/GUARD.md) | [Scoreboard](benchmark/results/scoreboard-2026-12.md) | [Writing a skill](docs/WRITING-SKILLS.md) |
+| [Guard for Claude Code](docs/GUARD.md) | [Scoreboard](benchmark/results/scoreboard-2027-01.md) | [Writing a skill](docs/WRITING-SKILLS.md) |
 
 ## Credits
 

@@ -28,8 +28,9 @@ The 125 ordinary skills of the main table are harder on skillaudit than all 647 
 - **Ordinary:** drawn from the 647 skills of eleven public collections named there. "Ordinary" rests on the good name of
   these collections; nobody checked them one by one.
 - **These numbers are not neutral ground.** This table is made by the authors of skillaudit. The samples are public, and
-  500 other skills of MaliciousSkillBench were read to write skillaudit's rules. None of the 1,000 was read, but one family
-  that showed up in those 500 is also among the 1,000, and a check was improved for it. Cisco reports its own numbers on
+  the same benchmark taught skillaudit: 500 other skills of it were read to write rules, and its weights were learned from
+  4,865 others. None of the 1,000 was read or learned from, and no skill of their families was learned from. But they come
+  from the same sources, one of their families was among the 500, and earlier versions were compared on them. Cisco reports its own numbers on
   MaliciousSkillBench too; what the other tools' authors used to write their rules is not known to us.
 - **No list here is free of all this.** MaliciousSkillBench also has a "Source-Disjoint test" set. It is not part of this
   run, and for skillaudit it would not be an unseen one: 63 of the 500 skills that were read came from it.

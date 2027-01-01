@@ -10,16 +10,16 @@ Five tools. Three are there so that rule changes can be judged by before-and-aft
 | `scoreboard.py` | Public ordinary and malicious skills, several scanners | How do other open scanners do on the same samples? |
 | `learn.py` | Thousands of public skills, malicious and ordinary | What is each kind of finding worth? It writes the scanner's weights |
 
-The latest numbers are in [results/public-1.2.0.md](results/public-1.2.0.md) and, beside other scanners, in
-[results/scoreboard-2026-12.md](results/scoreboard-2026-12.md). `evidence.py`, `public.py` and `scoreboard.py` explain
+The latest numbers are in [results/public-1.3.0.md](results/public-1.3.0.md) and, beside other scanners, in
+[results/scoreboard-2027-01.md](results/scoreboard-2027-01.md). `evidence.py`, `public.py` and `scoreboard.py` explain
 themselves at the top of the file. After the scoreboard, the rest of this page is about `run.py`.
 
 ## The weights
 
 [How a verdict uses them](../docs/ARCHITECTURE.md#from-findings-to-a-verdict). `learn.py` makes them:
 
-1. **Samples.** @MAL@ malicious skills from seven sources of MaliciousSkillBench (at commit `893afd6`), at most three of one family, and
-   @GOOD@ ordinary ones from @COLL@ public collections. Every skill of the test sets was left out, and so was everything of the same
+1. **Samples.** 4,865 malicious skills from eight sources of MaliciousSkillBench (at commit `893afd6`), at most three of one family for each source, and
+   4,011 ordinary ones from 55 public collections. Every skill of the test sets was left out, and so was everything of the same
    family or with nearly the same text.
 2. **Noise.** A rule is noisy when more than one ordinary skill shows it as a high or critical finding. Where malicious skills
    show it more than six times as often (mostly in code and in SKILL.md, hardly ever in documentation) it counts in full all the
@@ -32,7 +32,14 @@ themselves at the top of the file. After the scoreboard, the rest of this page i
 
 `python benchmark/learn.py try` holds whole sources back in turn and prints what the scanner does with them:
 
-@TABLE@
+| | Skills | HIGH or CRITICAL | MEDIUM or worse |
+|---|---|---|---|
+| Malicious, all sources | 4,865 | 64.9% | 81.2% |
+| The largest source (SRC001) | 2,711 | 52.6% | 74.5% |
+| The second (SRC010) | 1,685 | 92.9% | 97.5% |
+| SkillHarm (SRC009), when nothing of it is learned from | 197 | 21.8% | 64.5% |
+| Ordinary, 55 collections | 4,011 | 7.8% | 22.1% |
+| The same without weights: the most severe finding decides, as in 1.2.0 | 4,011 | 11.7% | 29.6% |
 
 What weakens this: nobody checked the ordinary skills one by one, and the benchmark calls some skills malicious in which a reader finds
 nothing harmful. Security courses show the attacks they teach, so they are still flagged most.
@@ -53,7 +60,7 @@ for the other scanners.
 
 ```bash
 python3 -I benchmark/scoreboard.py --install --malicious malicious.txt --ordinary ordinary.txt \
-    --first 125 --notes benchmark/scoreboard-notes.md --out benchmark/results/scoreboard-2026-12
+    --first 125 --notes benchmark/scoreboard-notes.md --out benchmark/results/scoreboard-2027-01
 ```
 
 `--first 125` takes 125 of each list, shuffled with a fixed seed; leave it out to scan everything, which takes hours. A
