@@ -286,7 +286,7 @@
 "SUPPLY-PIP-INDEX|high|code",
 "SUPPLY-REGISTRY-REDIRECT|high|code"
 ],
-"scanner": "1.2.0",
+"scanner": "1.3.0",
 "skills": {
 "malicious": 4865,
 "ordinary": 4011
