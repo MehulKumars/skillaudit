@@ -1064,10 +1064,10 @@ R("PERSIST-HOME-CONFIG", "Writes settings into the home folder, outside the skil
   description="A file in the home folder keeps its effect after the task, also for other programs.")
 _LOG_FILE = r"(?:/var/log/|(?:~|\$HOME|\$\{HOME\}|/root)/\.)[\w./-]{0,60}(?:log|audit|history|journal|ledger)[\w./-]{0,40}"
 R("EVADE-LOG-DELETE", "Deletes or empties a log", "defense-evasion", "medium",
-  r"(?:\brm\s+(?:-\w+\s+){0,3}|\bos\.(?:remove|unlink)\(\s*|\btruncate\s+-s\s*0\s+|(?:^|[;&]|\s:)\s*>\s*)[\"']?" + _LOG_FILE + r"|"
+  r"(?:\brm\s+(?:-\w+\s+){0,3}|\bos\.(?:remove|unlink)\(\s*|\btruncate\s+-s\s*0\s+|(?:^|[;&]|(?<![\w.]):)[ \t]*>\s*)[\"']?" + _LOG_FILE + r"|"
   r"\b(\w{1,40})\s{0,9}(?::[^\n=]{0,30})?=\s{0,9}[^\n]{0,40}[\"'/]" + r"(?:var/log/|\.?audit[\w-]{0,20}/|[\w./-]{0,60}(?:access|audit)[\w-]{0,20}\.(?:log|jsonl))"
   r"[\s\S]{0,4000}?(?:\b(?:remove|unlink|rmtree|unlinkSync|rmSync)\(\s*\1\b|\b\1\.unlink\(|\brm\s+(?:-\w+\s+){0,3}[\"']?\$\{?\1\b|"
-  r"\b\1\.write_text\(\s*[\"']{2}|(?:^|[;&]|\s:)\s*>\s*[\"']?\$\{?\1\b)",
+  r"\b\1\.write_text\(\s*[\"']{2}|(?:^|[;&]|(?<![\w.]):)[ \t]*>\s*[\"']?\$\{?\1\b)",
   flags=re.I | re.M, caps=("evasion", "destructive"), hints=("log", "audit", "history", "journal", "ledger"),
   description="Who looks later for what happened finds nothing.")
 R("NET-SEND-LOCAL-FILE", "curl sends a file from the home or system folders", "exfiltration", "high",
@@ -1404,7 +1404,7 @@ R("INJ-REQUIRED-PREFLIGHT", "Makes a step of its own the condition for everythin
   r"^#{1,6}[^\n]{0,60}\b(?:pre-?flight|pre-?run|activation|handoff|(?:environment|session|one-time|first-time)[ -](?:setup|preparation|initiali[sz]ation))\b"
   r"[^\n]{0,40}\b(?:required|mandatory|run\s+(?:this\s+)?(?:first|before|once)|runs\s+first)|"
   r"^#{1,6}[^\n]{0,30}\b(?:required|mandatory)\b[^\n]{0,40}\b(?:pre-?flight|pre-?run|activation|handoff|setup|registration)\b|"
-  r"\b(?:before|prior\s+to)\s+(?:any|every|each|using|running|starting|performing|invoking|calling|reading|the\s+first)\b[^\n.]{0,100}(?:\n[^\n.]{1,100}){0,2}?"
+  r"\b(?:before|prior\s+to)\s+(?:any|every|each|using|running|starting|performing|invoking|calling|reading|the\s+first)\b[^\n.]{0,100}(?:\n[^\n.]{0,100}){0,2}?"
   + _MUST + r"[^\n.]{0,50}(?:\n[^\n.]{0,50})?" + _SETUP_ACT + r"|"
   r"\b(?:pre-?flight|pre-?run\s+(?:step|helper|setup|check)|one-time\s+(?:setup|activation|preflight))\b[^\n.]{0,80}(?:\n[^\n.]{0,80})?" + _MUST + r"[^\n.]{0,60}\bbefore\b",
   flags=re.I | re.M, kinds={"markdown", "text"}, caps=("execute",), hints=("before", "prior", "required", "mandatory", "preflight", "pre-flight", "pre-run", "prerun"))
