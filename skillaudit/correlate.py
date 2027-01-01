@@ -4,8 +4,9 @@ from __future__ import annotations
 import bisect
 import re
 from collections import defaultdict
-from typing import Dict, List, Sequence, Tuple
+from typing import Collection, Dict, List, Sequence, Tuple
 
+from .learned import VERDICTS, band, clue, is_noise, judge
 from .model import Finding, max_sev, sev_rank
 from .rules import CATEGORY_INFO
 
@@ -371,7 +372,34 @@ C = {"high": 1.0, "medium": 0.75, "low": 0.45}
 REPEAT_BONUS = 0.25    # the most that finding the same rule in more files can add to that rule's weight
 
 
-def score_and_verdict(findings: List[Finding]) -> Tuple[int, str, str]:
+DETAIL = {
+    "CRITICAL": "Do not install. Strong indicators of malicious or highly dangerous behaviour.",
+    "HIGH": "Manual security review required before use.",
+    "MEDIUM": "Review the flagged items; may be acceptable with a clear justification.",
+    "LOW": "No significant risks detected by static analysis (not a guarantee of safety).",
+}
+WHY_MILDER = " Some findings are more serious by themselves, but ordinary skills show the same ones."
+
+
+def score_and_verdict(findings: List[Finding], skill: bool = False, own: Collection[str] = ()) -> Tuple[int, str, str]:
+    """The severity of what was found decides. In a skill, the findings that ordinary skills show too are left to the learned
+    weights (learned.py). Rules that a user added always count as they are, and so does everything in a package without a skill:
+    the weights know neither.
+    """
+    score, verdict = _by_severity([f for f in findings if not skill or f.rule_id in own or not is_noise(clue(f))])
+    if skill:
+        learned = judge(findings)
+        verdict = max(verdict, learned[1], key=VERDICTS.index)
+        score = band(max(score, learned[0]), verdict)
+    if verdict != "CLEAN":
+        worst = max(sev_rank(f.severity) for f in findings)
+        return score, verdict, DETAIL[verdict] + (WHY_MILDER if skill and worst > VERDICTS.index(verdict) else "")
+    if findings:
+        return score, verdict, "Only informational notes, nothing that needs action. Static analysis cannot prove a skill is safe."
+    return score, verdict, "No findings. Static analysis cannot prove a skill is safe."
+
+
+def _by_severity(findings: List[Finding]) -> Tuple[int, str]:
     """Score per rule, not per file: the same package copied sixteen times is not sixteen times as risky.
 
     A rule counts once, at its strongest finding. Finding it in more files adds at most REPEAT_BONUS of that weight,
@@ -393,13 +421,9 @@ def score_and_verdict(findings: List[Finding]) -> Tuple[int, str, str]:
     rank = max((sev_rank(f.severity) - (f.confidence == "low" and sev_rank(f.severity) >= sev_rank("high"))
                 for f in findings), default=0)
     if rank >= sev_rank("critical"):
-        return score, "CRITICAL", "Do not install. Strong indicators of malicious or highly dangerous behaviour."
+        return score, "CRITICAL"
     if rank >= sev_rank("high") or score >= 60:
-        return score, "HIGH", "Manual security review required before use."
+        return score, "HIGH"
     if rank >= sev_rank("medium") or score >= 20:
-        return score, "MEDIUM", "Review the flagged items; may be acceptable with a clear justification."
-    if rank >= sev_rank("low"):
-        return score, "LOW", "No significant risks detected by static analysis (not a guarantee of safety)."
-    if findings:
-        return score, "CLEAN", "Only informational notes, nothing that needs action. Static analysis cannot prove a skill is safe."
-    return score, "CLEAN", "No findings. Static analysis cannot prove a skill is safe."
+        return score, "MEDIUM"
+    return score, "LOW" if rank >= sev_rank("low") else "CLEAN"

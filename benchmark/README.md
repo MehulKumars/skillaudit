@@ -1,6 +1,6 @@
 # Benchmark
 
-Four tools. Three are there so that rule changes can be judged by before-and-after numbers instead of by impression:
+Five tools. Three are there so that rule changes can be judged by before-and-after numbers instead of by impression:
 
 | Tool | Samples | Question |
 |---|---|---|
@@ -8,10 +8,41 @@ Four tools. Three are there so that rule changes can be judged by before-and-aft
 | `public.py` | Public skills, npm and Python packages | How often is a verdict a false alarm? |
 | `run.py` | What is installed on one machine, and the demo attacks | Which rules are behind the false alarms there? |
 | `scoreboard.py` | Public ordinary and malicious skills, several scanners | How do other open scanners do on the same samples? |
+| `learn.py` | Thousands of public skills, malicious and ordinary | What is each kind of finding worth? It writes the scanner's weights |
 
-The latest numbers are in [results/public-1.2.0.md](results/public-1.2.0.md) and, beside other scanners, in
-[results/scoreboard-2026-12.md](results/scoreboard-2026-12.md). `evidence.py`, `public.py` and `scoreboard.py` explain
+The latest numbers are in [results/public-1.3.0.md](results/public-1.3.0.md) and, beside other scanners, in
+[results/scoreboard-2027-01.md](results/scoreboard-2027-01.md). `evidence.py`, `public.py` and `scoreboard.py` explain
 themselves at the top of the file. After the scoreboard, the rest of this page is about `run.py`.
+
+## The weights
+
+[How a verdict uses them](../docs/ARCHITECTURE.md#from-findings-to-a-verdict). `learn.py` makes them:
+
+1. **Samples.** 4,865 malicious skills from eight sources of MaliciousSkillBench (at commit `893afd6`), at most three of one family for each source, and
+   4,011 ordinary ones from 55 public collections. Every skill of the test sets was left out, and so was everything of the same
+   family or with nearly the same text.
+2. **Noise.** A rule is noisy when more than one ordinary skill shows it as a high or critical finding. Where malicious skills
+   show it more than six times as often (mostly in code and in SKILL.md, hardly ever in documentation) it counts in full all the
+   same. Medium findings are noisy when two ordinary skills of a thousand show them, unless malicious ones do so five times as
+   often. Known malware, content that could not be read, and commands that wipe a disk are never noise.
+3. **Weights.** A logistic regression on all clues, with weights that may not be negative. Each source counts by the square root
+   of its size, so that a large one does not drown the small ones.
+4. **Limits.** The sums that make MEDIUM, HIGH and CRITICAL are set so that the weights alone would raise 10%, 5% and 1% of the
+   ordinary skills to them. These sums come from skills whose source the weights had not seen.
+
+`python benchmark/learn.py try` holds whole sources back in turn and prints what the scanner does with them:
+
+| | Skills | HIGH or CRITICAL | MEDIUM or worse |
+|---|---|---|---|
+| Malicious, all sources | 4,865 | 64.9% | 81.2% |
+| The largest source (SRC001) | 2,711 | 52.6% | 74.5% |
+| The second (SRC010) | 1,685 | 92.9% | 97.5% |
+| SkillHarm (SRC009), when nothing of it is learned from | 197 | 21.8% | 64.5% |
+| Ordinary, 55 collections | 4,011 | 7.8% | 22.1% |
+| The same without weights: the most severe finding decides, as in 1.2.0 | 4,011 | 11.7% | 29.6% |
+
+What weakens this: nobody checked the ordinary skills one by one, and the benchmark calls some skills malicious in which a reader finds
+nothing harmful. Security courses show the attacks they teach, so they are still flagged most.
 
 ## The scoreboard
 
@@ -29,7 +60,7 @@ for the other scanners.
 
 ```bash
 python3 -I benchmark/scoreboard.py --install --malicious malicious.txt --ordinary ordinary.txt \
-    --first 125 --notes benchmark/scoreboard-notes.md --out benchmark/results/scoreboard-2026-12
+    --first 125 --notes benchmark/scoreboard-notes.md --out benchmark/results/scoreboard-2027-01
 ```
 
 `--first 125` takes 125 of each list, shuffled with a fixed seed; leave it out to scan everything, which takes hours. A

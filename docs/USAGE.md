@@ -40,7 +40,7 @@ After an installation, write `skillaudit` instead of `python skillaudit.pyz`, an
 |---|---|
 | `--discover` | Find and scan installed skills in well-known locations (`--dry-run` to only list them) |
 | `-o DIR` / `-f md,json,html,sarif` | Output folder and formats |
-| `--fail-on SEV` | Exit code 1 if a finding or the verdict is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an [incomplete](#exit-codes) scan still exits 2 |
+| `--fail-on SEV` | Exit code 1 if the verdict of a skill, or a finding in anything else, is at or above `critical`/`high`/`medium`/`low` (default `high`). With `none`, findings never fail the run; an [incomplete](#exit-codes) scan still exits 2 |
 | `--min-severity SEV` | Hide lower findings in reports. Score, verdict and exit code still use everything |
 | `--embed none\|flagged\|all` | How much sanitised source to embed (default: SKILL.md + flagged files) |
 | `--baseline old/report.json` | Show added, removed and changed files and new findings since a previous scan |
@@ -61,7 +61,7 @@ After an installation, write `skillaudit` instead of `python skillaudit.pyz`, an
 | Code | Meaning |
 |---|---|
 | `0` | Scanned completely, and nothing is at or above `--fail-on` |
-| `1` | A finding or the verdict is at or above `--fail-on`, or something differs from the lockfile |
+| `1` | The verdict of a skill, or a finding in anything else, is at or above `--fail-on`, or something differs from the lockfile |
 | `2` | An error, or an incomplete scan. When 1 applies as well, the code is 1 |
 
 The verdict can be higher than every single finding: a dozen MEDIUM findings of different kinds add up to HIGH.

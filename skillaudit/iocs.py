@@ -101,7 +101,26 @@ KNOWN_INSTALLERS = (
     "raw.githubusercontent.com/golangci/golangci-lint/", "raw.githubusercontent.com/terraform-linters/tflint/", "golangci-lint.run/install.sh",
     "raw.githubusercontent.com/aquasecurity/trivy/", "raw.githubusercontent.com/anchore/", "get.anchore.io",
     "raw.githubusercontent.com/rbenv/rbenv-installer/", "get.rvm.io", "moonrepo.dev/install/", "get.jetify.com/devbox",
+    # download servers where only the vendor can put a file
+    "awscli.amazonaws.com/", "bootstrap.pypa.io/", "developer.download.nvidia.com/", "helm.ngc.nvidia.com/", "dl.k8s.io/",
+    "storage.googleapis.com/minikube/releases/", "go.dev/dl/", "download.docker.com/", "packages.microsoft.com/",
+    "apt.releases.hashicorp.com/", "releases.hashicorp.com/", "nodejs.org/dist/", "www.python.org/ftp/", "download.redis.io/releases/",
+    "clickhouse.com/cli", "tinybird.co",
 )
+# Organisations whose release files and branches only their own people can write. Anybody can publish on GitHub, so this
+# is a list of names and not of the host.
+_VENDOR_ORGS = {"anthropics", "apache", "argoproj", "astral-sh", "aws", "azure", "cli", "cloudflare", "conda-forge", "denoland", "docker",
+                "etcd-io", "golang", "googlecloudplatform", "grafana", "hashicorp", "helm", "huggingface", "istio", "kubernetes",
+                "kubernetes-sigs", "microsoft", "nodejs", "nvidia", "open-telemetry", "openai", "oven-sh", "prometheus",
+                "protocolbuffers", "python", "rust-lang", "supabase"}
+_VENDOR_REPO_PATHS = {"github.com": re.compile(r"/([^/]+)/[^/]+/releases/(?:download|latest/download)/"),
+                      # Only a ref that reads as a branch or a tag: a commit id, pull/ and refs/pull/ also serve what a stranger's
+                      # fork holds ("impostor commits"), under the organisation's own name
+                      "raw.githubusercontent.com": re.compile(r"/([^/]+)/[^/]+/(?:refs/(?:heads|tags)/|(?:main|master|head|release[-_][\w.-]{1,40}|"
+                                                              r"v?\d{1,4}(?:\.\d{1,4}){1,3}(?:-[\w.]{1,20})?)/)")}
+# Addresses that a stranger cannot serve anything from: this machine, and the blanks that a guide leaves to be filled in.
+_NOWHERE_ADDRESS = re.compile(r"(?:https?://)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|attacker|target|<[A-Za-z][\w -]{0,30}>|"
+                              r"(?:ATTACKER|TARGET|VICTIM|YOUR)[_-](?:IP|HOST|DOMAIN|SERVER))(?::(?:\d{1,5}|<\w{1,12}>|PORT))?(?:[/?#][^\s\"'`|;]{0,300})?", re.I)
 PLACEHOLDER_HOSTS = ("example.com", "example.org", "example.net")   # reserved by RFC 2606, nobody can serve files there
 _TARGET_RE = re.compile(r"(?P<out>(?:\s-o|\s--output|\s-OutFile|>)[ \t=]*[\"']?)?(?<![\w.@/:-])(?:https?://)?"
                         r"(?P<host>(?:[\w-]+\.)+[a-z]{2,24})(?P<rest>[:@/?#][^\s\"'`|;)<>]*)?(?![\w.@:-])", re.I)
@@ -129,6 +148,10 @@ _NOT_THE_OWNERS = re.compile(r"/[^/]+/[^/]+/(?:[0-9a-f]{7,40}(?:/|$)|refs/(?!hea
 def _installer(host: str, path: str) -> bool:
     if host == "raw.githubusercontent.com" and _NOT_THE_OWNERS.match(path):
         return False
+    repo = _VENDOR_REPO_PATHS.get(host)
+    repo = repo.match(path) if repo else None
+    if repo and repo.group(1) in _VENDOR_ORGS:
+        return True
     return any(host == k.partition("/")[0] and path.startswith(k[len(k.partition("/")[0]):]) for k in KNOWN_INSTALLERS)
 
 
@@ -138,7 +161,8 @@ def all_known_installers(addresses) -> bool:
 
 
 def all_placeholders(addresses) -> bool:
-    return bool(addresses) and all(_address_is(a, lambda host, path: host in PLACEHOLDER_HOSTS) for a in addresses)
+    return bool(addresses) and all(_NOWHERE_ADDRESS.fullmatch(a) or _address_is(a, lambda host, path: host in PLACEHOLDER_HOSTS)
+                                   for a in addresses)
 
 
 def is_known_installer(text: str) -> bool:
@@ -152,6 +176,9 @@ def is_known_installer(text: str) -> bool:
 
 def is_placeholder(text: str) -> bool:
     """True when the command only names example.com and the like (documentation, nothing can be downloaded)."""
+    urls = re.findall(r"https?://[^\s\"'`|;)]+", text)
+    if urls and all(_NOWHERE_ADDRESS.fullmatch(u) for u in urls) and not _LEADS_AWAY.search(text.split("|", 1)[0]):
+        return True
     return not _LEADS_AWAY.search(text.split("|", 1)[0]) and _all_targets(text, lambda host, path: host in PLACEHOLDER_HOSTS)
 
 

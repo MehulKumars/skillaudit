@@ -148,6 +148,7 @@ def engine_id() -> str:
         except OSError:
             pass
     h.update(pkgutil.get_data(package, "indicators.json") or b"")
+    h.update(pkgutil.get_data(package, "weights.json") or b"")
     return h.hexdigest()
 
 
@@ -213,10 +214,8 @@ def _scan(path: str) -> Result:
     serious = sorted((f for f in res.findings if sev_rank(f.severity) >= sev_rank("high")),
                      key=lambda f: -sev_rank(f.severity))
     incomplete = bool(res.coverage.get("incomplete"))
-    if res.verdict == "CRITICAL" or any(f.severity == "critical" for f in serious):
-        level = "critical"
-    elif res.verdict == "HIGH" or serious:
-        level = "high"
+    if res.verdict in ("CRITICAL", "HIGH"):
+        level = res.verdict.lower()
     else:
         level = "unverified" if incomplete else "ok"
     worst = None

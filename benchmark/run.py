@@ -301,7 +301,7 @@ def rescore(unit, drop_rules=(), drop_cats=()):
     base = [f for f in findings_of(unit) if f.origin != "correlation" and f.rule_id not in drop_rules
             and f.category not in drop_cats]
     chained = [c for c in correlate.chains(base, unit["skills"]) if c.rule_id not in drop_rules]
-    score, verdict, _ = correlate.score_and_verdict(base + chained)
+    score, verdict, _ = correlate.score_and_verdict(base + chained, skill=bool(unit["skills"]))
     return verdict, score
 
 

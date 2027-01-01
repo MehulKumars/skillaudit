@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from . import TOOL_NAME, __version__, correlate, iocs, redaction, skillmd, structure, taint
+from . import TOOL_NAME, __version__, correlate, iocs, learned, redaction, skillmd, structure, taint
 from .engine import ContentEngine, IOCSink
 from .filetypes import (ARCHIVE_MAGICS, JsonTooDeep, DAMAGED_TEXT, EXECUTABLE_MAGICS, EXT_EXPECT, EXT_KIND, NAME_KIND,
                         OPENABLE_ARCHIVES, SCRIPT_KINDS, TEXT_EXTS, decode_text, entropy, extract_strings, is_pyc, kind_for, load_json,
@@ -191,6 +191,7 @@ class _Unit:
         self.manifest_links: Dict[str, str] = {}   # {file that a SKILL.md link leads to: folder of that link}
         self.failed: List[str] = []      # analyzers that raised
         self.redactor = Redactor()       # remembers the secrets in the texts it is shown
+        self.started: set = set()        # names of files that some text hands to an interpreter
         self.python: Dict[str, str] = {}   # the Python files, which are also read together: see taint.py
 
 
@@ -347,6 +348,7 @@ class Scanner:
             res.error = "%d analyzer(s) failed: %s" % (len(ctx.failed), "; ".join(ctx.failed[:3]))
             errors.extend(ctx.failed)
         findings = self._dedupe(findings)
+        learned.mark_started(findings, ctx.started)
         clean = ctx.redactor.clean  # every file has been read, so all of its secrets are known
         for f in findings:
             if not f.references:
@@ -373,7 +375,8 @@ class Scanner:
         res.skill = {"manifests": skills}
         res.iocs = sink.export()
         res.capabilities = correlate.capability_summary(kept)
-        res.risk_score, res.verdict, res.verdict_detail = correlate.score_and_verdict(kept)
+        res.risk_score, res.verdict, res.verdict_detail = correlate.score_and_verdict(
+            kept, skill=res.is_skill, own={r.id for r in self.opts.extra_rules})
         cov["files"] = len(records)
         cov["incomplete"] = sorted({f.rule_id for f in kept if f.rule_id.startswith("COVERAGE") or f.rule_id in LIMIT_IDS} |
                                    ({"COVERAGE-ANALYZER-ERROR"} if res.error else set()))
@@ -633,6 +636,7 @@ class Scanner:
         ctx.chars += min(cost, left)
         if unit.kind == "python" and unit.origin == "file":
             ctx.python[unit.path] = unit.text
+        ctx.started |= learned.started_files(unit.text)
         ctx.findings.extend(self._guard(ctx, unit.path, "the content engine", ctx.engine.scan, unit))
 
     def _scan_binary(self, e: Entry, ctx: _Unit, data: bytes, magic: str, partial: bool, whole: bool):

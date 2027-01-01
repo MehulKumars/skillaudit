@@ -1109,6 +1109,9 @@ class Flow:
                 severity = severity or ("high" if kind == "unseen" else "medium")
         else:
             kind = "download"
+            # `curl ... | sh` names the habit: dots stand where the address would be, nothing is downloaded
+            if all(x.addresses and all(a in ("...", "\u2026", "*") for a in x.addresses) for x in src if x.kind == "download"):
+                severity = severity or "medium"
         first = min((s for s in src if s.kind == kind), key=lambda s: s.at)
         key = (rule, severity, first.at)
         if key not in self._seen:

@@ -22,6 +22,6 @@ body:
     id: where
     attributes:
       label: Version and system
-      placeholder: skillaudit 1.2.0, Python 3.13, Windows 11 (or the browser and its version)
+      placeholder: skillaudit 1.3.0, Python 3.13, Windows 11 (or the browser and its version)
     validations:
       required: true

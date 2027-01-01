@@ -1,6 +1,6 @@
 # Detection
 
-skillaudit has 242 pattern rules and 267 built-in checks. This page explains them by layer and by what an attacker wants.
+skillaudit has 255 pattern rules and 267 built-in checks. This page explains them by layer and by what an attacker wants.
 Every single one is in the [rule catalog](RULES.md), and the published attacks behind them are in the
 [threat catalog](THREAT-CATALOG.md).
 

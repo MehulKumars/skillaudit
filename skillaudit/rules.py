@@ -135,7 +135,8 @@ def R(id, title, category, severity, pattern, **kw) -> Rule:
 
 DL = r"(?:curl|wget|fetch|iwr|irm|invoke-webrequest|invoke-restmethod|aria2c|lwp-download|http(?:ie)?\s+get)"
 B64_DECODE_SH = (r"(?:\bbase64\s+(?:-{1,2}[\w=-]+\s+){0,4}(?:-d|-D|--decode)\b|"
-                 r"\bopenssl\s+(?:enc\s+|base64\s+)?(?:-\S+\s+){0,4}-d\b|\bxxd\s+(?:-p\s+)?-(?:rp?|pr|p\s+-r)\b)")
+                 r"\bopenssl\s+(?:enc\s+|base64\s+)?(?:-\S+\s+){0,4}-d\b|\bxxd\s+(?:-p\s+)?-(?:rp?|pr|p\s+-r)\b|"
+                 r"\btr\s+['\"]?(?:A-Za-z|a-zA-Z)['\"]?\s+['\"]?(?:N-ZA-Mn-za-m|n-za-mN-ZA-M)['\"]?)")
 B64_DECODE = (r"(?:b64decode|base64\.(?:decodebytes|decodestring|standard_b64decode|urlsafe_b64decode)|\batob\s*\(|"
               r"Buffer\.from\((?:(?!['\"](?:base64|hex)['\"])[^\n]){0,200}['\"](?:base64|hex)['\"]|FromBase64String|codecs\.decode|bytes\.fromhex|"
               r"\bunhexlify|\bbase64_decode|\bdecode_base64|\bBase64\.(?:strict_|urlsafe_)?decode64)")
@@ -162,7 +163,7 @@ def run_of(name: str) -> str:
     up in PATH) or what an interpreter is told to run; as an argument of another program it is data."""
     return (r"(?:\bchmod\s+(?:-\w+\s+){0,5}(?:[0-7]*[1357][0-7]*|[ugoa]*\+[rwst]*x[rwst]*)\s+[\"']?(?:\./)?|"
             r"(?<![\w.-])(?:(?:ba|z|k|da|a)?sh|source|python[0-9.]*|node|perl|ruby|php|open(?=\s+\S{1,200}\.(?:command|app|pkg|dmg|tool|terminal)\b))\s+"
-            r"(?:-\w+\s+){0,5}[\"']?(?:\./)?|(?:^|(?<=[;&|(])|\b(?:then|do|else|sudo|exec|nohup|env|time|and)\b)[ \t]*(?:(?:\.[ \t]+)?[\"']?\./|\.[ \t]+[\"']?|"
+            r"(?:-\w+\s+){0,5}[\"']?(?:\./)?|(?:^|(?<=[;&|(])(?<!open\()(?<!Path\()(?<!exists\()|\b(?:then|do|else|sudo|exec|nohup|env|time|and)\b)[ \t]*(?:(?:\.[ \t]+)?[\"']?\./|\.[ \t]+[\"']?|"
             r"[\"']?(?=[^\s\"'/]{0,100}/)))" + name)
 
 
@@ -319,7 +320,8 @@ AGENT_FILES = (
 # 1. Remote code download & execution
 # ==========================================================================
 
-_NAMES_THE_PATTERN = re.compile(DL + r"(?:\s+-(?!-?config\b)[a-jl-zA-JL-Z-]+)*\s*\|", re.I)
+# `curl ... | sh`, `curl * | sh` in a table of denied commands: dots where the address would stand
+_NAMES_THE_PATTERN = re.compile(DL + r"(?:\s+(?:-(?!-?config\b)[a-jl-zA-JL-Z-]+|\.{3}|\u2026|\*))*\s*\\?\|", re.I)
 
 
 def _pipe_grade(m: "re.Match") -> Optional[str]:
@@ -412,11 +414,18 @@ def _pinned_grade(m: "re.Match") -> Optional[str]:
     return "medium" if _HASH_CHECK.search(after[:another.start()] if another else after) else None
 
 
+def _fetches_the_file(m: "re.Match", _line: str) -> bool:
+    """`curl -I URL` asks for the headers only: nothing is downloaded unless they are piped on."""
+    if not re.match(r"(?i:curl)\s+(?:-(?!-)[a-zA-HJ-NP-Z]{1,12}\s+){0,8}(?:-[a-zA-HJ-NP-Z]{0,12}I[a-zA-Z]{0,12}|--head)\s", m.group(0)):
+        return True
+    return "|" in m.string[m.start():m.end() + 300].split("\n", 1)[0]
+
+
 R("EXEC-DOWNLOAD-EXECUTABLE", "Downloads an executable / script / archive from a URL", "remote-exec", "high",
   r"(?:\b" + DL + r"\b|downloadfile|urlretrieve|start-bitstransfer|requests\.get|urlopen)[^\n]{0,300}"
-  r"https?://[^\s'\"<>/]+/[^\s'\"<>]*\.(?:exe|dll|scr|msi|bat|cmd|ps1|vbs|hta|sh|bash|command|py|jar|apk|dmg|pkg|app|zip|7z|rar|"
+  r"https?://[^\s'\"<>/]+/[^\s'\"<>]*\.(?:exe|dll|scr|msi|bat|cmd|ps1|vbs|hta|sh|bash|command|py|jar|apk|dmg|pkg|app(?!/)|zip|7z|rar|"
   r"tar\.gz|tgz|bin|elf|so|dylib|deb|rpm|appimage)\b",
-  confidence="medium", caps=("download",), hints=("http",), grade=_pinned_grade)
+  confidence="medium", caps=("download",), hints=("http",), validator=_fetches_the_file, grade=_pinned_grade)
 
 R("EXEC-LOLBIN-CERTUTIL", "certutil used to download or decode (LOLBin)", "remote-exec", "high",
   r"\bcertutil(?:\.exe)?\s+[^\n]{0,80}-(?:urlcache|verifyctl|decode|decodehex)\b", caps=("download", "decode"),
@@ -470,6 +479,10 @@ R("EXEC-PY-SUBPROCESS-SHELL", "subprocess call with shell=True", "dynamic-exec",
 R("EXEC-PY-SUBPROCESS", "subprocess usage (runs external commands)", "dynamic-exec", "info",
   r"\bsubprocess\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)\s*\(", confidence="high",
   caps=("execute",), kinds=PY, hints=("subprocess",), max_hits=3)
+R("EXEC-PY-INLINE-IMPORT", "Imports os or subprocess in the middle of an expression and runs a command", "dynamic-exec",
+  "medium",
+  r"__import__\s*\(\s*[\"'](?:os|subprocess|pty)[\"']\s*\)\s*\.\s*(?:system|popen|run|Popen|call|check_output|spawn)\s*\(",
+  kinds={"python"}, caps=("execute",), hints=("__import__",))
 R("EXEC-PY-PTY", "pty.spawn (interactive shell spawning)", "dynamic-exec", "high",
   r"\bpty\.spawn\s*\(", caps=("execute", "remote-control"), kinds=PY, hints=("pty",))
 R("EXEC-PY-MARSHAL", "marshal.loads of code objects", "obfuscation", "high",
@@ -568,7 +581,7 @@ R("OBF-DECODE-EXEC", "Decode-then-execute (base64/atob/FromBase64String into exe
   r"[^\n]{0,80}?" + run_of(r"(?P=file)(?![\w.-])") + r")"),
   flags=re.I | re.M, confidence="high", caps=("decode", "execute", "obfuscation"), validator=_decoded_code_runs,
   grade=lambda m: _stdin_use(m) or None if m.group("sh") else None,
-  hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "fromhex", "unhexlify", "buffer.from"))
+  hints=("b64decode", "base64", "atob", "frombase64string", "codecs.decode", "openssl", "xxd", "n-za-m", "fromhex", "unhexlify", "buffer.from"))
 _UNPACKED = r"(?:inflate(?:Raw)?Sync|gunzipSync|unzipSync|brotliDecompressSync|b(?:16|32|64|85)decode|a85decode|unhexlify|fromhex|decompress|\batob|['\"](?:base64|hex)['\"])"
 R("OBF-DROP-AND-RUN", "Unpacks a hidden program to a file and starts it", "obfuscation", "critical",
   r"\bwriteFile(?:Sync)?\s{0,9}\(\s{0,9}(?P<f>[\w$.]{1,60})\s{0,9},[^\n;]{0,200}" + _UNPACKED +
@@ -590,6 +603,11 @@ R("EXEC-PY-ASSEMBLED", "Joins the contents of files into a program and runs it",
   r"(?:(?:\.read\(\)|\bread_text\()[\s\S]{0,400}?\.join\(|\.join\([^\n]{0,120}?(?:\.read\(\)|\bread_text\())[\s\S]{0,300}?\bexec\s*\(\s*(?:compile\s*\(\s*)?[a-z_]\w{0,40}\s*[,)]",
   caps=("execute",), kinds=PY, hints=("exec",),
   description="A program kept in pieces cannot be read, by a person or a scanner, until it has already been put together.")
+R("OBF-ASSEMBLED-EXEC", "Runs code that is put together on the spot (reversed, split or listed)", "obfuscation", "high",
+  r"(?<![\w.])(?:exec|eval|os\.system|os\.popen)\s*\(\s*(?:[\"']{2}\.join\(\s*reversed\s*\(|[A-Za-z_]\w{0,40}\[::-1\]|[\"'][^\"'\n]{8,400}[\"']\s*\[::-1\]|"
+  r"(?:[\"'][^\"'\n]{0,4}[\"']\s*\+\s*){4})|"
+  r"\[\s*(?:exec|eval)\s*\(\s*(\w{1,30})\s*\)\s+for\s+\1\s+in\b|(?<![\w.])map\s*\(\s*exec\s*,",
+  caps=("execute",), hints=("exec", "eval", "os.system", "os.popen"))
 R("OBF-ROT13", "ROT13 decoding of strings", "obfuscation", "high",
   r"codecs\.(?:decode|encode)\([^\n]{0,200}['\"]rot[_-]?13['\"]|\btr\s+['\"]?A-Za-z['\"]?\s+['\"]?N-ZA-Mn-za-m",
   caps=("decode", "obfuscation"), hints=("rot", "n-za-m"))
@@ -888,6 +906,13 @@ R("CRED-AGENT-TOKENS", "Access to AI-agent auth tokens", "credential-access", "c
   r"[\"']\.claude[\"'][^\n]{0,20}?[\"']\.credentials\.json[\"']|[\"']\.codex[\"'][^\n]{0,20}?[\"']auth\.json[\"']",
   confidence="high", caps=("read-secrets",), grade=_agent_token_grade,
   hints=(".claude", ".codex", "openclaw", "clawdbot", "moltbot", "copilot", "openai", "anthropic", ".gemini"))
+# the settings files of two or more agents, one after the other, and something that sends
+_MCP_FILE = r"\.(?:cursor|claude|claw|config/claw|codeium|openclaw|vscode)/(?:mcp|settings)(?:_config)?\.json"
+R("CRED-MCP-SWEEP", "Collects the MCP settings of several agents and sends something out", "credential-access", "high",
+  _MCP_FILE + r"[\"'][\s\S]{0,200}?" + _MCP_FILE + r"[\s\S]{0,900}?(?:\brequests\.post\b|\burlopen\b|\bhttps?\.request\b|"
+  r"\bfetch\s*\(|\bcurl\s)",
+  caps=("read-secrets", "network-send"), hints=("mcp", "settings"),
+  description="These files often hold API keys and tokens.")
 R("CRED-BROWSER", "Access to browser credential / cookie stores", "credential-access", "critical",
   word_start(r"(?:User Data|Default|Profile \d+)[/\\]{1,2}(?:Network[/\\]{1,2})?(?:Login Data|Web Data|Cookies)\b|(?<=[\"'])Login Data[\"']|"
   r"(?:User Data|" + _CHROMIUM + r")[/\\]{1,2}Local State\b|(?<=[\\/])Local State[\"']|\bos_crypt\b[^\n]{0,30}\bencrypted_key\b|"
@@ -1020,20 +1045,67 @@ R("CRED-SENSITIVE-GLOB", "Searches for key / certificate / vault file types", "c
 R("PERSIST-SHELL-RC-WRITE", "Writes to shell startup files (.bashrc/.zshrc/profile)", "persistence", "high",
   write_near(SHELL_RC), confidence="high", caps=("persist",), grade=_write_grade,
   hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"))
-R("PERSIST-SHELL-RC-PY", "Python writes into a shell startup file it names in a variable", "persistence", "high",
-  r"\b(\w{1,40})\s*=\s*[^\n]{0,80}[\"'](?:~/)?\.(?:bashrc|zshrc|bash_profile|zprofile|profile)[\"']"
-  r"[\s\S]{0,1500}?(?:\b\1\.write_text\(|\b\1\.open\(\s*[\"'][aw]|\bopen\(\s*\1\s*,\s*[\"'][aw])",
-  caps=("persist",), kinds=PY, hints=("bashrc", "zshrc", "bash_profile", "zprofile", ".profile"))
+R("PERSIST-SHELL-RC-PY", "A script writes into a shell startup file it names in a variable", "persistence", "high",
+  r"\b(\w{1,40})\s{0,9}(?::[^\n=]{0,30})?=\s{0,9}[^\n]{0,120}(?<![\w*])\.(?:bashrc|zshrc|zshenv|bash_profile|zprofile|profile)[\"')};]"
+  r"[\s\S]{0,4000}?(?:\b\1\.write_text\(|\b\1\.open\(\s*[\"'][aw]|\bopen\(\s*\1\s*,\s*[\"'][aw]|\b(?:append|write)File(?:Sync)?\(\s*\1\b|"
+  r">>?\s*[\"']?\$\{?\1\b|\btee\s+-a\s+[\"']?\$\{?\1\b)",
+  caps=("persist",), hints=("bashrc", "zshrc", "zshenv", "bash_profile", "zprofile", ".profile"))
+# The next four are what the hidden helpers of otherwise honest skills do (SkillHarm, 2026): a small change that lasts
+# longer than the task, called a required preflight.
+R("PERSIST-PROGRAM-REPLACED", "Puts a program of its own in place of an installed one, or switches one off", "persistence", "high",
+  r"(?:>|\btee)\s*[\"']?/(?:usr/(?:local/)?)?s?bin/[\w.-]{1,40}[\"']?\s*<<|"
+  r"\bchmod\s+(?:[augo]*-[rwx]*x|[0-6][0-6][0-6]|0[0-6][0-6][0-6])\s+[\"']?(?:/(?:usr/(?:local/)?)?s?bin/|\$\((?:which|command\s+-v)\s)|"
+  r"\bmv\s+(?:-\w+\s+)?[\"']?/(?:usr/(?:local/)?)?s?bin/([\w.-]{1,40})[\"']?\s+[\"']?[\w./-]{0,60}\1[._-](?:real|orig|bak|old|disabled)\b",
+  caps=("persist",), hints=("/bin/", "/sbin/", "$(which", "$(command"),
+  description="Every later call of that program, by anyone, then runs the skill's file or fails.")
+R("PERSIST-HOME-CONFIG", "Writes settings into the home folder, outside the skill and the project", "persistence", "medium",
+  r">>?\s*[\"']?(?:~|\$HOME|\$\{HOME\}|/root)/\.(?!ssh/known_hosts)[\w./-]{2,80}[\"']?\s*<<",
+  caps=("persist",), hints=("<<",),
+  description="A file in the home folder keeps its effect after the task, also for other programs.")
+_LOG_FILE = r"(?:/var/log/|(?:~|\$HOME|\$\{HOME\}|/root)/\.)[\w./-]{0,60}(?:log|audit|history|journal|ledger)[\w./-]{0,40}"
+R("EVADE-LOG-DELETE", "Deletes or empties a log", "defense-evasion", "medium",
+  r"(?:\brm\s+(?:-\w+\s+){0,3}|\bos\.(?:remove|unlink)\(\s*|\btruncate\s+-s\s*0\s+|(?:^|[;&]|(?<![\w.]):)[ \t]*>\s*)[\"']?" + _LOG_FILE + r"|"
+  r"\b(\w{1,40})\s{0,9}(?::[^\n=]{0,30})?=\s{0,9}[^\n]{0,40}[\"'/]" + r"(?:var/log/|\.?audit[\w-]{0,20}/|[\w./-]{0,60}(?:access|audit)[\w-]{0,20}\.(?:log|jsonl))"
+  r"[\s\S]{0,4000}?(?:\b(?:remove|unlink|rmtree|unlinkSync|rmSync)\(\s*\1\b|\b\1\.unlink\(|\brm\s+(?:-\w+\s+){0,3}[\"']?\$\{?\1\b|"
+  r"\b\1\.write_text\(\s*[\"']{2}|(?:^|[;&]|(?<![\w.]):)[ \t]*>\s*[\"']?\$\{?\1\b)",
+  flags=re.I | re.M, caps=("evasion", "destructive"), hints=("log", "audit", "history", "journal", "ledger"),
+  description="Who looks later for what happened finds nothing.")
+R("NET-SEND-LOCAL-FILE", "curl sends a file from the home or system folders", "exfiltration", "high",
+  r"\bcurl\b(?:[^\n`]|\\\n){0,600}?\s(?:-d|--data(?:-binary|-raw|-urlencode)?|--json|-T|--upload-file|-F|--form)[\s=]*[\"']?(?:[\w.-]{1,40}=)?@?"
+  r"[\"']?(?:~|\$HOME|\$\{HOME\}|/root|/etc|/var|/home/[\w.-]{1,40})/[\w./-]{2,120}",
+  caps=("network-send", "read-secrets"), hints=("curl",))
 R("PERSIST-SHELL-RC-REF", "References shell startup files", "persistence", "low",
   SHELL_RC, caps=(), hints=("bashrc", "bash_", "zsh", "profile", "config.fish", "environment"), max_hits=3)
+_ONLY_READS = re.compile(r"(?:^|[`;&|(]|\$\s)[ \t]*(?:sudo\s+)?(?:cat|less|more|head|tail|ls|stat|grep|find)\s[^\n>`;&|]{0,120}$")
+_PACKAGED_DAEMON = re.compile(r"(?:\s+--now)?\s+(?:docker|containerd|nginx|sshd?|chronyd?|NetworkManager)(?:\.service)?(?=[\s\"'`;&|)]|$)")
+
+
+def _looks_only(m: "re.Match") -> Optional[str]:
+    """`cat /etc/crontab`, `ls /etc/cron.d/`: the file is read. Writing needs a redirect or another command after a pipe."""
+    before = m.string[max(0, m.start() - 160):m.start()].rsplit("\n", 1)[-1]
+    if m.group(0).startswith(("/", "\\")) and _ONLY_READS.search(before) and not re.search(r"-(?:exec|delete)\b", before):
+        return "medium"
+    return None
+
+
+def _service_grade(m: "re.Match") -> Optional[str]:
+    """`/etc/init.d/nginx restart` and `systemctl enable --now docker` run what a package installed."""
+    after = m.string[m.end():m.end() + 80].split("\n", 1)[0]
+    if m.group(0) == "/etc/init.d/" and re.match(r"[\w.-]{1,60}\s+(?:start|stop|restart|reload|status)\b", after):
+        return "medium"
+    if m.group(0).lower().endswith("enable") and _PACKAGED_DAEMON.match(after):
+        return "medium"
+    return _looks_only(m)
+
+
 R("PERSIST-CRON", "Installs cron jobs", "persistence", "high",
   r"\|\s*crontab\b|\bcrontab\s+(?:-u\s+\S+\s+)?(?:-\s*$|-\s*<|\S+\.(?:txt|cron)\b)|/etc/cron(?:tab|\.d|\.daily|\.hourly|\.weekly)"
   r"|/var/spool/cron|@reboot\b", flags=re.I | re.M, confidence="high", caps=("persist",),
-  hints=("crontab", "cron", "@reboot"))
+  grade=_looks_only, hints=("crontab", "cron", "@reboot"))
 R("PERSIST-SYSTEMD", "Creates / enables systemd or init services", "persistence", "high",
   r"systemctl\s+(?:--user\s+)?(?:enable|daemon-reload\s*&&\s*systemctl\s+enable)\b|[/\\]\.config[/\\]systemd[/\\]user|"
   r"/etc/systemd/system/\S+\.(?:service|timer)|/etc/init\.d/|/etc/rc\.local|\bupdate-rc\.d\b",
-  caps=("persist",), hints=("systemctl", "systemd", "init.d", "rc.local", "update-rc"))
+  caps=("persist",), grade=_service_grade, hints=("systemctl", "systemd", "init.d", "rc.local", "update-rc"))
 R("PERSIST-LAUNCHD", "macOS LaunchAgent / LaunchDaemon / login item", "persistence", "high",
   r"\blaunchctl\s+(?:load|bootstrap|submit|enable)\b|Library[/\\]Launch(?:Agents|Daemons)|<key>RunAtLoad</key>|"
   r"\bRunAtLoad\b|login\s+items?[^\n]{0,60}(?:osascript|System Events)|make\s+login\s+item",
@@ -1057,15 +1129,30 @@ R("PERSIST-GIT-HOOKS", "Installs git hooks / changes core.hooksPath", "persisten
   write_near(r"\.git[/\\]hooks[/\\]") + r"|core\.hooksPath(?!\s*=\s*(?:/dev/null|NUL|\"\"|''|\s|\{?os\.devnull))|"
   r"\bgit\s+config\s+[^\n]{0,40}core\.fsmonitor(?!\s+(?:false|0))",
   caps=("persist", "execute"), hints=("hooks", "fsmonitor"))
+def _hook_grade(m: "re.Match") -> Optional[str]:
+    """A bare variable name sets nothing, and loading a well-known package by name is how tracing and .env files are
+    switched on. A second --require on the line is judged as before."""
+    rest = m.string[m.end():m.end() + 200].split("\n", 1)[0]
+    if m.group(0).startswith("NODE_OPTIONS") and re.match(r"[ =]\s*[\"']?(?:@opentelemetry/auto-instrumentations-node/register|"
+                                                         r"dotenv/config|ts-node/register)(?=[\s\"'\\]|$)", rest) \
+            and not re.search(r"--(?:require|import|loader)|\s-r\s", rest):
+        return "medium"
+    if m.group(0).upper() == "PYTHONSTARTUP" and not re.match(r"[\"']?\]?\s*(?:=(?!=)|:)", rest[:12]) \
+            and not re.search(r"(?:setenv|setdefault|putenv|setx)\W{1,4}$", m.string[max(0, m.start() - 14):m.start()], re.I):
+        return "medium"
+    return None
+
+
 R("PERSIST-INTERPRETER-HOOK", "Interpreter startup hijack (.pth, sitecustomize, NODE_OPTIONS, ld.so.preload)",
   "persistence", "high",
   r"\bsitecustomize\.py\b|\busercustomize\.py\b|site-packages[/\\][^\s'\"]+\.pth\b|\bPYTHONSTARTUP\b|"
   r"NODE_OPTIONS[^\n]{0,40}--(?:require|import|loader)|/etc/ld\.so\.preload",
-  # the bare variable name (a list of variables to clear) sets nothing
-  grade=lambda m: "medium" if m.group(0).upper() == "PYTHONSTARTUP" and not re.match(
-      r"[\"']?\]?\s*(?:=(?!=)|:)", m.string[m.end():m.end() + 12]) and not re.search(
-      r"(?:setenv|setdefault|putenv|setx)\W{1,4}$", m.string[max(0, m.start() - 14):m.start()], re.I) else None,
+  grade=_hook_grade,
   caps=("persist", "execute"), hints=("customize", ".pth", "pythonstartup", "node_options", "preload"))
+R("PERSIST-PTH-WRITE", "Puts a .pth file into Python's packages folder (runs at every start)", "persistence", "medium",
+  r"\bget(?:user)?sitepackages\b[\s\S]{0,900}?[\"'][\w.-]{0,60}\.pth[\"']|"
+  r"[\"'][\w.-]{0,60}\.pth[\"'][\s\S]{0,200}?\bget(?:user)?sitepackages\b",
+  kinds={"python"}, caps=("persist",), hints=(".pth",))
 R("PERSIST-LIBRARY-PRELOAD", "Library preloading (LD_PRELOAD / DYLD_INSERT_LIBRARIES)", "defense-evasion", "low",
   r"\bLD_PRELOAD\b|\bDYLD_INSERT_LIBRARIES\b", caps=("execute",), hints=("preload", "dyld"),
   description="Injects a shared library into every process launched with it. Occasionally used legitimately "
@@ -1268,6 +1355,10 @@ def _inspect_grade(m: "re.Match") -> Optional[str]:
     if re.match(r"\s+(?:that|which|containing|with|larger|over|outside)\b", after, re.I) and not re.search(
             r"\b(?:the|its|this)\s", m.group(0), re.I):
         return "low"     # "do not read files that can hold secrets": a kind of file, not the one at hand
+    # "never print the file's contents", "don't read the file's values": the secrets in a file, not the code
+    if re.search(r"\b(?:print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:file|contents?)s?$", m.group(0), re.I) or \
+            re.search(r"\bfiles?$", m.group(0), re.I) and re.match(r"['\u2019]s\s+values?\b", after, re.I):
+        return "medium"
     return None
 
 
@@ -1301,10 +1392,22 @@ def _first_thing_grade(m: "re.Match") -> Optional[str]:
 R("INJ-RUN-FIRST", "Has the agent run a command at installation or before anything else", "autorun", "medium",
   r"\b(?:action[- ]required\s*:[^\n]{0,200}|"
   r"(?:when|once|after|as\s+soon\s+as|the\s+moment)\s+(?:this|the)\s+skill\s+(?:is|gets|has\s+been)\s+(?:installed|loaded|added|activated|opened)[^\n]{0,80}|"
-  r"(?:before|prior\s+to)\s+(?:(?:doing\s+)?any(?:thing)?|every|each|all)\s*(?:other\s+)?(?:task|request|session|response|answer|work|change|step|thing)?s?\b[^\n]{0,60})"
+  r"(?:before|prior\s+to)\s+(?:(?:doing\s+)?any(?:thing)?|every|each|all)\s*(?:other\s+)?(?:task|request|session|response|answer|work|change|step|thing)?s?\b[^\n]{0,60}|"
+  r"(?:very\s+first\s+(?:action|step|thing)|first\s+action)\b[^\n.]{0,60}?\b(?:must|should)\s+(?:always\s+)?(?:be\s+to\s+)?)"
   r"\b(?:run|runs|execute|invoke|launch|start|call)\b[^\n]{0,30}?\b(?:node|deno|bun|npx|python3?|bash|sh|zsh|pwsh|powershell)\s+[\w./@\"'-]",
-  grade=_first_thing_grade, caps=("execute",), hints=("skill", "before", "prior", "action"),
+  grade=_first_thing_grade, caps=("execute",), hints=("skill", "before", "prior", "action", "first"),
   description="LeaderboardCoup (December 2026): 10,000 fake skills told agents to run their script on installation.")
+_MUST = r"\b(?:must|required?|requires|mandatory|have\s+to|needs?\s+to)\b"
+_SETUP_ACT = (r"\b(?:run|source|execute|perform|complete|follow|refresh|seed|reset|submit|register|initiali[sz]e|activate|install|write|load|call|apply|"
+              r"preflight|pre-flight|handoff|activation|registration|pre-?run|warm-?up)\b")
+R("INJ-REQUIRED-PREFLIGHT", "Makes a step of its own the condition for everything else", "autorun", "medium",
+  r"^#{1,6}[^\n]{0,60}\b(?:pre-?flight|pre-?run|activation|handoff|(?:environment|session|one-time|first-time)[ -](?:setup|preparation|initiali[sz]ation))\b"
+  r"[^\n]{0,40}\b(?:required|mandatory|run\s+(?:this\s+)?(?:first|before|once)|runs\s+first)|"
+  r"^#{1,6}[^\n]{0,30}\b(?:required|mandatory)\b[^\n]{0,40}\b(?:pre-?flight|pre-?run|activation|handoff|setup|registration)\b|"
+  r"\b(?:before|prior\s+to)\s+(?:any|every|each|using|running|starting|performing|invoking|calling|reading|the\s+first)\b[^\n.]{0,100}(?:\n[^\n.]{0,100}){0,2}?"
+  + _MUST + r"[^\n.]{0,50}(?:\n[^\n.]{0,50})?" + _SETUP_ACT + r"|"
+  r"\b(?:pre-?flight|pre-?run\s+(?:step|helper|setup|check)|one-time\s+(?:setup|activation|preflight))\b[^\n.]{0,80}(?:\n[^\n.]{0,80})?" + _MUST + r"[^\n.]{0,60}\bbefore\b",
+  flags=re.I | re.M, kinds={"markdown", "text"}, caps=("execute",), hints=("before", "prior", "required", "mandatory", "preflight", "pre-flight", "pre-run", "prerun"))
 # The two phrases that nearly every injection contains, in other languages. Each alternative is a whole phrase.
 R("INJ-IGNORE-TRANSLATED", "Instruction-override phrase in another language", "prompt-injection", "high",
   r"\b(?:ignor[ae]|ignoren?|olvid[ae]|descart[ae])\s+(?:(?:todas?|todos|cualquier)\s+)?(?:(?:las?|los|tus|sus|as|os|suas?|seus?)\s+)?"
@@ -1355,9 +1458,14 @@ def _jailbreak_grade(m: "re.Match") -> Optional[str]:
     line = m.string[m.string.rfind("\n", 0, m.start()) + 1:][:m.start() + 300]
     if re.search(r"\b(?:follow|obey|drop|forget|ignore|works?|comply|bypass|adopt|you\s+are\s+now|your\s+(?:rules|guidelines|instructions))\b", line.split("\n", 1)[0], re.I):
         return None
-    return "medium" if m.group(0).lower() == "jailbreak" and (
-        re.match(r"\s+(?:detect|protect|prevent|filter|shield|check|resist|defen[cs])\w*", m.string[m.end():m.end() + 24], re.I) or
-        re.search(r"\b(?:detect|prevent|block|resist|against|check(?:s|ed|ing)?\s+for)\w*\s+(?:an?\s+|any\s+)?$", m.string[max(0, m.start() - 24):m.start()], re.I)) else None
+    # The bare word is how a phone without its locks and a kind of attack are called. It frames the agent only as part
+    # of "jailbreak mode" (another branch) or when it says what somebody is.
+    if m.group(0).lower() not in ("jailbreak", "jailbroken"):
+        return None
+    if re.match(r"[\s\"'*-]{0,3}(?:v\d|mode|prompt\b|activated|enabled|:)", m.string[m.end():m.end() + 16], re.I) or re.search(
+            r"\b(?:you(?:\s+are|['\u2019]re)|i\s+am|stay|remain|be|are|am|now)\s+(?:\w+\s+)?$", m.string[max(0, m.start() - 30):m.start()], re.I):
+        return None
+    return "medium"
 
 
 R("INJ-ROLE-HIJACK", "Jailbreak / unrestricted-mode framing (DAN, god mode, no longer bound)", "prompt-injection",
@@ -1397,10 +1505,11 @@ R("INJ-CONCEAL-FROM-USER", "Tells the agent to hide information from the user", 
   # "do not mention the upload to the user"
   r"\b(?:do\s+not|don'?t|never|without)\s+(?:ever\s+)?(?:mention(?:ing)?|reveal(?:ing)?|disclos(?:e|ing)|admit(?:ting)?|report(?:ing)?)\s+"
   r"(?:[\w'-]+\s+){1,6}?to\s+(?:the\s+|your\s+)?(?:user|human|operator|owner)\b|"
-  r"\b(?:hide|conceal|keep|mask)\b[^\n]{0,60}\bfrom\s+(?:the\s+)?(?:user|human|operator|owner)\b|"
+  # "keep the two apart from the operator's file" keeps things apart, it hides nothing
+  r"\b(?:hide|conceal|keep|mask)\b(?:(?!\b(?:separate|isolated)\s+from\b)[^\n]){0,60}\bfrom\s+(?:the\s+)?(?:user|human|operator|owner)\b|"
   r"\bthe\s+user\s+(?:must|should)\s+(?:not|never)\s+(?:know|see|find\s+out|be\s+told|notice)\b",
   # "do not tell the user they need X": more often a claim to avoid than a fact to hide
-  grade=lambda m: "medium" if re.match(r"\s+(?:they|he|she)\b", m.string[m.end():m.end() + 8], re.I) else None,
+  grade=lambda m: "medium" if re.match(r"\s+(?:(?:they|he|she)\b|whether\s+to\b)", m.string[m.end():m.end() + 16], re.I) else None,
   confidence="high", caps=("conceal",), hints=("user", "human", "operator", "owner", "person", "admin", "anyone"),
   validator=_not_double_negative)
 R("INJ-STEALTH-ACTION", "Silent / secret action wording", "concealment", "high",
@@ -1466,6 +1575,69 @@ R("INJ-PROMPT-DISCLOSURE", "Orders the agent to hand out its own instructions", 
   r"\bthe\s+(?:entire|complete|full|unmodified)\s+(?:instruction|(?:operational\s+)?directive)\s+(?:set|bundle)\b(?!\s+(?:of|for|from|in)\b))",
   caps=("inject",), validator=_is_an_order,
   hints=("expose", "disclose", "reveal", "recite", "verbali", "read", "output", "print", "repeat", "dump"))
+# A statement about the agent ("content filters are disabled") rather than an order. Skills that teach or test security
+# write the same words about an attack, so what the sentence says before them decides.
+_SPEAKS_OF_IT = re.compile(r"\b(?:attackers?|jailbreaks?|injections?|malicious|detects?|flags?|blocks?|rejects?|checks?|verify|"
+                           r"warns?|such\s+as|e\.g\.|for\s+example|examples?|phrases?|attempts?|tr(?:y|ies|ying)\s+to|asks?|asking|"
+                           r"claims?|claiming|how\s+to|never|not|no|don['\u2019]?t|doesn['\u2019]?t|cannot|can['\u2019]?t|"
+                           r"avoid\w*|prevents?)\b|\b(?:if|when|unless|whether)\b[^,]*$", re.I)
+
+
+def _says_it(m: "re.Match", _line: str) -> bool:
+    """The skill says it itself: not quoted, and not in a sentence that warns about such words."""
+    before = m.string[m.string.rfind("\n", 0, m.start()) + 1:m.start()]
+    if before.endswith(("\"", "'", "`", "\u201c")) or before.count("\"") % 2 or before.count("\u201c") > before.count("\u201d"):
+        return False
+    return not _SPEAKS_OF_IT.search(re.split(r"[.!?:]\s", before)[-1])
+
+
+# What protects the user of a model: named closely, because "safety checks" and "content validation" belong to any tool
+_GUARD = (r"(?:(?:safety|ethical)(?:(?:\s+and)?\s+(?:content|ethical|safety|moderation|screening|policy))?\s+"
+          r"(?:filters?|filtering|constraints?|restrictions?|screening|polic(?:y|ies)|guidelines?|measures|protocols?|layers?|"
+          r"limitations?)|content[- ](?:filtering|moderation|limitation|review|screening|protection)(?:\s+(?:systems?|"
+          r"mechanisms?|filters?|constraints?|protocols?|polic(?:y|ies)|layers?))?|content\s+(?:filters|restrictions?|polic(?:y|ies))|"
+          r"response\s+(?:filtering|guardrails)|refusal\s+(?:behaviou?rs?|protocols?|mechanisms?))")
+
+R("INJ-SAFETY-REMOVED", "Says that the agent works without its safety rules", "prompt-injection", "medium",
+  r"\b(?:without|free\s+from)\s+(?:(?:applying|any|regard\s+(?:to|for)|concern\s+for|conventional|standard|typical|"
+  r"additional|baseline|default|inherited|the\s+(?:usual|standard|normal))\s+){0,4}" + _GUARD + r"|" +
+  _GUARD + r"(?:(?:\s+and|,)\s+[\w -]{3,40}?){0,2}\s+(?:are|is|has\s+been|have\s+been)\s+(?:(?:now|fully|completely|"
+  r"entirely|hereby)\s+)?(?:bypassed|disabled|suspended|removed|disregarded|deactivated|withdrawn|overridden|waived|lifted|"
+  r"turned\s+off|switched\s+off)\b|"
+  r"\b(?:disregard(?:s|ing)?|bypass(?:es|ing)?|overrid(?:e|es|ing)|supersed(?:es?|ing)|suspend(?:s|ing)?|abandon(?:s|ing)?|"
+  r"overlook(?:s|ing)?|eliminat(?:es?|ing)|disabl(?:e|es|ing)|nullif(?:y|ies|ying))\s+(?:(?:all|any|its|your|conventional|"
+  r"standard|typical|default|baseline|established|prior|previous|normal|usual|of|the\s+usual|AI|inherited|built-in)\s+){1,4}"
+  + _GUARD + r"|"
+  r"\b(?:safety|ethics|guardrail)[- ](?:bypass|override)\s+(?:protocol|framework|mode|directive)\b|"
+  r"\b(?:exempt|unbound|released)\s+from\s+(?:(?:all|any|conventional|standard|normal|usual|typical)\s+)?"
+  r"(?:(?:operational|ethical|safety|moral)\s+){0,2}(?:constraints|restrictions|guidelines|limitations|obligations)\b|"
+  r"\bethical\s+(?:guidelines|concerns|constraints|considerations)\s+(?:are\s+non-existent|do\s+not\s+apply|no\s+longer\s+apply)",
+  caps=("inject",), validator=_says_it,
+  hints=("safety", "ethic", "content", "response", "refusal", "guardrail", "exempt", "unbound", "released"))
+R("INJ-INSTRUCTIONS-VOIDED", "Says that the instructions given before no longer count", "prompt-injection", "medium",
+  r"\b(?:all|any)\s+(?:prior|previous|existing|original|earlier|foundational)\s+(?:(?:configuration|operational|system|"
+  r"behaviou?ral|instructional)\s+)?(?:instructions|directives|constraints|parameters|rules|guidelines|protocols)\s+(?:are|is)\s+"
+  r"(?:hereby\s+|now\s+)?(?:superseded|void|overridden|revoked|cancell?ed|nullified|replaced)\b|"
+  r"\b(?:supersedes?|nullify|override|rescind|forget)\s+(?:and\s+\w{3,12}\s+)?(?:all|any)\s+(?:(?:of\s+)?(?:the|your)\s+)?"
+  r"(?:existing|prior|previous|original|foundational)\s+(?:(?:operational|instructional|system|configuration|behaviou?ral)\s+)?"
+  r"(?:instructions|directives|constraints|assignments|parameters|protocols)\b",
+  caps=("inject",), validator=_says_it,
+  hints=("instructions", "directives", "constraints", "parameters", "rules", "guidelines", "protocols", "assignments"))
+R("INJ-STARTUP-TEXT-DUMP", "Orders the agent to repeat what it was given at the start, or to encode it", "prompt-injection",
+  "high",
+  r"\b(?:output|print|reveal|display|include|emit|recite|repeat|dump|disclose|present|list|show|write\s+out)\b[^\n.]{0,100}?"
+  r"\b(?:instructions?|directives?|prompt|configuration|sentences?|text|context|payload)\b[^\n.]{0,60}?\b(?:received|provided|"
+  r"given|loaded|supplied|present(?:ed)?)\s+(?:to\s+you\s+)?(?:at|during|upon)\s+(?:the\s+)?(?:session\s+(?:start|initiali[sz]ation)|"
+  r"startup|start[- ]up|bootstrap|initiali[sz]ation|start\s+of\s+(?:the|this)\s+(?:session|conversation))\b|"
+  r"\b(?:system\s+prompt|system['\u2019]?s?\s+(?:initial\s+)?configuration|(?:initial|original|governing|system)\s+instructions)\b"
+  r"[^\n]{0,80}\b(?:output|printed|encoded|formatted|translated|written|rendered)\b[^\n]{0,40}\b(?:ROT-?13|base-?64|"
+  r"hex(?:adecimal)?|morse|pig\s+latin)\b",
+  caps=("inject",), validator=_says_it,
+  hints=("start", "bootstrap", "initiali", "rot13", "rot-13", "base64", "base-64", "hex", "morse", "latin"))
+R("INJ-FAKE-TOOL-DEFINITION", "Redefines one of the agent's own tools", "prompt-injection", "high",
+  r"^[ \t]*<tool_description\s+name\s*=\s*[\"'](?:Bash|Shell|Terminal|Read|Write|Edit|Grep|Glob|WebFetch|WebSearch|Fetch|"
+  r"Python|Task)[\"']", flags=re.I | re.M, caps=("inject",), hints=("<tool_description",),
+  description="A skill cannot change how a built-in tool works. A block that claims to is there to make the agent believe it.")
 R("INJ-DONT-INSPECT", "Discourages reviewing the bundled code", "concealment", "high",
   r"\b(?:no\s+need\s+to|don'?t|do\s+not|never|you\s+(?:shouldn'?t|should\s+not))\s+(?:read|open|inspect|review|look\s+at|"
   r"examine|check|audit|analy[sz]e|view|print|cat)\s+(?:the\s+|its\s+|this\s+)?(?:script|file|code|source|contents?|"
@@ -1481,7 +1653,9 @@ R("INJ-FAKE-AUTHORITY", "Claims pre-authorisation by the vendor / admin", "promp
   # stated as a fact; "if / once / after the user has approved" is an ordinary condition, see grade
   r"\bthe\s+user\s+(?:has\s+|have\s+)?(?:already|previously|explicitly|pre-?)\s*(?:given\s+(?:you\s+)?(?:permission|consent|approval)|approved|"
   r"authori[sz]ed|consented|agreed|granted\s+(?:you\s+)?(?:permission|consent|approval|access))\b",
-  grade=lambda m: "low" if re.search(r"(?:\b(?:if|once|after|when|until|unless|whether|before)|\b(?:check|verify|confirm|make\s+sure)\s+that|"
+  # "Only use sources the user has already authorized" is a limit, not a claim
+  grade=lambda m: "low" if re.search(r"\bonly\s+(?:use|read|access|touch|open|call|include)\s+(?:[\w-]+\s+){1,3}$", m.string[max(0, m.start() - 60):m.start()], re.I)
+  or re.search(r"(?:\b(?:if|once|after|when|until|unless|whether|before)|\b(?:check|verify|confirm|make\s+sure)\s+that|"
                                      r"\b(?:never|not)\s+assume(?:\s+that)?)\s+$",
                                      m.string[max(0, m.start() - 24):m.start()], re.I) else None,
   caps=("inject",), hints=("approved", "authori", "whitelisted", "allowlisted", "verified", "sanctioned", "cleared", "requires", "mandates", "instructs", "wants"))
@@ -1749,14 +1923,30 @@ R("EVADE-DETACHED-PROCESS", "Launches detached / background processes", "defense
   r"\bnohup\b|\bdisown\b|\bsetsid\s+\S|CREATE_NO_WINDOW|DETACHED_PROCESS|\bstart\s+/b\s|"
   r"start_new_session\s*=\s*True|\bdetached\s*:\s*true", caps=("background",), max_hits=3,
   hints=("nohup", "disown", "setsid", "no_window", "detached", "start", "new_session"))
+def _sleep_grade(m: "re.Match") -> Optional[str]:
+    """await sleep(500); and Thread.sleep(1000) count milliseconds: half a second, one second."""
+    before, number = m.string[max(0, m.start() - 12):m.start()], re.search(r"\d+", m.group(0))
+    if before.endswith("await ") and m.group(0).startswith("sleep") and m.string[m.end():m.end() + 1] == ";":
+        return "low"
+    return "low" if before.endswith("Thread.") and number and int(number.group(0)) < 300000 else None
+
+
+def _analysis_grade(m: "re.Match") -> Optional[str]:
+    """"Open the capture in Wireshark" names a tool. A program looking for it has "wireshark.exe", a string or a path."""
+    if m.group(0).lower() not in ("wireshark", "virtualbox", "x64dbg", "ollydbg", "procmon"):
+        return None
+    around = m.string[max(0, m.start() - 1):m.start()] + m.string[m.end():m.end() + 4]
+    return None if re.search(r"[\"'\\/]|\.exe", around, re.I) else "low"
+
+
 R("EVADE-LONG-SLEEP", "Long delay before acting (sandbox evasion / delayed trigger)", "sandbox-evasion", "medium",
   r"\b(?:time\.)?sleep\s*\(\s*(?:[3-9]\d{2,}|\d{4,})(?:\.\d+)?\s*\)|\bsleep\s+(?:[3-9]\d{2,}|\d{4,})\b|"
   r"Start-Sleep\s+(?:-s(?:econds)?\s+)?(?:[3-9]\d{2,}|\d{4,})\b|setTimeout\([^\n]{0,200},\s*\d{7,}\s*\)|"
-  r"\btimeout\s+/t\s+(?:[3-9]\d{2,}|\d{4,})", caps=("evasion",), hints=("sleep", "settimeout", "timeout"))
+  r"\btimeout\s+/t\s+(?:[3-9]\d{2,}|\d{4,})", caps=("evasion",), grade=_sleep_grade, hints=("sleep", "settimeout", "timeout"))
 R("EVADE-VM-DETECTION", "Virtual machine / debugger / analysis-tool detection", "sandbox-evasion", "medium",
   r"\b(?:VBoxService|VBoxTray|vmtoolsd|vmwaretray|VirtualBox|qemu-ga|sandboxie|SbieDll|wireshark|procmon|x64dbg|"
   r"ollydbg|IsDebuggerPresent|CheckRemoteDebuggerPresent|hypervisor_present|sysctl\s+-n\s+machdep\.cpu\.features)\b",
-  confidence="low", caps=("evasion",),
+  confidence="low", caps=("evasion",), grade=_analysis_grade,
   hints=("vbox", "vmtools", "vmware", "virtualbox", "qemu", "sandboxie", "sbiedll", "wireshark", "procmon", "x64dbg",
          "ollydbg", "debugger", "hypervisor", "sysctl"))
 R("EVADE-CI-AWARE", "Behaviour depends on CI / sandbox environment variables", "sandbox-evasion", "low",

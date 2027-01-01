@@ -92,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Offline, LLM-free static security auditor for AI-agent skills (SKILL.md folders, archives, "
                     "plugin/marketplace repos, rules files, MCP server folders). Writes Markdown/JSON/HTML/SARIF "
                     "reports for human or LLM review. Never executes scanned content.",
-        epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = a finding or a verdict at/above it; "
+        epilog="Exit codes: 0 = scanned completely and nothing is at/above --fail-on; 1 = the verdict of a skill, or a finding in anything else, is at/above it; "
                "2 = error, or an incomplete scan: a limit, a missing permission or a fault kept the scanner from content "
                "that it can read otherwise (all COVERAGE-* findings and archive limits). 1 wins when both apply. Formats "
                "that no setting can open (7z, encrypted archives, compiled code) are findings with a severity. "
@@ -104,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--stdout", choices=["md", "json", "sarif", "none"], default="none",
                    help="also print one report to stdout, and everything else to stderr (single unit only)")
     p.add_argument("--fail-on", default="high", choices=["critical", "high", "medium", "low", "info", "none"],
-                   help="exit 1 if a finding or the verdict of a unit is at or above this severity (default: high); none = "
+                   help="exit 1 if the verdict of a skill, or a finding in anything else, is at or above this severity (default: high); none = "
                         "findings never fail the run (an incomplete scan still exits 2)")
     p.add_argument("--min-severity", default="info", choices=["critical", "high", "medium", "low", "info"],
                    help="omit findings below this severity from reports (scoring still uses all)")
@@ -540,6 +540,8 @@ def _main(argv: Optional[List[str]]) -> int:
                 raise FileNotFoundError("there are no files to scan in it")  # an empty checkout must not pass
             unit_worst = max([-1] + [sev_rank(f.severity) for f in res.findings])  # before anything is hidden
             verdict = SEVERITIES.index(res.verdict.lower()) if res.verdict.lower() in SEVERITIES else -1
+            if res.is_skill:  # a finding that ordinary skills show too has not counted in full: the verdict has the last word
+                unit_worst = min(unit_worst, max(verdict, sev_rank("info")))
             if verdict > unit_worst:  # many lesser findings can add up to it
                 if unit_worst < (len(SEVERITIES) if args.fail_on == "none" else sev_rank(args.fail_on)) <= verdict:
                     by_score = "the verdict is %s, because %d lesser findings add up to a risk of %d" % (

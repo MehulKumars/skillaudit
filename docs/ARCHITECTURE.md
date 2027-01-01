@@ -115,10 +115,27 @@ Every finding has a severity, a confidence, and tags that say what the code is a
 stand matters: within 6,000 characters of one file they count as one story. Further apart, the chain is reported with a
 lower severity, and never dropped, so spreading an attack out does not hide it.
 
-**The verdict** follows the most severe finding. A finding with low confidence counts one step less when it is HIGH or
-CRITICAL. A score of 60 or more is at least HIGH, and one of 20 or more at least MEDIUM.
+**The verdict of a skill** rests on evidence. A `curl … | bash` in SKILL.md and one in a reference document are the same words,
+but in thousands of public skills the first stood mostly in malicious ones and the second mostly in honest ones. So each kind of
+finding is a clue: a rule, its severity, and where it stands (the SKILL.md or the skill as a whole, other text, settings, code). A text file that something runs, as in
+`bash notes.txt`, is code.
 
-**The score** says how much there is, from 0 to 100. Every rule counts once, however many files it is found in:
+1. **A clue that ordinary skills do not show counts with its severity.** A critical one makes the skill CRITICAL, a high one HIGH, a
+   medium one MEDIUM, and one step less for critical and high ones of low confidence. A new rule and one of your own count like
+   this too.
+2. **A clue that ordinary skills show as well is weighed.** [`weights.json`](../skillaudit/weights.json) lists these noisy clues,
+   and what every clue was worth among malicious and ordinary skills. The scanner adds the weights up, and the sum decides.
+3. **The stricter of the two is the verdict.** Something critical or high is never less than MEDIUM. Anything above info is at least LOW.
+
+No weight is negative, so nothing that somebody adds to a skill can make its verdict milder. It is plain arithmetic, offline: the same skill always gets the
+same verdict, and there is no model to talk to. Where the verdict is milder than the worst finding, the report says so.
+[`benchmark/learn.py`](../benchmark/learn.py) learns the weights, and [the benchmark page](../benchmark/README.md#the-weights) says from what.
+
+**The verdict of anything else**, such as a package of program code, follows the most severe finding, as in step 1. A score of 60 or
+more is at least HIGH, and one of 20 or more at least MEDIUM.
+
+**The score** goes from 0 to 100. For a skill that was weighed, 20, 60 and 85 are where MEDIUM, HIGH and CRITICAL begin. Otherwise it says how much
+there is, and every rule counts once, however many files it is found in:
 
 ```text
 score = 100 × (1 − (1 − w₁) × (1 − w₂) × …)        w = severity × confidence
@@ -149,11 +166,11 @@ small one with the same contents.
 | | [`unicode_checks.py`](../skillaudit/unicode_checks.py), [`hidden.py`](../skillaudit/hidden.py) | Invisible characters, comments, hidden elements, padding |
 | | [`prefilter.py`](../skillaudit/prefilter.py) | Reads from each pattern where it could match at all, so it is not tried everywhere |
 | | [`decoders.py`](../skillaudit/decoders.py) | Base64, hex, ROT13, character codes, compression |
-| | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 242 rules, and published malware indicators |
+| | [`rules.py`](../skillaudit/rules.py), [`iocs.py`](../skillaudit/iocs.py) | The 255 rules, and published malware indicators |
 | | [`shellflow.py`](../skillaudit/shellflow.py), [`psflow.py`](../skillaudit/psflow.py), [`codeflow.py`](../skillaudit/codeflow.py) | Follow a download through shell, PowerShell, Python and JavaScript |
 | | [`taint.py`](../skillaudit/taint.py) | Follows a secret through Python files to where it is sent |
 | Manifest | [`skillmd.py`](../skillaudit/skillmd.py) | The head and the body of `SKILL.md` |
-| Judge | [`correlate.py`](../skillaudit/correlate.py) | Attack chains, score, verdict |
+| Judge | [`correlate.py`](../skillaudit/correlate.py), [`learned.py`](../skillaudit/learned.py) | Attack chains, score, verdict |
 | Clean | [`redaction.py`](../skillaudit/redaction.py), [`sanitize.py`](../skillaudit/sanitize.py) | Mask secrets, make quoted text harmless |
 | Report | [`report_md.py`](../skillaudit/report_md.py), [`report_html.py`](../skillaudit/report_html.py), [`attack_path.py`](../skillaudit/attack_path.py), [`report_data.py`](../skillaudit/report_data.py) | Markdown, HTML, JSON and SARIF |
 | | [`lock.py`](../skillaudit/lock.py) | The lockfile |
@@ -169,7 +186,7 @@ Outside the package: [`action.yml`](../action.yml) and [`action/`](../action) ar
   content cannot close them, the HTML is escaped under a strict CSP, and secrets are redacted after detection.
 - **Fail closed.** A skill that was not scanned completely, because of a limit, a missing permission or an error, never
   leads to exit code 0. What no setting can open (7z, a password) is a HIGH finding.
-- **A verdict follows its findings.** CLEAN means that there is no finding above info, whatever its confidence. A chain
+- **A verdict follows its findings, and nothing makes it milder.** CLEAN means that there is no finding above info, whatever its confidence. A chain
   needs two independent findings, with two exceptions where one is the attack by itself: a dangerous instruction in hidden
   content, and a risky script that `SKILL.md` makes the agent run. The score counts a kind of finding once, with a small
   bonus for repetition, so a big package does not score higher than a small one with the same contents.
@@ -181,7 +198,7 @@ Outside the package: [`action.yml`](../action.yml) and [`action/`](../action) ar
 
 | What | How |
 |---|---|
-| Every rule works | Each of the 242 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
+| Every rule works | Each of the 255 pattern rules has examples it must catch (at least 3 for critical and high ones) and harmless look-alikes it must not. Each built-in check has a test that triggers it. A new rule without examples fails the suite |
 | Known gaps and false alarms | Listed in `tests/rule_examples.py` as tests of their own, so fixing one turns its entry red |
 | Attack scenarios | 10 defanged skills modelled on real incidents and a clean control, each with its expected verdict and rule ids |
 | Hostile input | Malformed archives and documents, bombs, planted links, hostile names and settings, plus a seeded fuzz test |
