@@ -17,7 +17,7 @@ const WITHOUT_LIVE_PARTS: [sentence: string, instead: string][] = [
   [" Tap the squares below: that is the real path of a demo skill.", ""],
   [
     "Now the surprise. Set how many skills in the world are bad and see what an alarm is worth. This is the <b>base rate</b>.",
-    "Now the surprise. If 1 of 100 skills in the world is bad, then of 10,000 skills 704 are flagged, and only 60 of those are really bad: an alarm is right about 9 times in 100. This is the <b>base rate</b>. Nobody knows the true number, so no report ever shows “the chance that this skill is bad”.",
+    "Now the surprise. If 1 of 100 skills in the world is bad, then of 10,000 skills 636 are flagged, and only 72 of those are really bad: an alarm is right about 11 times in 100. This is the <b>base rate</b>. Nobody knows the true number, so no report ever shows “the chance that this skill is bad”.",
   ],
   ["Open one to see what happened, and which rule it left behind.", "Each left a rule behind."],
 ];

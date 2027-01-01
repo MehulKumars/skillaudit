@@ -1,5 +1,5 @@
 // Four scanners on the same 125 ordinary and 125 malicious skills. A test compares these numbers with
-// benchmark/results/scoreboard-2026-12.md, which benchmark/scoreboard.py wrote.
+// benchmark/results/scoreboard-2027-01.md, which benchmark/scoreboard.py wrote.
 export type Level = "HIGH" | "MEDIUM";
 interface Result {
   /** Percent of the malicious skills rated at this level or worse. */
@@ -19,8 +19,8 @@ export const SCOREBOARD: readonly Scored[] = [
   { name: "SkillFortify", at: { HIGH: { caught: 76.8, alarms: 84.8, dx: -27, dy: 4, end: true }, MEDIUM: { caught: 76.8, alarms: 84.8, dx: -27, dy: 4, end: true } } },
   { name: "SkillSpector", at: { HIGH: { caught: 42.4, alarms: 16.8, dx: 28, dy: 4 }, MEDIUM: { caught: 74.4, alarms: 40.8, dx: 33, dy: 12 } } },
   { name: "Cisco, all rules on", at: { HIGH: { caught: 94.4, alarms: 89.6, dx: -26, dy: 4, end: true }, MEDIUM: { caught: 96.8, alarms: 95.2, dx: -20, dy: 4, end: true } } },
-  { name: "Cisco", at: { HIGH: { caught: 63.2, alarms: 7.2, dx: 3, dy: 34 }, MEDIUM: { caught: 71.2, alarms: 16, dx: -9, dy: -14, end: true } } },
-  { name: "skillaudit", at: { HIGH: { caught: 64.8, alarms: 11.2, dx: 9, dy: -11 }, MEDIUM: { caught: 83.2, alarms: 40.8, dx: 9, dy: -12 } } },
+  { name: "Cisco", at: { HIGH: { caught: 63.2, alarms: 7.2, dx: 24, dy: 4 }, MEDIUM: { caught: 71.2, alarms: 16, dx: -9, dy: -14, end: true } } },
+  { name: "skillaudit", at: { HIGH: { caught: 75.2, alarms: 5.6, dx: 9, dy: -11 }, MEDIUM: { caught: 82.4, alarms: 34.4, dx: 9, dy: -12 } } },
 ];
 export const SCOREBOARD_SKILLS = 125;
 

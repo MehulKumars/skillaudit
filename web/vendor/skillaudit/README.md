@@ -1,9 +1,9 @@
 # skillaudit, vendored
 
-`skillaudit-1.2.0.pyz` is skillaudit 1.2.0 as one file: a zip of its Python source that Python can import from
+`skillaudit-1.3.0.pyz` is skillaudit 1.3.0 as one file: a zip of its Python source that Python can import from
 directly. The site serves it unchanged.
 
-It is the file `skillaudit.pyz` of the [release 1.2.0](https://github.com/MehulKumars/skillaudit/releases/tag/v1.2.0), under a
+It is the file `skillaudit.pyz` of the [release 1.3.0](https://github.com/MehulKumars/skillaudit/releases/tag/v1.3.0), under a
 name with its version. `SHA256SUMS` holds the same checksum as the release, which GitHub built from the tagged source.
 
 To check that the file is the one that was tested:

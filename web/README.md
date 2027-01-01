@@ -31,7 +31,7 @@ Drop a skill folder or a `.zip`, `.skill` or `.tar.gz` on the page, give the add
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/sure-dark.png">
-  <img alt="Two grids of a hundred squares: 4 of 100 ordinary skills and 37 of 100 malicious ones got this verdict. Below, for each finding, how often ordinary and malicious skills have it" src="docs/images/sure-light.png">
+  <img alt="Two grids of a hundred squares: 3 of 100 ordinary skills and 54 of 100 malicious ones got this verdict. Below, for each finding, how often ordinary and malicious skills have it" src="docs/images/sure-light.png">
 </picture>
 
 ## The page for writing a skill

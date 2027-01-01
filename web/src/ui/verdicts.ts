@@ -47,6 +47,9 @@ export function reportText(report: Report, hasChains: boolean, complete: boolean
   if (report.verdict === "CRITICAL" && !hasChains) {
     text.action = "Start with the critical findings below: each shows the file and the line.";
   }
+  // The scanner says why when it weighs a serious finding less because ordinary skills show it too.
+  const [, ...why] = report.verdict_detail.split(/(?= Some findings are more serious by themselves)/);
+  if (why.length) text.meaning += why.join("");
   if (!complete && isReassuring(report.verdict)) {
     text.action = "Look at what was not checked before you rely on this.";
   }

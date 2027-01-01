@@ -164,7 +164,7 @@ export const CHAPTERS: Chapter[] = [
     part: 1,
     title: "What a rule is",
     lead: "A pattern, a severity, a confidence, and what it proves.",
-    body: `<p>There are <b>242 pattern rules</b> and <b>267 built-in checks</b>. A rule is a <b>regular expression</b>: a small language for describing text. This one finds a download that goes straight into a shell, simplified:</p>
+    body: `<p>There are <b>255 pattern rules</b> and <b>267 built-in checks</b>. A rule is a <b>regular expression</b>: a small language for describing text. This one finds a download that goes straight into a shell, simplified:</p>
 <pre>curl … | bash      →      (curl|wget)[^|]*\\|\\s*(ba)?sh</pre>
 <p>Each rule also carries:</p>
 <ul><li><b>Severity</b>: how bad it is if it is true. info, low, medium, high, critical.</li><li><b>Confidence</b>: how sure the author is that the match means what it says.</li><li><b>Capabilities</b>: small tags such as <code>download</code>, <code>execute</code>, <code>read-secrets</code>. Chapter 10 uses them.</li></ul>
@@ -174,7 +174,7 @@ export const CHAPTERS: Chapter[] = [
     price:
       "A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.",
     files: [
-      ["skillaudit/rules.py", "all 242 rules"],
+      ["skillaudit/rules.py", "all 255 rules"],
       ["tests/rule_examples.py", "hits, look-alikes, known gaps, known false alarms"],
     ],
     quiz: [
@@ -399,9 +399,10 @@ export const CHAPTERS: Chapter[] = [
 <p>Confidence: high ×1, medium ×0.75, low ×0.45. Think of the score as: <b>how much trust is left?</b> Start with 100%. A critical finding takes away 60% of what is left. The next one takes 60% of the rest. So the number moves towards 100 and never passes it.</p>
 <pre>score = 100 × (1 − (1−w₁) × (1−w₂) × …)</pre>
 <p>Each <em>rule</em> counts once. The same rule in more files adds at most a quarter of its weight. Otherwise a large harmless package would look worse than a small evil one, and that is exactly what 1.0.0 did.</p>
-<p>The <b>verdict</b> follows the strongest finding. The score can lift it: from 60 on it is at least HIGH, from 20 on at least MEDIUM. Try twelve mediums below.</p>`,
+<p>The <b>verdict</b> follows the strongest finding. The score can lift it: from 60 on it is at least HIGH, from 20 on at least MEDIUM. Try twelve mediums below.</p>
+<p>For a skill there is one more question: <b>do honest skills do this too?</b> A guide on security quotes attacks, and an install page downloads things. If every such line counted in full, about one honest skill in nine would be HIGH. So the scanner was shown 8,876 skills, malicious and ordinary. A finding that hardly any ordinary skill shows keeps its severity. The others are noisy, and each gets a <b>weight</b>: how much more often do malicious skills show it? The weights are added up, and the sum decides. No weight is negative, so no friendly sentence can make a verdict milder.</p>`,
     demo: "score",
-    files: [["skillaudit/correlate.py", "score_and_verdict()"]],
+    files: [["skillaudit/correlate.py", "score_and_verdict()"], ["skillaudit/learned.py", "judge()"]],
     quiz: [
       {
         question: "Two critical findings of different rules, both sure. Score?",
@@ -809,14 +810,14 @@ export const CHAPTERS: Chapter[] = [
     title: "How good is it, really?",
     lead: "Two numbers. One alone is a lie.",
     body: `<p>A scanner that shouts at everything catches every attack. So you always need <b>two</b> numbers:</p>
-<table class="mini wide"><tr><th>Rated HIGH or CRITICAL</th><th>1.0.0</th><th>1.1.0</th><th>1.2.0</th></tr><tr><td>1,000 malicious skills (caught)</td><td>57.5%</td><td>60.2%</td><td><b>61.3%</b></td></tr><tr><td>647 ordinary skills (false alarms)</td><td>13.0%</td><td>6.5%</td><td><b>6.5%</b></td></tr></table>
-<p>The false alarms were halved, and it still finds a bit more. And 39 of 100 malicious skills get no HIGH. No scanner like this finds everything.</p>
-<p><b>Do not test on what you practised with.</b> We improved rules on one set of skills and measured on another that nobody had read. The second is called a <b>held-back set</b>. Without it you measure memory, not skill.</p>
-<p>One weak spot, told openly: one check was improved after reading 500 <em>other</em> skills of the same malware collection. The same families are in the 1,000. Before that change the number was 52.6%.</p>
+<table class="mini wide"><tr><th>Rated HIGH or CRITICAL</th><th>1.0.0</th><th>1.2.0</th><th>1.3.0</th></tr><tr><td>1,000 malicious skills (caught)</td><td>57.5%</td><td>61.3%</td><td><b>72.1%</b></td></tr><tr><td>647 ordinary skills (false alarms)</td><td>13.0%</td><td>6.5%</td><td><b>5.7%</b></td></tr></table>
+<p>It finds more, with less than half the false alarms of 1.0.0. And still 28 of 100 malicious skills get no HIGH. No scanner like this finds everything.</p>
+<p><b>Do not test on what you practised with.</b> Rules are improved and weights are learned on one set of skills, and measured on another that nobody had read. The second is called a <b>held-back set</b>. Without it you measure memory, not skill.</p>
+<p>A weak spot, told openly: these 1,000 come from the same malware collection as the skills that were learned from, and attacks of one collection resemble each other. So there is a harder test: 95 skills with <em>a new kind</em> of attack, one harmful helper hidden in honest work, from families the scanner had never seen. It rates 44% of them HIGH or worse.</p>
 <p>Now the surprise. Set how many skills in the world are bad and see what an alarm is worth. This is the <b>base rate</b>.</p>`,
     demo: "base",
     files: [
-      ["benchmark/results/public-1.2.0.md", "the full record"],
+      ["benchmark/results/public-1.3.0.md", "the full record"],
       ["benchmark/evidence.py", "the tool that measures"],
     ],
     quiz: [
@@ -824,11 +825,11 @@ export const CHAPTERS: Chapter[] = [
         question: "Only 1 in 100 skills is bad. Most alarms are then…",
         answers: [
           "false alarms, because ordinary skills are so many",
-          "correct, because 61% is more than 6.5%",
+          "correct, because 72% is more than 5.7%",
           "about half right and half wrong every time",
         ],
         right: 0,
-        why: "Of 10,000 skills: 61 of 100 bad ones flagged, and 640 of 9,900 good ones.",
+        why: "Of 10,000 skills: 72 of 100 bad ones flagged, and 564 of 9,900 good ones.",
       },
       {
         question: "Why measure on skills nobody has read?",
@@ -841,7 +842,7 @@ export const CHAPTERS: Chapter[] = [
         why: "Rules fitted to known samples look great on exactly those samples.",
       },
     ],
-    points: ["Two numbers, and why", "The numbers of 1.2.0", "Held-back set", "Base rate"],
+    points: ["Two numbers, and why", "The numbers of 1.3.0", "Held-back set", "Base rate"],
   },
   {
     part: 3,
@@ -921,7 +922,7 @@ export const PIPELINE: [step: string, what: string, example: string][] = [
   ["Unpack", "Open archives in memory. What is inside goes back to step 2.", "tools.zip → setup.sh, notes.md"],
   [
     "Analyse",
-    "Every piece of text: invisible letters, hidden parts, 242 rules, encoded blocks, followed downloads.",
+    "Every piece of text: invisible letters, hidden parts, 255 rules, encoded blocks, followed downloads.",
     "notes.md, line 8: a hidden order. Decoded, and scanned again.",
   ],
   [

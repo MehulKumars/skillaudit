@@ -8,7 +8,7 @@ import { type Level, range, SCOREBOARD, SCOREBOARD_SKILLS } from "../scoreboard"
 import { verdictSeverity, verdictText } from "../verdicts";
 import { OutsideLink, Swatch } from "./Marks";
 
-const RESULTS = "https://github.com/MehulKumars/skillaudit/blob/main/benchmark/results/scoreboard-2026-12.md";
+const RESULTS = "https://github.com/MehulKumars/skillaudit/blob/main/benchmark/results/scoreboard-2027-01.md";
 /** From the most severe on. CLEAN stops nothing, so it is no choice. */
 const CHOICES = VERDICTS.filter((verdict) => verdict !== "CLEAN");
 
@@ -120,7 +120,7 @@ export function Numbers() {
           <Hundred side={ordinary} stop={stop} seen={seen} title="of ordinary skills stopped by mistake" />
         </div>
         <p className="hint">
-          Measured with version 1.2.0 on {malicious.skills.toLocaleString("en")} malicious and {ordinary.skills} ordinary skills. If 1 skill in 100 is malicious, about {right} of 100 alarms at this level are right. An alarm is a reason to look, not proof.
+          Measured with version 1.3.0 on {malicious.skills.toLocaleString("en")} malicious and {ordinary.skills} ordinary skills. If 1 skill in 100 is malicious, about {right} of 100 alarms at this level are right. An alarm is a reason to look, not proof.
         </p>
       </div>
       <div>
@@ -136,7 +136,7 @@ export function Numbers() {
         </div>
         <Field level={level} />
         <p className="hint">
-          {level === "HIGH" ? "skillaudit and Cisco are level here." : "Cisco’s scanner raises far fewer false alarms here."} {SCOREBOARD_SKILLS} skills of
+          {level === "HIGH" ? "skillaudit has the fewest false alarms here. Only scanners that flag most ordinary skills catch more." : "Cisco’s scanner raises far fewer false alarms here."} {SCOREBOARD_SKILLS} skills of
           each kind, no AI model. The lines show the 95% range. <OutsideLink href={RESULTS}>Method and results</OutsideLink>
         </p>
       </div>

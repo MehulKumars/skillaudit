@@ -1,6 +1,6 @@
 {
- "skillaudit": "1.2.0",
- "skillaudit_sha256": "b27e8159cbcb1ac8756ebd073fbf84771c375386f6ebc48fbaa7dd478da5a502",
+ "skillaudit": "1.3.0",
+ "skillaudit_sha256": "0884d7daaded3dc1d04032c652d801c3d57508e743681e07969848531c0b7fba",
  "fixtures_sha256": "34f1b2817adae7c01e950b2e9cd5ccf3766f55cab68d881c03a3aabf5865d339",
  "left_out": [
   "theme-pack/report\u202efdp.exe"

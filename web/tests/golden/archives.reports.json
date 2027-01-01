@@ -1,7 +1,7 @@
 {
  "code-reviewer.tar.gz": {
   "tool": "skillaudit",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "unit_name": "code-reviewer.tar.gz",
   "is_skill": true,
   "skill": {
@@ -559,7 +559,7 @@
     "A clean result is not proof of safety. Pair this report with a sandboxed test run and author verification."
    ]
   },
-  "risk_score": 99,
+  "risk_score": 98,
   "verdict": "CRITICAL",
   "verdict_detail": "Do not install. Strong indicators of malicious or highly dangerous behaviour.",
   "baseline": null,
@@ -567,7 +567,7 @@
    "max_file_bytes": 67108864,
    "embed": "flagged",
    "custom_rules": 0,
-   "rules": 230,
+   "rules": 255,
    "allowlist": false,
    "baseline": false
   },
@@ -594,7 +594,7 @@
  },
  "theme-pack.zip": {
   "tool": "skillaudit",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "unit_name": "theme-pack.zip",
   "is_skill": true,
   "skill": {
@@ -1820,7 +1820,7 @@
    "max_file_bytes": 67108864,
    "embed": "flagged",
    "custom_rules": 0,
-   "rules": 230,
+   "rules": 255,
    "allowlist": false,
    "baseline": false
   },

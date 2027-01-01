@@ -5,6 +5,9 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- **The website scans with 1.3.0,** shows its numbers and the new comparison with other scanners, and says why a verdict can be milder than
+  the worst finding. The course explains how the weights work.
+
 ## [1.3.0] - 2027-01-01
 
 It catches more and raises fewer false alarms. Of 1,000 malicious skills it rates 721 HIGH or CRITICAL (613 before); of 647 ordinary

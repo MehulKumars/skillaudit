@@ -1,5 +1,5 @@
 // A cut-down copy of skillaudit's content engine, for teaching. Same ideas, same order, same score formula; 10 rules
-// instead of 242. tests/unit/course compares it with the results of the real scanner. The website never uses it to check
+// instead of 255. tests/unit/course compares it with the results of the real scanner. The website never uses it to check
 // a skill: that is the job of the real one.
 import type { Severity, Verdict } from "../engine/types";
 

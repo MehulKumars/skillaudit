@@ -181,7 +181,7 @@ In the code such a piece is a **TextUnit**. A file is one. A file inside a zip i
 1. **List.** Write down every file: size, fingerprint, kind. Links are reported, never followed. *logo.png · SKILL.md · tools.zip*
 2. **Identify.** Look at the first bytes, not at the name. *logo.png starts with “MZ”. It is a Windows program. Finding!*
 3. **Unpack.** Open archives in memory. What is inside goes back to step 2. *tools.zip → setup.sh, notes.md*
-4. **Analyse.** Every piece of text: invisible letters, hidden parts, 242 rules, encoded blocks, followed downloads. *notes.md, line 8: a hidden order. Decoded, and scanned again.*
+4. **Analyse.** Every piece of text: invisible letters, hidden parts, 255 rules, encoded blocks, followed downloads. *notes.md, line 8: a hidden order. Decoded, and scanned again.*
 5. **Manifest.** Read the head of SKILL.md: name, description, allowed tools, scripts it wants to run. *It asks for Bash(*). That is every command there is.*
 6. **Join.** Look for findings that belong together. *Reads a key + sends data = attack chain*
 7. **Judge.** Score, verdict, and a report with everything quoted safely. *CRITICAL, 99 of 100. Exit code 1.*
@@ -218,7 +218,7 @@ a) File, archive member, decoded payload: one shape, one engine.
 
 *A pattern, a severity, a confidence, and what it proves.*
 
-There are **242 pattern rules** and **267 built-in checks**. A rule is a **regular expression**: a small language for describing text. This one finds a download that goes straight into a shell, simplified:
+There are **255 pattern rules** and **267 built-in checks**. A rule is a **regular expression**: a small language for describing text. This one finds a download that goes straight into a shell, simplified:
 
 ```text
 curl … | bash      →      (curl|wget)[^|]*\|\s*(ba)?sh
@@ -234,7 +234,7 @@ Every rule has examples in the tests: more than 1,800 texts it must find and abo
 
 **The price.** A pattern knows one way of writing something. For every spelling it knows, there is another one it does not. Chapter 8 is the answer to that.
 
-**In the code:** [`skillaudit/rules.py`](../skillaudit/rules.py) (all 242 rules) · [`tests/rule_examples.py`](../tests/rule_examples.py) (hits, look-alikes, known gaps, known false alarms)
+**In the code:** [`skillaudit/rules.py`](../skillaudit/rules.py) (all 255 rules) · [`tests/rule_examples.py`](../tests/rule_examples.py) (hits, look-alikes, known gaps, known false alarms)
 
 ### Check yourself
 
@@ -492,7 +492,9 @@ Each *rule* counts once. The same rule in more files adds at most a quarter of i
 
 The **verdict** follows the strongest finding. The score can lift it: from 60 on it is at least HIGH, from 20 on at least MEDIUM. Twelve medium findings make 72 of 100, so HIGH.
 
-**In the code:** [`skillaudit/correlate.py`](../skillaudit/correlate.py) (score_and_verdict())
+For a skill there is one more question: **do honest skills do this too?** A guide on security quotes attacks, and an install page downloads things. If every such line counted in full, about one honest skill in nine would be HIGH. So the scanner was shown 8,876 skills, malicious and ordinary. A finding that hardly any ordinary skill shows keeps its severity. The others are noisy, and each gets a **weight**: how much more often do malicious skills show it? The weights are added up, and the sum decides. No weight is negative, so no friendly sentence can make a verdict milder.
+
+**In the code:** [`skillaudit/correlate.py`](../skillaudit/correlate.py) (score_and_verdict()) · [`skillaudit/learned.py`](../skillaudit/learned.py) (judge())
 
 ### Check yourself
 
@@ -940,32 +942,32 @@ c) “It works on my computer” stops being an answer.
 
 A scanner that shouts at everything catches every attack. So you always need **two** numbers:
 
-| Rated HIGH or CRITICAL | 1.0.0 | 1.1.0 | 1.2.0 |
+| Rated HIGH or CRITICAL | 1.0.0 | 1.2.0 | 1.3.0 |
 | --- | --- | --- | --- |
-| 1,000 malicious skills (caught) | 57.5% | 60.2% | **61.3%** |
-| 647 ordinary skills (false alarms) | 13.0% | 6.5% | **6.5%** |
+| 1,000 malicious skills (caught) | 57.5% | 61.3% | **72.1%** |
+| 647 ordinary skills (false alarms) | 13.0% | 6.5% | **5.7%** |
 
-The false alarms were halved, and it still finds a bit more. And 39 of 100 malicious skills get no HIGH. No scanner like this finds everything.
+It finds more, with less than half the false alarms of 1.0.0. And still 28 of 100 malicious skills get no HIGH. No scanner like this finds everything.
 
-**Do not test on what you practised with.** We improved rules on one set of skills and measured on another that nobody had read. The second is called a **held-back set**. Without it you measure memory, not skill.
+**Do not test on what you practised with.** Rules are improved and weights are learned on one set of skills, and measured on another that nobody had read. The second is called a **held-back set**. Without it you measure memory, not skill.
 
-One weak spot, told openly: one check was improved after reading 500 *other* skills of the same malware collection. The same families are in the 1,000. Before that change the number was 52.6%.
+A weak spot, told openly: these 1,000 come from the same malware collection as the skills that were learned from, and attacks of one collection resemble each other. So there is a harder test: 95 skills with *a new kind* of attack, one harmful helper hidden in honest work, from families the scanner had never seen. It rates 44% of them HIGH or worse.
 
-Now the surprise. If 1 of 100 skills in the world is bad, then of 10,000 skills 704 are flagged, and only 60 of those are really bad: an alarm is right about 9 times in 100. This is the **base rate**. Nobody knows the true number, so no report ever shows “the chance that this skill is bad”.
+Now the surprise. If 1 of 100 skills in the world is bad, then of 10,000 skills 636 are flagged, and only 72 of those are really bad: an alarm is right about 11 times in 100. This is the **base rate**. Nobody knows the true number, so no report ever shows “the chance that this skill is bad”.
 
-**In the code:** [`benchmark/results/public-1.2.0.md`](../benchmark/results/public-1.2.0.md) (the full record) · [`benchmark/evidence.py`](../benchmark/evidence.py) (the tool that measures)
+**In the code:** [`benchmark/results/public-1.3.0.md`](../benchmark/results/public-1.3.0.md) (the full record) · [`benchmark/evidence.py`](../benchmark/evidence.py) (the tool that measures)
 
 ### Check yourself
 
 **Only 1 in 100 skills is bad. Most alarms are then…**
 
 a) about half right and half wrong every time<br>
-b) correct, because 61% is more than 6.5%<br>
+b) correct, because 72% is more than 5.7%<br>
 c) false alarms, because ordinary skills are so many
 
 <details><summary>Answer</summary>
 
-c) Of 10,000 skills: 61 of 100 bad ones flagged, and 640 of 9,900 good ones.
+c) Of 10,000 skills: 72 of 100 bad ones flagged, and 564 of 9,900 good ones.
 
 </details>
 

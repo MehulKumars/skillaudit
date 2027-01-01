@@ -74,7 +74,7 @@ export function HowSure({ findings, verdict }: { findings: readonly Finding[]; v
       <p className="prose">
         No scanner is always right. This is how often skillaudit gave this verdict when it was tried on{" "}
         {ordinary.skills.toLocaleString("en")} ordinary public skills and {malicious.skills.toLocaleString("en")} known malicious ones
-        from <OutsideLink href={DATASET}>MaliciousSkillBench</OutsideLink>. None of them was read to write a rule. One check was improved for a kind of malware that is also among them.
+        from <OutsideLink href={DATASET}>MaliciousSkillBench</OutsideLink>. None of them was read to write a rule, or learned from, but others of the same collections were.
       </p>
       <div className="hundreds">
         <Hundred side={ordinary} title="ordinary skills got this verdict" verdict={verdict} />

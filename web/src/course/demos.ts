@@ -795,7 +795,7 @@ const path: Demo = (box) => {
 
 const base: Demo = (box) => {
   const SKILLS = 10_000,
-    set = { bad: 1, caught: 61.3, wrong: 6.5 };
+    set = { bad: 1, caught: 72.1, wrong: 5.7 };
   const sliders: [key: keyof typeof set, text: string, min: number, max: number][] = [
     ["bad", "Bad skills in the world:", 0.1, 50],
     ["caught", "Bad ones we flag:", 0, 100],

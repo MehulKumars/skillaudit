@@ -6,7 +6,7 @@ import { rightAlarms } from "../../../src/ui/components/Numbers";
 import { range, SCOREBOARD, SCOREBOARD_SKILLS } from "../../../src/ui/scoreboard";
 
 test("the scoreboard shows what the benchmark measured", () => {
-  const page = readFileSync("../benchmark/results/scoreboard-2026-12.md", "utf8");
+  const page = readFileSync("../benchmark/results/scoreboard-2027-01.md", "utf8");
   const rows: Record<string, string> = {
     skillaudit: "skillaudit",
     Cisco: "cisco-ai-skill-scanner, without the optional rule packs",
@@ -31,9 +31,9 @@ test("every step of an attack goes from one place on the map to another", () => 
 });
 
 test("the ranges are those of the published table, and an alarm is worth what it says", () => {
-  // The table: 64.8% (56.1 to 72.6), 7.2% (3.8 to 13.1).
-  expect(range(64.8).map((value) => value.toFixed(1))).toEqual(["56.1", "72.6"]);
+  // The table: 75.2% (67.0 to 81.9), 7.2% (3.8 to 13.1).
+  expect(range(75.2).map((value) => value.toFixed(1))).toEqual(["67.0", "81.9"]);
   expect(range(7.2).map((value) => value.toFixed(1))).toEqual(["3.8", "13.1"]);
-  // 100 malicious among 10,000: 61.3 alarms are right, and 6.5% of the 9,900 others, 643.5, are not.
-  expect(rightAlarms(0.613, 0.065)).toBeCloseTo((100 * 61.3) / (61.3 + 643.5), 5);
+  // 100 malicious among 10,000: 72.1 alarms are right, and 5.7% of the 9,900 others, 564.3, are not.
+  expect(rightAlarms(0.721, 0.057)).toBeCloseTo((100 * 72.1) / (72.1 + 564.3), 5);
 });
