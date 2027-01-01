@@ -27,7 +27,7 @@ themselves at the top of the file. After the scoreboard, the rest of this page i
    often. Known malware, content that could not be read, and commands that wipe a disk are never noise.
 3. **Weights.** A logistic regression on all clues, with weights that may not be negative. Each source counts by the square root
    of its size, so that a large one does not drown the small ones.
-4. **Limits.** The sums that make MEDIUM, HIGH and CRITICAL are set so that the weights alone would raise 10%, 4% and 1% of the
+4. **Limits.** The sums that make MEDIUM, HIGH and CRITICAL are set so that the weights alone would raise 10%, 5% and 1% of the
    ordinary skills to them. These sums come from skills whose source the weights had not seen.
 
 `python benchmark/learn.py try` holds whole sources back in turn and prints what the scanner does with them:

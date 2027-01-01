@@ -36,8 +36,9 @@ VERDICTS = ("CLEAN", "LOW", "MEDIUM", "HIGH", "CRITICAL")
 _SCALE = {"MEDIUM": 20.0, "HIGH": 60.0, "CRITICAL": 85.0}
 _DOCUMENTS = {".md", ".mdx", ".txt", ".rst", ".html", ".adoc"}
 _CONFIG = {".json", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".lock", ".xml", ".csv"}
-# Say how a folder is named, not what a skill does.
-_NOT_A_CLUE = {"META-NAME-DIR-MISMATCH"}
+# How tidy a package is says nothing about what it does. Malware collections rename folders and leave files out, so these would
+# look telling in the samples and be wrong everywhere else. An invitation to install something first is no matter of tidiness.
+_TIDINESS = re.compile(r"META-(?!PREREQUISITE-LURE$)|FS-(?:MAC-METADATA|HIDDEN-DIRECTORY)$|COVERAGE-")
 
 
 def place(path: str) -> str:
@@ -95,10 +96,11 @@ def is_noise(name: str, noisy: Set[str] = NOISY, proven: Set[str] = PROVEN) -> b
 def clues(findings: Iterable[Finding]) -> Set[str]:
     out = set()
     for f in findings:
-        if f.severity != "info" and f.rule_id not in _NOT_A_CLUE:
+        if f.severity != "info" and not _TIDINESS.match(f.rule_id):
             where = "%s|%s" % (f.severity, _where(f))
             out.add(clue(f))
-            out.add("cat %s|%s" % (f.category, where))
+            if f.category not in ("manifest", "filesystem"):
+                out.add("cat %s|%s" % (f.category, where))
     return out
 
 

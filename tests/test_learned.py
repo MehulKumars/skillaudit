@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from skillaudit.correlate import WHY_MILDER, score_and_verdict  # noqa: E402
-from skillaudit.learned import LEVELS, PROVEN, VERDICTS, WEIGHTS, clue, is_noise, mark_started, place, started_files  # noqa: E402
+from skillaudit.learned import LEVELS, PROVEN, VERDICTS, WEIGHTS, clue, clues, is_noise, mark_started, place, started_files  # noqa: E402
 from skillaudit.model import Finding  # noqa: E402
 
 PATHS = {"skill": "SKILL.md", "doc": "docs/a.md", "conf": "a.json", "code": "a.py"}
@@ -47,6 +47,13 @@ class Weights(unittest.TestCase):
                 now = judged(found)[:2]
                 self.assertGreaterEqual(now, before, [clue(f) for f in found])
                 before = now
+
+    def test_an_untidy_package_is_no_evidence(self):
+        """Malware collections rename folders and lose files. Learning from that would only work on them."""
+        for rule in ("META-NAME-INVALID", "META-MISSING-REFERENCE", "FS-MAC-METADATA", "COVERAGE-PARTIAL"):
+            f = Finding(rule_id=rule, title=rule, severity="medium", category="manifest", path="SKILL.md")
+            self.assertEqual(clues([f]), set())
+        self.assertEqual([n for n in WEIGHTS if n.startswith(("cat manifest", "cat filesystem"))], [])
 
     def test_known_malware_is_never_noise(self):
         self.assertEqual([n for n in NOISE if n.startswith("IOC-KNOWN-BAD-")], [])

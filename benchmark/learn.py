@@ -31,7 +31,7 @@ from skillaudit.model import SEVERITIES  # noqa: E402
 RARE = 5            # a clue seen in fewer skills is left to its category
 STRENGTH = 4.0      # how strongly weights are held near zero
 # Verdicts are set by false alarms: the share of the ordinary skills that may reach a level.
-FALSE_ALARMS = {"CRITICAL": 0.01, "HIGH": 0.04, "MEDIUM": 0.10}
+FALSE_ALARMS = {"CRITICAL": 0.01, "HIGH": 0.05, "MEDIUM": 0.10}
 
 
 def severity(f):
